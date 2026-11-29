@@ -15,6 +15,10 @@ backend/
 ├── uploads.py        # verification document checks and storage
 ├── serializers.py    # database rows -> the JSON shapes the frontend uses
 ├── migrate.py        # applies database/migrations/ (python migrate.py)
+├── order_flow.py     # the one place an order's status changes (allowed transitions)
+├── inventory.py      # stock changes, sold out / low-stock alerts, movement log
+├── kitchen_queue.py  # live queue length and wait estimate
+├── background.py     # auto-cancel, reopen rider jobs, pre-order reminders, opening stock
 ├── routes/
 │   ├── __init__.py   # registers every route group under /api
 │   ├── health.py     # GET /api/health and GET /api/health/db
@@ -119,7 +123,7 @@ Then open these in your browser:
 | URL | What you should see |
 | --- | --- |
 | http://localhost:5000/api/health | `{"status": "ok", ...}` - Flask is running |
-| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 26` (20 from schema.sql + 6 added by migrations), and row counts like `"users": 15` - MySQL is connected |
+| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 27` (20 from schema.sql + 7 added by migrations), and row counts like `"users": 15` - MySQL is connected |
 
 If `/api/health/db` shows `"status": "error"`, read the `message`:
 
@@ -171,13 +175,15 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET | `/api/admin/documents/<id>` | admin | an uploaded verification document |
 | GET | `/api/menu`, `/api/menu/<id or slug>`, `/api/menu/<id>/related` | anyone | menu items |
 | GET / POST | `/api/menu/<id>/reviews`, GET `/api/reviews` | anyone / customer | reviews (posting updates the item's rating) |
-| GET | `/api/vendors`, `/api/vendors/<id>` | anyone | cafeterias and their queue length |
+| GET | `/api/vendors`, `/api/vendors/<id>` | anyone | cafeterias with their live queue (`queue`) and `waitMinutes` |
+| GET | `/api/vendors/<id>/queue?orderId=` | anyone | `{walkIn, activeOrders, queueLength, waitMinutes}`; with your own `orderId`, also `ordersAhead` and `orderWaitMinutes` |
 | GET | `/api/slots?date=yyyy-mm-dd` | anyone | pickup / delivery slots (6 orders per slot) |
 | GET / POST | `/api/favourites`, `/api/favourites/<item_id>` | signed in | list / toggle favourites |
 | GET | `/api/admin/users` | admin | every account (never password hashes) |
 | POST | `/api/admin/users/<id>/status` | admin | `{status: "active" \| "suspended"}`; admins can't be suspended |
 | POST | `/api/auth/forgot-password` | anyone | `{email}` -> `{ok}`; emails a reset link (30 min, one use); same answer whether or not the account exists |
-| GET / PATCH / POST / DELETE | `/api/cafeteria/vendor`, `/menu`, `/inventory/<id>`, `/queue` | cafeteria | my kitchen, menu items, stock, photos and queue |
+| GET / PATCH / POST / DELETE | `/api/cafeteria/vendor`, `/menu`, `/inventory/<id>`, `/queue` | cafeteria | my kitchen, menu items, stock (plus `lowStockThreshold`, `dailyOpeningStock`), photos and walk-in queue |
+| GET | `/api/cafeteria/inventory/history?itemId=&limit=` | cafeteria | stock movements, newest first |
 | GET | `/api/media/menu/<file>` | anyone | uploaded food photos |
 | GET | `/api/wallet`, POST `/api/wallet/topup` | signed in | wallet and simulated top-ups (Rs. 100 to 50,000) |
 | GET / POST | `/api/stalls`, `/api/stalls/<id>/support` | anyone / customer | fundraising stalls, paid from the wallet |
@@ -186,11 +192,12 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET | `/api/orders/mine`, `/api/orders/latest`, `/api/orders/<id>` | customer (or its kitchen, rider, admin) | orders and tracking |
 | POST | `/api/orders/<id>/cancel`, `/reschedule`; GET `/receipt` | customer | cancel (refund + restock), new slot, receipt text |
 | GET / POST | `/api/cafeteria/orders`, `/orders/<id>/status`, `/orders/<id>/reject`, GET `/cafeteria/stats` | cafeteria | kitchen tickets; "ready" on a delivery order opens a rider job |
-| GET / POST | `/api/courier/jobs`, `/jobs/active`, `/jobs/<id>/accept \| decline \| pickup \| complete` | rider | delivery jobs; completing pays the rider's wallet |
+| GET / POST | `/api/courier/jobs`, `/jobs/active`, `/jobs/<id>/accept \| decline \| pickup \| complete` | rider | delivery jobs; `complete` needs `{code}` (the customer's handover code) and pays the rider's wallet |
 | GET / POST | `/api/courier/status`, `/courier/stats`, `/courier/withdraw` | rider | Online switch, earnings, simulated withdrawal |
 | GET / POST | `/api/notifications`, `/notifications/<id>/read`, `/notifications/read-all` | signed in | my notifications and role broadcasts |
 | GET | `/api/admin/ledger`, `/admin/logs`, `/admin/stats`, `/admin/analytics/peak`, `/admin/orders` | admin | dashboards |
-| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off) |
+| POST | `/api/admin/orders/<id>/status`, `/api/admin/orders/<id>/cancel` | admin | `{status, note?}` one allowed step; `{reason}` cancel and refund any active order |
+| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
 | GET | `/api/locations`, `/api/locations?kind=pickup` | anyone | campus map pins (cafeterias, pickup points) from `campus_locations` |
 
@@ -224,6 +231,48 @@ Approving an application updates `verification_applications` and the matching
 `users` row in one transaction. It also creates an empty `wallets` row for
 customers and riders, and a `vendors` row for a cafeteria that doesn't have one,
 the same as the demo did.
+
+### Orders, inventory and queue (Phase 2)
+
+- **One order flow.** `order_flow.py` holds `TRANSITIONS`, the list of every
+  allowed status change and which roles may make it. `change_status()` is the
+  only code that changes an order's status: it updates the order, its payment
+  status and its rider job together, restocks and refunds on a cancel, pays the
+  rider on delivery, and writes `order_status_history` with `actor_id` and
+  `actor_role` (`system` for background jobs). The timeline in the API shows it as `by`.
+- **Admin override.** An admin can move an order one allowed step, or cancel any
+  active order with a reason (paid orders are refunded, stock goes back).
+- **Handover code.** Delivery orders get a 4-digit code that only the customer
+  (and admins) can see, on Track Order. The rider types it in to finish the
+  delivery. Five wrong codes lock the handover and notify admins, who can
+  finish it with the override.
+- **Pickup token.** Each order gets a number, 1, 2, 3 ... per cafeteria per
+  day, shown on Track Order and on the kitchen ticket.
+- **Inventory.** Every stock change writes an `inventory_movements` row (sale,
+  cancel, restock, adjustment, opening). An item is hidden when it sells out
+  and shown again when restocked, unless the cafeteria hid it by hand. Each
+  item has a `low_stock_threshold` (default 3); crossing it notifies the
+  cafeteria once. An optional `daily_opening_stock` resets the stock each day,
+  starting the day after it is set.
+- **Live queue.** Queue length is the walk-in line the cafeteria sets with its
+  slider plus online orders in the kitchen (accepted, preparing, and pickup
+  orders ready at the counter). Wait time is 1.5 minutes per walk-in person
+  plus the kitchen's remaining prep time divided by 3 (orders cooked at once).
+  Each order's prep time is its slowest item. See `kitchen_queue.py`.
+- **Background jobs** (`background.py`), every minute: cancel and refund orders
+  still `placed` after 20 minutes (pre-orders: at their slot time), give a job
+  back to other riders when the rider who accepted it hasn't collected it within
+  15 minutes, remind the customer and cafeteria 30 minutes before a pre-order's
+  slot, and apply daily opening stock. Admins change the three timings in the
+  settings (`acceptTimeoutMinutes`, `jobAbandonMinutes`, `preorderReminderMinutes`).
+  `python app.py` runs them in a background thread. To run them in their own
+  process instead, set `BACKGROUND_JOBS=false` and run `python background.py`
+  (or `python background.py --once` from a scheduled task). A database lock
+  stops two processes running the same pass.
+
+**After migrating an existing database:** the first background pass cancels
+and refunds every order that is still `placed` and older than the timeout,
+including old demo orders such as the seeded pre-order `JE-1043`.
 
 ## Database migrations
 

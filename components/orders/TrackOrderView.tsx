@@ -5,6 +5,7 @@ import { OrderStatusBadge } from "./OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { getVendorQueue } from "@/lib/api/menu";
 import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
@@ -48,6 +49,11 @@ export function TrackOrderView() {
   const list = orders ?? [];
   const active = list.filter((o) => ACTIVE_STATUSES.includes(o.status));
   const order = (requested && list.find((o) => o.id === requested)) || active[0] || list[0];
+  const inKitchen = Boolean(order && ["accepted", "preparing"].includes(order.status) && order.vendorId);
+  const { data: queue } = useApi(
+    () => (inKitchen && order?.vendorId ? getVendorQueue(order.vendorId, order.id) : Promise.resolve(undefined)),
+    [inKitchen ? order.id : "", order?.status],
+  );
 
   if (loading && !orders) return <Card className="text-sm text-muted">Loading your orders…</Card>;
 
@@ -131,7 +137,30 @@ export function TrackOrderView() {
               })}
             </ol>
           )}
-          {order.status !== "cancelled" && <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">{eta(order)}</p>}
+          {order.status !== "cancelled" && (
+            <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
+              {inKitchen && queue?.orderWaitMinutes !== undefined
+                ? `${order.status === "accepted" ? "Kitchen accepted" : "Being prepared"} · ready in about ${Math.max(1, queue.orderWaitMinutes)} min · ${
+                    queue.ordersAhead ?? 0
+                  } ${queue.ordersAhead === 1 ? "order" : "orders"} ahead of yours`
+                : eta(order)}
+            </p>
+          )}
+          {order.status !== "cancelled" && order.status !== "delivered" && (order.pickupToken || order.handoverCode) && (
+            <div className="mt-3 flex flex-wrap gap-4 text-sm">
+              {order.pickupToken && (
+                <p>
+                  Token <span className="text-lg font-bold">#{order.pickupToken}</span>
+                </p>
+              )}
+              {order.fulfillment === "delivery" && order.handoverCode && (
+                <p>
+                  Handover code <span className="text-lg font-bold tracking-widest">{order.handoverCode}</span>
+                  <span className="block text-xs text-muted">Tell it to your rider at drop-off, not before.</span>
+                </p>
+              )}
+            </div>
+          )}
           {order.courierName && order.fulfillment === "delivery" && (
             <p className="mt-3 text-sm">
               Rider · <span className="font-semibold">{order.courierName}</span>

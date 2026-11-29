@@ -1,6 +1,6 @@
 import { readDb, writeDb } from "../mock-db/db";
 import { logEvent, notifyVendor } from "../mock-db/events";
-import type { MenuItem, Review, TimeSlot, Vendor } from "../types";
+import type { MenuItem, Review, TimeSlot, Vendor, VendorQueue } from "../types";
 import { delay, uid } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, currentSession, isLive, requireSession } from "./client";
 
@@ -26,6 +26,19 @@ export async function listVendors(): Promise<(Vendor & { queue: number })[]> {
     return db.vendors.map((v) => ({ ...v, queue: db.queues[v.id] ?? 0 }));
   }
   return apiFetch("/vendors");
+}
+
+/** Live queue at a cafeteria. With `orderId` (your own order), also how many orders are ahead of it. */
+export async function getVendorQueue(vendorId: string, orderId?: string): Promise<VendorQueue> {
+  if (!isLive("menu")) {
+    const db = readDb();
+    const walkIn = db.queues[vendorId] ?? 0;
+    const activeOrders = db.orders.filter(
+      (o) => o.vendorId === vendorId && (["accepted", "preparing"].includes(o.status) || (o.status === "ready" && o.fulfillment === "pickup")),
+    ).length;
+    return { vendorId, walkIn, activeOrders, queueLength: walkIn + activeOrders, waitMinutes: Math.round(walkIn * 1.5) + activeOrders * 4 };
+  }
+  return apiFetch<VendorQueue>(`/vendors/${encodeURIComponent(vendorId)}/queue${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ""}`);
 }
 
 export async function getVendor(id: string): Promise<Vendor | undefined> {

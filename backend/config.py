@@ -69,6 +69,12 @@ class Config:
     EMAIL_POLL_SECONDS = int(os.getenv("EMAIL_POLL_SECONDS", "15"))
     EMAIL_MAX_ATTEMPTS = int(os.getenv("EMAIL_MAX_ATTEMPTS", "5"))
 
+    # Order and stock background jobs (auto-cancel, reopen rider jobs, pre-order
+    # reminders, daily opening stock). Turn off if you run `python background.py`
+    # as its own process instead. Their timings are in the admin settings.
+    BACKGROUND_JOBS = _bool(os.getenv("BACKGROUND_JOBS"), default=True)
+    BACKGROUND_POLL_SECONDS = int(os.getenv("BACKGROUND_POLL_SECONDS", "60"))
+
     # How long the links in emails stay valid.
     EMAIL_VERIFY_HOURS = int(os.getenv("EMAIL_VERIFY_HOURS", "24"))
     PASSWORD_RESET_MINUTES = int(os.getenv("PASSWORD_RESET_MINUTES", "30"))

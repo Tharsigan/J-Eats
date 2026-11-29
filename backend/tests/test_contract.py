@@ -196,6 +196,8 @@ PROTECTED = [
     ("GET", "/api/admin/logs", {"admin"}),
     ("GET", "/api/admin/analytics/peak", {"admin"}),
     ("GET", "/api/admin/orders", {"admin"}),
+    ("POST", "/api/admin/orders/x/status", {"admin"}),
+    ("POST", "/api/admin/orders/x/cancel", {"admin"}),
     ("GET", "/api/admin/stats", {"admin"}),
     ("PUT", "/api/admin/settings", {"admin"}),
     # Demo reset is switched off against MariaDB: everyone, admin included, gets 403.
@@ -208,6 +210,7 @@ PROTECTED = [
     ("DELETE", "/api/cafeteria/menu/x", {"cafeteria"}),
     ("GET", "/api/cafeteria/inventory", {"cafeteria"}),
     ("PATCH", "/api/cafeteria/inventory/x", {"cafeteria"}),
+    ("GET", "/api/cafeteria/inventory/history", {"cafeteria"}),
     ("GET", "/api/cafeteria/queue", {"cafeteria"}),
     ("POST", "/api/cafeteria/queue", {"cafeteria"}),
     ("GET", "/api/cafeteria/orders", {"cafeteria"}),
@@ -273,7 +276,7 @@ def test_every_protected_route_is_in_the_matrix(app):
     public = {
         ("GET", "/health"), ("GET", "/health/db"), ("GET", "/locations"), ("GET", "/menu"),
         ("GET", "/menu/<p>"), ("GET", "/menu/<p>/related"), ("GET", "/menu/<p>/reviews"), ("GET", "/reviews"),
-        ("GET", "/vendors"), ("GET", "/vendors/<p>"), ("GET", "/slots"), ("GET", "/favourites"),
+        ("GET", "/vendors"), ("GET", "/vendors/<p>"), ("GET", "/vendors/<p>/queue"), ("GET", "/slots"), ("GET", "/favourites"),
         ("GET", "/stalls"), ("GET", "/media/menu/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
         ("POST", "/auth/forgot-password"), ("POST", "/auth/register"),
         ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),

@@ -14,6 +14,8 @@ GET  /api/cafeteria/orders             orders for my vendor
 POST /api/cafeteria/orders/<id>/status {status?}  next kitchen step
 POST /api/cafeteria/orders/<id>/reject {reason}
 GET  /api/cafeteria/stats?range=today|week|month
+
+Every status change goes through order_flow.change_status.
 """
 import random
 import re
@@ -29,7 +31,6 @@ from common import (
     local_now,
     log_event,
     money,
-    new_id,
     notify,
     notify_vendor,
     rs,
@@ -38,13 +39,14 @@ from common import (
     wallet_txn,
 )
 from db import query, query_one, transaction
+from inventory import move_stock
+from order_flow import ACTIVE, change_status, new_handover_code
 from serializers import iso
 
 from .menu import DEFAULT_IMAGE, SLOT_TIMES
 
 bp = Blueprint("orders", __name__)
 
-ACTIVE = ("placed", "accepted", "preparing", "ready", "out_for_delivery")
 PROMOS = {
     "FIRSTBITE": "20% off your first order, up to Rs. 350",
     "CAMPUSCREW": "Free delivery on orders over Rs. 1,500",
@@ -64,8 +66,15 @@ def _order_error(exc: OrderError):
 
 
 # ---------------------------------------------------------------- JSON
-def orders_json(rows: list[dict], q=query) -> list[dict]:
-    """Order rows -> the frontend Order type (lines, timeline, names, job)."""
+def actor_of(user: dict) -> dict:
+    return {"id": user["id"], "role": user["role"], "name": user["name"]}
+
+
+def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict]:
+    """Order rows -> the frontend Order type (lines, timeline, names, job).
+
+    `show_code` adds the delivery handover code: only for the customer and admins.
+    """
     if not rows:
         return []
     ids = [r["id"] for r in rows]
@@ -135,8 +144,11 @@ def orders_json(rows: list[dict], q=query) -> list[dict]:
             "courierId": r["courier_id"],
             "courierName": names.get(r["courier_id"]) if r["courier_id"] else None,
             "jobId": extra["job"],
+            "pickupToken": r["pickup_token"],
+            "handoverCode": r["handover_code"] if show_code else None,
             "timeline": [
-                {k: v for k, v in {"status": h["status"], "at": iso(h["at"]), "note": h["note"]}.items() if v is not None}
+                {k: v for k, v in {"status": h["status"], "at": iso(h["at"]), "note": h["note"],
+                                   "by": h["actor_role"]}.items() if v is not None}
                 for h in extra["timeline"]
             ],
         }
@@ -144,9 +156,9 @@ def orders_json(rows: list[dict], q=query) -> list[dict]:
     return out
 
 
-def _one(order_id: str, q=query) -> dict:
+def _one(order_id: str, q=query, show_code: bool = False) -> dict:
     rows = q("SELECT * FROM orders WHERE id = %s", (order_id,))
-    return orders_json(rows, q)[0]
+    return orders_json(rows, q, show_code)[0]
 
 
 # ---------------------------------------------------------------- promos
@@ -194,6 +206,13 @@ def _next_order_number(tx) -> int:
     rows = tx.query("SELECT id FROM orders WHERE id LIKE 'JE-%%'")
     nums = [int(m.group(1)) for r in rows if (m := re.fullmatch(r"JE-(\d+)", r["id"]))]
     return max(nums, default=1044) + 1
+
+
+def _next_pickup_token(tx, vendor_id: str, day) -> int:
+    row = tx.query_one(
+        "SELECT COALESCE(MAX(pickup_token), 0) AS n FROM orders WHERE vendor_id = %s AND token_date = %s", (vendor_id, day)
+    )
+    return int(row["n"]) + 1
 
 
 def _payment_ref(tx, prefix: str) -> str:
@@ -265,6 +284,8 @@ def place_order():
             vendors = {v["id"]: v for v in tx.query("SELECT * FROM vendors")}
             for item_id, qty in wanted.items():
                 item = items.get(item_id)
+                if item and item["auto_hidden"]:
+                    raise OrderError(409, f"{item['name']} is sold out.")
                 if not item or not item["available"]:
                     raise OrderError(409, f"{item['name'] if item else 'An item'} is no longer on the menu.")
                 if item["stock"] < qty:
@@ -287,6 +308,7 @@ def place_order():
             prefix = "CASH" if payment == "cash" else "PAY"
             payment_ref = _payment_ref(tx, prefix)
             now = utcnow()
+            token_day = local_now().date()
             number = _next_order_number(tx)
             discount_left = discount_total
             created_ids = []
@@ -301,20 +323,28 @@ def place_order():
                 dest = vendor["name"] if fulfillment == "pickup" else destination
                 tx.execute(
                     """INSERT INTO orders (id, customer_id, vendor_id, status, fulfillment, payment_method, payment_status,
-                                           payment_ref, total, delivery_fee, discount, promo_code, destination, slot,
-                                           scheduled_for, pre_order, notes, created_at)
-                       VALUES (%s, %s, %s, 'placed', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                           payment_ref, pickup_token, token_date, handover_code, total, delivery_fee,
+                                           discount, promo_code, destination, slot, scheduled_for, pre_order, notes, created_at)
+                       VALUES (%s, %s, %s, 'placed', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (order_id, user["id"], vendor_id, fulfillment, payment, "pending" if payment == "cash" else "paid",
-                     payment_ref, total, fee, discount, promo if discount else None, dest, slot, scheduled_for,
-                     pre_order, notes, now),
+                     payment_ref, _next_pickup_token(tx, vendor_id, token_day), token_day,
+                     new_handover_code() if fulfillment == "delivery" else None, total, fee, discount,
+                     promo if discount else None, dest, slot, scheduled_for, pre_order, notes, now),
                 )
                 tx.executemany(
                     "INSERT INTO order_lines (order_id, item_id, qty, unit_price, spice, notes) VALUES (%s, %s, %s, %s, %s, %s)",
                     [(order_id, l["itemId"], l["qty"], l["unitPrice"], l["spice"], l["notes"]) for l in vlines],
                 )
+                sold: dict[str, int] = {}
                 for l in vlines:
-                    tx.execute("UPDATE menu_items SET stock = stock - %s WHERE id = %s", (l["qty"], l["itemId"]))
-                tx.execute("INSERT INTO order_status_history (order_id, status, at) VALUES (%s, 'placed', %s)", (order_id, now))
+                    sold[l["itemId"]] = sold.get(l["itemId"], 0) + l["qty"]
+                for item_id, n in sold.items():
+                    move_stock(tx, item_id, -n, "sale", order_id=order_id, actor_id=user["id"])
+                tx.execute(
+                    """INSERT INTO order_status_history (order_id, status, actor_id, actor_role, at)
+                       VALUES (%s, 'placed', %s, 'customer', %s)""",
+                    (order_id, user["id"], now),
+                )
                 if payment != "cash":
                     add_ledger(tx, ref=order_id, party=user["name"], amount=total, type="sale")
                 summary = ", ".join(f"{l['qty']}× {l['name']}" for l in vlines)
@@ -323,10 +353,6 @@ def place_order():
                     f"{user['name']} · {summary} · {fulfillment}", "/cafeteria/orders",
                 )
                 log_event(tx, "info", f"Order {order_id} placed by {user['name']} at {vendor['name']} ({rs(total)})")
-                for l in vlines:
-                    left = items[l["itemId"]]["stock"] - wanted[l["itemId"]]
-                    if left <= 3:
-                        log_event(tx, "warn", f"Stock low: {l['name']} ({left})")
                 created_ids.append(order_id)
 
             if payment == "wallet":
@@ -340,7 +366,8 @@ def place_order():
             notify(tx, user_id=user["id"], title="Order confirmed",
                    body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}", href=f"/customer/track?id={created_ids[0]}")
             marks = ", ".join(["%s"] * len(created_ids))
-            created = orders_json(tx.query(f"SELECT * FROM orders WHERE id IN ({marks}) ORDER BY id", tuple(created_ids)), tx.query)
+            created = orders_json(tx.query(f"SELECT * FROM orders WHERE id IN ({marks}) ORDER BY id", tuple(created_ids)),
+                                  tx.query, show_code=True)
     except OrderError as exc:
         return error(exc.status, str(exc))
     return jsonify(orders=created, total=money(grand_total), paymentRef=payment_ref), 201
@@ -351,13 +378,13 @@ def place_order():
 @require_role("customer")
 def my_orders():
     rows = query("SELECT * FROM orders WHERE customer_id = %s ORDER BY created_at DESC, id DESC", (current_user()["id"],))
-    return jsonify(orders_json(rows))
+    return jsonify(orders_json(rows, show_code=True))
 
 
 @bp.get("/orders")
 @require_role("admin")
 def all_orders():
-    return jsonify(orders_json(query("SELECT * FROM orders ORDER BY created_at DESC, id DESC")))
+    return jsonify(orders_json(query("SELECT * FROM orders ORDER BY created_at DESC, id DESC"), show_code=True))
 
 
 def _can_see(user: dict, order: dict) -> bool:
@@ -381,44 +408,20 @@ def latest_order():
     pick = (active or rows)[:1]
     if not pick:
         return error(404, "No orders yet.")
-    return jsonify(orders_json(pick)[0])
+    return jsonify(orders_json(pick, show_code=True)[0])
 
 
 @bp.get("/orders/<order_id>")
 @require_auth
 def get_order(order_id: str):
     row = query_one("SELECT * FROM orders WHERE id = %s", (order_id,))
-    if not row or not _can_see(current_user(), row):
+    user = current_user()
+    if not row or not _can_see(user, row):
         return error(404, "Order not found.")
-    return jsonify(orders_json([row])[0])
+    return jsonify(orders_json([row], show_code=user["role"] in ("customer", "admin"))[0])
 
 
-# ---------------------------------------------------------------- release / cancel
-def release_order(tx, order: dict, reason: str, by: str, customer_name: str) -> dict:
-    """Restock, cancel the job and refund a paid order. Returns the updated order row."""
-    for l in tx.query("SELECT item_id, qty FROM order_lines WHERE order_id = %s", (order["id"],)):
-        tx.execute("UPDATE menu_items SET stock = stock + %s WHERE id = %s", (l["qty"], l["item_id"]))
-    payment_status = order["payment_status"]
-    if payment_status == "paid":
-        payment_status = "refunded"
-        if order["payment_method"] == "wallet" and tx.query_one("SELECT 1 FROM wallets WHERE user_id = %s", (order["customer_id"],)):
-            wallet_txn(tx, order["customer_id"], label=f"Refund · {order['id']}", amount=order["total"],
-                       type="credit", kind="refund", ref=order["id"])
-        add_ledger(tx, ref=order["id"], party=customer_name, amount=order["total"], type="refund")
-    tx.execute(
-        "UPDATE orders SET status = 'cancelled', cancel_reason = %s, payment_status = %s WHERE id = %s",
-        (reason[:255], payment_status, order["id"]),
-    )
-    tx.execute(
-        "INSERT INTO order_status_history (order_id, status, note, at) VALUES (%s, 'cancelled', %s, %s)",
-        (order["id"], f"{by}: {reason}"[:255], utcnow()),
-    )
-    tx.execute(
-        "UPDATE courier_jobs SET status = 'cancelled' WHERE order_id = %s AND status <> 'delivered'", (order["id"],)
-    )
-    return tx.query_one("SELECT * FROM orders WHERE id = %s", (order["id"],))
-
-
+# ---------------------------------------------------------------- cancel
 @bp.post("/orders/<order_id>/cancel")
 @require_role("customer")
 def cancel_order(order_id: str):
@@ -428,9 +431,8 @@ def cancel_order(order_id: str):
         order = tx.query_one("SELECT * FROM orders WHERE id = %s AND customer_id = %s FOR UPDATE", (order_id, user["id"]))
         if not order:
             return error(404, "Order not found.")
-        if order["status"] not in ("placed", "accepted"):
-            return error(409, "This order is already being prepared and can no longer be cancelled.")
-        updated = release_order(tx, order, reason, "Customer", user["name"])
+        updated = change_status(tx, order, "cancelled", actor_of(user), reason=reason, note=f"Customer: {reason}",
+                                denied="This order is already being prepared and can no longer be cancelled.")
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"{user['name']}: {reason}", "/cafeteria/orders")
         notify(
             tx, user_id=user["id"], title=f"Order {order_id} cancelled",
@@ -438,7 +440,7 @@ def cancel_order(order_id: str):
             href="/customer/orders",
         )
         log_event(tx, "info", f"Order {order_id} cancelled by customer")
-        out = _one(order_id, tx.query)
+        out = _one(order_id, tx.query, show_code=True)
     return jsonify(out)
 
 
@@ -468,7 +470,7 @@ def reschedule_order(order_id: str):
         )
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} rescheduled", f"{user['name']} moved pickup to {slot}.", "/cafeteria/orders")
         log_event(tx, "info", f"Order {order_id} rescheduled to {slot}")
-        out = _one(order_id, tx.query)
+        out = _one(order_id, tx.query, show_code=True)
     return jsonify(out)
 
 
@@ -507,6 +509,7 @@ def receipt(order_id: str):
 
 
 # ---------------------------------------------------------------- cafeteria side
+# The kitchen's "next step" button. Which changes are allowed lives in order_flow.TRANSITIONS.
 NEXT_STEP = {"placed": "accepted", "accepted": "preparing", "preparing": "ready"}
 CUSTOMER_COPY = {
     "accepted": "accepted your order",
@@ -542,29 +545,12 @@ def advance_order(order_id: str):
         target = wanted or NEXT_STEP.get(order["status"])
         if order["status"] == "ready" and order["fulfillment"] == "pickup":
             target = "delivered"
-        allowed = {NEXT_STEP.get(order["status"])} | ({"delivered"} if order["status"] == "ready" else set())
-        if not target or target not in allowed:
-            return error(409, "This order has no further kitchen step.")
         if target == "delivered" and order["fulfillment"] == "delivery":
             return error(409, "Delivery orders are completed by the rider.")
-        now = utcnow()
-        paid = "paid" if target == "delivered" and order["payment_method"] == "cash" else order["payment_status"]
-        tx.execute("UPDATE orders SET status = %s, payment_status = %s WHERE id = %s", (target, paid, order_id))
-        tx.execute("INSERT INTO order_status_history (order_id, status, at) VALUES (%s, %s, %s)", (order_id, target, now))
+        if target not in NEXT_STEP.values() and target != "delivered":
+            return error(409, "This order has no further kitchen step.")
+        change_status(tx, order, target, actor_of(current_user()), denied="This order has no further kitchen step.")
         vendor = tx.query_one("SELECT name FROM vendors WHERE id = %s", (vid,))
-        if target == "ready" and order["fulfillment"] == "delivery" and not tx.query_one(
-            "SELECT 1 FROM courier_jobs WHERE order_id = %s", (order_id,)
-        ):
-            cfg = settings(tx)
-            items = tx.query_one("SELECT COALESCE(SUM(qty), 0) AS n FROM order_lines WHERE order_id = %s", (order_id,))["n"]
-            tx.execute(
-                """INSERT INTO courier_jobs (id, order_id, pickup_from, drop_to, payout, distance_m, items, status, created_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, 'open', %s)""",
-                (new_id("job"), order_id, vendor["name"], order["destination"] or "Campus pickup zone",
-                 cfg["rider_payout"], random.randint(350, 1049), int(items), now),
-            )
-            notify(tx, role="courier", title="New delivery job",
-                   body=f"{vendor['name']} → {order['destination'] or 'Campus pickup zone'} · earn {rs(cfg['rider_payout'])}", href="/courier/jobs")
         copy = CUSTOMER_COPY.get(target)
         if copy:
             extra = " A rider is being assigned." if target == "ready" and order["fulfillment"] == "delivery" else ""
@@ -584,11 +570,9 @@ def reject_order(order_id: str):
         order = tx.query_one("SELECT * FROM orders WHERE id = %s AND vendor_id = %s FOR UPDATE", (order_id, vid))
         if not order:
             return error(404, "Order not found.")
-        if order["status"] in ("delivered", "cancelled", "out_for_delivery"):
-            return error(409, "This order can no longer be rejected.")
         vendor = tx.query_one("SELECT name FROM vendors WHERE id = %s", (vid,))
-        customer = tx.query_one("SELECT name FROM users WHERE id = %s", (order["customer_id"],))
-        updated = release_order(tx, order, reason, vendor["name"], customer["name"] if customer else "Customer")
+        updated = change_status(tx, order, "cancelled", actor_of(current_user()), reason=reason,
+                                note=f"{vendor['name']}: {reason}", denied="This order can no longer be rejected.")
         refund = f" {rs(order['total'])} refunded." if updated["payment_status"] == "refunded" else ""
         notify(tx, user_id=order["customer_id"], title=f"Order {order_id} declined",
                body=f"{vendor['name']}: {reason}.{refund}", href="/customer/orders")

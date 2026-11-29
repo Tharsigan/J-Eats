@@ -37,7 +37,8 @@ def test_related_prefers_same_vendor_and_skips_unavailable(client):
 
 def test_vendors_and_queue(client):
     vendors = {v["id"]: v for v in client.get("/api/vendors").get_json()}
-    assert vendors["v_cc"]["name"] == "Central Canteen" and vendors["v_cc"]["queue"] == 14
+    # Walk-in line (14) plus the seeded order the kitchen is working on.
+    assert vendors["v_cc"]["name"] == "Central Canteen" and vendors["v_cc"]["queue"] == 15
     assert client.get("/api/vendors/v_fc").get_json()["closesAt"] == "6:30 PM"
     assert client.get("/api/vendors/nope").status_code == 404
 
