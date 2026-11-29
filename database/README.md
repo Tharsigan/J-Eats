@@ -8,11 +8,12 @@
 ## Load it
 
 ```bash
-mysql -u root -p < database/schema.sql
-mysql -u root -p j_eats < database/seed.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p < database/schema.sql
+mysql -h 127.0.0.1 -P 3307 -u root -p j_eats < database/seed.sql
+cd backend && python migrate.py     # applies database/migrations/
 ```
 
-Works on MySQL 8.0+ and MariaDB 10.5+.
+Works on MariaDB 10.5+ (the migrations use MariaDB's `ADD COLUMN IF NOT EXISTS`).
 
 ## Demo logins
 
@@ -40,6 +41,7 @@ Emails are the same as the frontend demo, e.g. `mira.demo@example.edu` (customer
 | Feedback | `reviews`, `favourites` |
 | Notifications & logs | `notifications`, `notification_reads`, `system_logs` |
 | Other | `stalls`, `platform_settings` (single row, `id = 1`) |
+| Added by migrations | `schema_migrations` (which migrations ran), `campus_locations` (map pins, 003) |
 
 ## Notes for the Flask API
 

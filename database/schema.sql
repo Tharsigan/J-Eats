@@ -18,6 +18,10 @@ USE j_eats;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+-- Tables added later by database/migrations/ are dropped too, so re-importing
+-- this file always gives a clean baseline; then run `python backend/migrate.py`.
+DROP TABLE IF EXISTS schema_migrations;
+DROP TABLE IF EXISTS campus_locations;
 DROP TABLE IF EXISTS notification_reads;
 DROP TABLE IF EXISTS platform_settings;
 DROP TABLE IF EXISTS stalls;

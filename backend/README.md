@@ -1,14 +1,10 @@
 # J Eats API (Flask)
 
-This folder is the Python backend. It connects to MySQL / MariaDB and serves:
-
-- **Sign-in** with real password checks and signed, expiring login tokens (JWT)
-- **Registration** for customers, riders and cafeterias, with document uploads
-- **Admin approvals**: list, approve and reject applications, view documents (admins only)
-- Health checks
-
-Orders, menus, wallets and the other dashboards still run on the frontend's
-browser mock until they get endpoints here.
+This folder is the Python backend. It connects to MariaDB and serves every
+feature the frontend uses in live mode: sign-in and registration, admin
+approvals and dashboards, menu, vendors, reviews, cafeteria kitchen and stock,
+orders, rider jobs, wallet, notifications and campus map locations. The full
+list is under [Endpoints](#endpoints).
 
 ```
 backend/
@@ -18,11 +14,14 @@ backend/
 ├── auth.py           # password hashing, JWT tokens, @require_role
 ├── uploads.py        # verification document checks and storage
 ├── serializers.py    # database rows -> the JSON shapes the frontend uses
+├── migrate.py        # applies database/migrations/ (python migrate.py)
 ├── routes/
 │   ├── __init__.py   # registers every route group under /api
 │   ├── health.py     # GET /api/health and GET /api/health/db
 │   ├── auth.py       # /api/auth/login, /register, /me, /logout
-│   └── admin.py      # /api/admin/approvals, /api/admin/documents/<id>
+│   ├── admin.py      # /api/admin/approvals, /api/admin/documents/<id>
+│   ├── locations.py  # /api/locations (campus map pins)
+│   └── ...           # menu, cafeteria, orders, courier, wallet, notifications, admin_ops
 ├── tests/            # pytest, runs against a throwaway database
 ├── uploads/          # uploaded documents (created automatically, gitignored)
 ├── requirements.txt  # Python packages
@@ -38,6 +37,8 @@ backend/
    This creates the `j_eats` database with 20 tables.
 4. Click the new **j_eats** database on the left, then **Import** again and choose
    `database/seed.sql`. This adds the demo data.
+5. After step 3 below (your `.env`), run `python migrate.py` in this folder to
+   apply the database migrations. See [Database migrations](#database-migrations).
 
 ## 2. Install Python packages (first time only)
 
@@ -89,7 +90,7 @@ Then open these in your browser:
 | URL | What you should see |
 | --- | --- |
 | http://localhost:5000/api/health | `{"status": "ok", ...}` - Flask is running |
-| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 20`, and row counts like `"users": 14` - MySQL is connected |
+| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 22` (20 from schema.sql + `schema_migrations` + `campus_locations`), and row counts like `"users": 15` - MySQL is connected |
 
 If `/api/health/db` shows `"status": "error"`, read the `message`:
 
@@ -114,9 +115,12 @@ To switch only some features, keep `NEXT_PUBLIC_USE_MOCKS=true` and list them,
 for example `NEXT_PUBLIC_LIVE_FEATURES=auth,registration,approvals,users,menu,cafeteria,wallet,orders,courier,notifications,admin`. Pages that aren't listed keep
 the browser mock data, so a mix can show different numbers on different pages.
 
-If your `j_eats` database was created before these changes, run
-`database/migrations/001_menu_tags_featured_rider_online.sql` once (back up
-first; it only adds 3 columns), then restart Flask.
+If your `j_eats` database was created before these changes, back it up and run
+`python migrate.py` (see below), then restart Flask.
+
+With `NEXT_PUBLIC_USE_MOCKS=false` nothing falls back to the browser demo data:
+if Flask or MariaDB is down, pages show the error (for example "Cannot reach the
+J Eats API. Is the Flask server running?") instead of sample food.
 
 Restart `npm run dev` after changing it. Sign in with the seeded accounts and
 their real password, `demo123` (the quick demo buttons do this for you).
@@ -155,6 +159,7 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET | `/api/admin/ledger`, `/admin/logs`, `/admin/stats`, `/admin/analytics/peak`, `/admin/orders` | admin | dashboards |
 | GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
+| GET | `/api/locations`, `/api/locations?kind=pickup` | anyone | campus map pins (cafeterias, pickup points) from `campus_locations` |
 
 Send the token as `Authorization: Bearer <token>`. Tokens expire after
 `JWT_EXPIRES_MINUTES`. Every request re-reads the user from the database, so
@@ -165,11 +170,56 @@ Approving an application updates `verification_applications` and the matching
 customers and riders, and a `vendors` row for a cafeteria that doesn't have one,
 the same as the demo did.
 
+## Database migrations
+
+Schema changes go in numbered SQL files in `database/migrations/`, applied by
+`migrate.py`. It records each file in the `schema_migrations` table, so every
+migration runs once, in number order. It reads the same `backend/.env` as Flask.
+
+```bash
+cd backend
+# 1. Back up first
+mysqldump -h 127.0.0.1 -P 3307 -u root -p j_eats > j_eats_backup.sql
+# 2. See what would run (changes nothing)
+python migrate.py --status
+# 3. Apply everything pending
+python migrate.py
+```
+
+Run it against a copy instead of `.env`'s database with `DB_NAME=j_eats_copy python migrate.py`
+(PowerShell: `$env:DB_NAME="j_eats_copy"; python migrate.py`).
+
+On a database that already had migration 001 run by hand, the first run records
+001 and 002 as applied without changing any data (both are safe to repeat), and
+adds `campus_locations` (003).
+
+If a migration fails, the runner records it as `failed` with the error (see
+`--status`), runs nothing after it, and exits with code 1. MariaDB commits
+`CREATE`/`ALTER` statements immediately, so statements before the error may
+already have run. Fix the file and run `python migrate.py` again; it retries the
+failed one and continues.
+
+**Adding a migration**
+
+1. Create `database/migrations/NNN_short_description.sql` with the next free
+   three-digit number (e.g. `004_saved_addresses.sql`). The runner refuses
+   duplicate numbers and other file names.
+2. Write statements that are safe to run twice: `CREATE TABLE IF NOT EXISTS`,
+   `ADD COLUMN IF NOT EXISTS`, `INSERT IGNORE`. No `DELIMITER` blocks.
+3. Never edit a file after it has been applied anywhere. The runner stores a
+   checksum and stops if an applied file changed; put the fix in a new file.
+4. Add tests; the test database applies every migration automatically.
+
+`database/schema.sql` stays the starting point for a fresh install (schema.sql,
+seed.sql, then `python migrate.py`). Re-importing schema.sql drops the migrated
+tables too, so run `python migrate.py` again afterwards.
+
 ## Tests
 
 The tests build a throwaway database called `j_eats_test` from
-`database/schema.sql` and `seed.sql`, and drop it afterwards. They never touch
-`j_eats`.
+`database/schema.sql`, `seed.sql` and every migration (applied with
+`migrate.py`), and drop it afterwards. They refuse to use `j_eats`, so your
+development data is never touched.
 
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
@@ -177,6 +227,29 @@ TEST_DB_PORT=3307 TEST_DB_USER=root TEST_DB_PASSWORD= pytest
 ```
 
 (On Windows PowerShell: `$env:TEST_DB_PORT=3307; pytest`.)
+
+Settings: `TEST_DB_HOST` (default 127.0.0.1), `TEST_DB_PORT` (3307),
+`TEST_DB_USER` (root), `TEST_DB_PASSWORD` (empty), `TEST_DB_NAME` (j_eats_test).
+If no server is reachable every test is **skipped**, not passed: check the
+summary line.
+
+What they cover, besides each feature's own rules:
+
+- `test_migrate.py`: the runner (run once, order, failures, duplicates, checksums).
+- `test_contract.py`: every `lib/api` call has a Flask route; responses carry
+  every required field of the TypeScript types in `lib/`; every protected route
+  returns 401 without a token and 403 for the wrong role; writes through the API
+  are in MariaDB and on the next read.
+- `test_locations.py`: `GET /api/locations`.
+
+### Continuous integration
+
+`.github/workflows/backend-tests.yml` runs on every pull request and every push
+to `main`. It starts MariaDB 10.11, installs the Python packages, builds a
+`j_eats_ci` database from schema.sql + seed.sql, runs `python migrate.py` twice
+(the second run must find nothing to do), then runs pytest. The job fails if
+any test fails or is skipped. The CI database password is a throwaway value in
+the workflow file; no real secrets are used.
 
 ## Writing queries
 

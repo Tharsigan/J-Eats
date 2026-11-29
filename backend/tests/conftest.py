@@ -1,7 +1,8 @@
 """Test fixtures.
 
 The tests build a THROWAWAY database (default name `j_eats_test`) from
-database/schema.sql + seed.sql before every test, and drop it at the end.
+database/schema.sql + seed.sql + every file in database/migrations/ (applied
+with the real migrate.py runner) before every test, and drop it at the end.
 They never connect to `j_eats`. Point them at a MariaDB/MySQL server with:
 
     TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3307 TEST_DB_USER=root TEST_DB_PASSWORD= pytest
@@ -43,6 +44,15 @@ def _sql(name: str) -> str:
 SCHEMA, SEED = _sql("schema.sql"), _sql("seed.sql")
 
 
+def _migrations():
+    import migrate
+
+    return migrate.discover()
+
+
+MIGRATIONS = _migrations()
+
+
 def _server(**kw):
     return pymysql.connect(**SERVER, charset="utf8mb4", client_flag=CLIENT.MULTI_STATEMENTS, autocommit=True, **kw)
 
@@ -68,9 +78,21 @@ def _database_server():
     _run_script(f"DROP DATABASE IF EXISTS `{TEST_DB}`;")
 
 
+def _apply_migrations():
+    import migrate
+
+    conn = pymysql.connect(**SERVER, database=TEST_DB, charset="utf8mb4", autocommit=False)
+    try:
+        migrate.apply_pending(conn, MIGRATIONS, log=lambda _msg: None)
+    finally:
+        conn.close()
+
+
 @pytest.fixture()
 def fresh_db():
+    """Same order as a real install: schema.sql, seed.sql, then python migrate.py."""
     _run_script(f"DROP DATABASE IF EXISTS `{TEST_DB}`;" + SCHEMA + SEED)
+    _apply_migrations()
 
 
 @pytest.fixture()

@@ -1,17 +1,22 @@
 # Migrations
 
-Changes for a database that was created from an older `schema.sql`. Fresh
-installs from the current `schema.sql` + `seed.sql` already include them.
-
-Always back up first:
+Numbered changes applied in order by `backend/migrate.py`, which records each
+one in the `schema_migrations` table so it runs only once. A fresh install is
+`schema.sql`, then `seed.sql`, then `python migrate.py`.
 
 ```bash
-mysqldump -h 127.0.0.1 -P 3307 -u root -p j_eats > j_eats_backup.sql
+cd backend
+mysqldump -h 127.0.0.1 -P 3307 -u root -p j_eats > j_eats_backup.sql   # back up first
+python migrate.py --status   # applied / failed / pending, changes nothing
+python migrate.py            # apply pending migrations
 ```
 
 | File | What it does |
 | --- | --- |
 | `001_menu_tags_featured_rider_online.sql` | Adds `menu_items.tag`, `menu_items.featured` and `users.is_online`. Only adds columns. |
-| `001_optional_demo_tags.sql` | Optional: fills `tag` / `featured` for the 9 seeded demo menu items. It only touches those rows, and only where `tag` is still empty. |
+| `002_demo_menu_tags.sql` | Fills `tag` / `featured` for the 9 seeded demo menu items, only where `tag` is still empty. (Was `001_optional_demo_tags.sql`; renumbered so no two files share a number.) |
+| `003_campus_locations.sql` | Creates `campus_locations` and adds the campus map pins the frontend used to hardcode. |
 
-Restart Flask after running a migration.
+Naming: `NNN_short_description.sql` (three digits, lowercase, underscores), next
+free number. Never edit or delete a file once it has been applied; add a new one.
+Full rules are in `backend/README.md` under "Database migrations".

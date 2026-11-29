@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { listMenu, listVendors } from "@/lib/api/menu";
 import { useApi } from "@/lib/hooks/useApi";
-import { MENU, VENDORS } from "@/lib/mock-data/campus";
 import { useCartStore } from "@/lib/stores/cart";
 import { useNotifyStore } from "@/lib/stores/notifications";
 import { useRouter } from "next/navigation";
@@ -27,14 +26,19 @@ export default function Home() {
   const router = useRouter();
   const add = useCartStore((s) => s.add);
   const toast = useNotifyStore((s) => s.push);
-  const { data: liveMenu } = useApi(listMenu);
-  const { data: liveVendors } = useApi(listVendors);
-  const menu = liveMenu ?? MENU;
-  const vendors = liveVendors ?? VENDORS;
+  // Menu and vendors come from lib/api (Flask + MariaDB when live, the browser demo
+  // database in mock mode). No fallback to bundled demo data: if the API fails,
+  // the error is shown instead.
+  const { data: liveMenu, error: menuError } = useApi(listMenu);
+  const { data: liveVendors, error: vendorsError } = useApi(listVendors);
+  const loadError = menuError || vendorsError;
+  const menu = liveMenu ?? [];
+  const vendors = liveVendors ?? [];
   const featured = menu.filter((m) => m.available).slice(0, 4);
   const [q, setQ] = useState("");
-  const stock = (id: string) => menu.find((m) => m.id === id)?.stock ?? 0;
-  const totalStock = menu.filter((m) => m.available).reduce((n, m) => n + m.stock, 0);
+  const item = (id: string) => menu.find((m) => m.id === id);
+  const stock = (id: string) => (liveMenu ? (item(id)?.stock ?? 0) : "–");
+  const totalStock = liveMenu ? menu.filter((m) => m.available).reduce((n, m) => n + m.stock, 0) : "–";
 
   function savePromo(code: string) {
     try {
@@ -94,18 +98,20 @@ export default function Home() {
           </div>
         </div>
 
+        {loadError && <p className="note-danger mt-10 rounded-xl px-3 py-2 text-sm">Could not load the menu: {loadError}</p>}
+
         <div className="mt-10 grid gap-4 sm:grid-cols-3">
           <Card>
             <p className="text-3xl font-bold">{totalStock}</p>
-            <p className="text-sm text-muted">Meals available across {vendors.filter((v) => v.openNow).length} open vendors</p>
+            <p className="text-sm text-muted">Meals available across {liveVendors ? vendors.filter((v) => v.openNow).length : "–"} open vendors</p>
           </Card>
           <Card>
             <p className="text-3xl font-bold">{stock("m_rice_curry")}</p>
-            <p className="text-sm text-muted">Campus Chicken Rice & Curry available</p>
+            <p className="text-sm text-muted">{item("m_rice_curry")?.name ?? "Campus Chicken Rice & Curry"} available</p>
           </Card>
           <Card>
             <p className="text-3xl font-bold">{stock("m_burger")}</p>
-            <p className="text-sm text-muted">Crispy Chicken Burger available</p>
+            <p className="text-sm text-muted">{item("m_burger")?.name ?? "Crispy Chicken Burger"} available</p>
           </Card>
         </div>
 

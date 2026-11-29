@@ -1,4 +1,5 @@
 import type {
+  CampusLocation,
   CourierJob,
   InventoryRow,
   LedgerEntry,
@@ -581,6 +582,21 @@ export const MAP_POINTS: MapPoint[] = [
   { id: "p3", name: "Gate 2 pickup", kind: "pickup", x: 22, y: 70 },
   { id: "p4", name: "Library steps", kind: "pickup", x: 58, y: 62 },
   { id: "p5", name: "Hostel Block C", kind: "pickup", x: 82, y: 78 },
+];
+
+/** Mock-mode copy of the `campus_locations` rows (database/migrations/003_campus_locations.sql). */
+export const CAMPUS_LOCATIONS: CampusLocation[] = [
+  { ...MAP_POINTS[0], vendorId: "v_cc", aliases: [], showOnMap: true, matchPriority: 90 },
+  { ...MAP_POINTS[1], vendorId: "v_fc", aliases: ["café", "cafe"], showOnMap: true, matchPriority: 40 },
+  { ...MAP_POINTS[2], aliases: ["gate"], showOnMap: true, matchPriority: 20 },
+  { ...MAP_POINTS[3], aliases: ["library"], showOnMap: true, matchPriority: 10 },
+  { ...MAP_POINTS[4], aliases: ["hostel"], showOnMap: true, matchPriority: 30 },
+  { id: "g2", name: "Gate 2 · Faculty entrance", kind: "pickup", x: 22, y: 70, aliases: [], showOnMap: false, matchPriority: 21 },
+  { id: "lp", name: "Library pickup zone", kind: "pickup", x: 58, y: 62, aliases: [], showOnMap: false, matchPriority: 11 },
+  { id: "fm", name: "Faculty of Management", kind: "pickup", x: 30, y: 24, aliases: ["management"], showOnMap: false, matchPriority: 50 },
+  { id: "bl", name: "The Burger Lab", kind: "cafeteria", x: 52, y: 22, vendorId: "v_bl", aliases: ["burger"], showOnMap: false, matchPriority: 60 },
+  { id: "ss", name: "Slice Society", kind: "cafeteria", x: 74, y: 50, vendorId: "v_ss", aliases: ["slice", "student centre"], showOnMap: false, matchPriority: 70 },
+  { id: "gb", name: "Green Bowl Café", kind: "cafeteria", x: 20, y: 48, vendorId: "v_gb", aliases: ["green", "arts"], showOnMap: false, matchPriority: 80 },
 ];
 
 export const PEAK_HOURS = [
