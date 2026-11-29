@@ -5,7 +5,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StarRating } from "@/components/ui/StarRating";
+import { PreferencesCard } from "@/components/customer/PreferencesCard";
 import { changePassword, updateProfile } from "@/lib/api/auth";
+import { rateOrder } from "@/lib/api/customer";
 import { addReview, listMenu, listReviews } from "@/lib/api/menu";
 import { listMyOrders } from "@/lib/api/orders";
 import { getWallet } from "@/lib/api/wallet";
@@ -16,6 +18,28 @@ import { Star } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useMounted } from "@/lib/hooks/useMounted";
 import { useMemo, useState } from "react";
+
+function StarRow({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+  const [hover, setHover] = useState(0);
+  return (
+    <div className="flex flex-wrap items-center gap-1" onMouseLeave={() => setHover(0)}>
+      <span className="w-28 text-sm font-semibold">{label}</span>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          onClick={() => onChange(n === value ? 0 : n)}
+          onMouseEnter={() => setHover(n)}
+          className="text-amber-400"
+          aria-label={`${label} ${n} star${n > 1 ? "s" : ""}`}
+        >
+          <Star className={`h-5 w-5 ${n <= (hover || value) ? "fill-amber-400" : "fill-transparent text-muted"}`} />
+        </button>
+      ))}
+      <span className="ml-2 text-xs text-muted">{value ? `${value}/5` : "optional"}</span>
+    </div>
+  );
+}
 
 const SUB_ROLE: Record<string, string> = {
   student: "Student account",
@@ -29,7 +53,7 @@ export function ProfileView() {
   const token = useAuthStore((s) => s.token);
   const setSession = useAuthStore((s) => s.setSession);
   const { data: wallet } = useApi(getWallet);
-  const { data: orders } = useApi(listMyOrders);
+  const { data: orders, reload: reloadOrders } = useApi(listMyOrders);
   const { data: menu } = useApi(listMenu);
   const { data: reviews } = useApi(() => listReviews(), []);
   const mounted = useMounted();
@@ -41,6 +65,8 @@ export function ProfileView() {
   const [hover, setHover] = useState(0);
   const [body, setBody] = useState("");
   const [choice, setChoice] = useState("");
+  const [cleanliness, setCleanliness] = useState(0);
+  const [deliveryStars, setDeliveryStars] = useState(0);
   const profile = useAction();
   const review = useAction();
   const passwordAction = useAction();
@@ -69,6 +95,9 @@ export function ProfileView() {
   const fromOrder = params.get("order");
   const preferred = fromOrder ? options.find((o) => o.orderId === fromOrder) : undefined;
   const selected = options.find((o) => o.key === choice) ?? preferred ?? options[0];
+  const selectedOrder = selected?.orderId ? (orders ?? []).find((o) => o.id === selected.orderId) : undefined;
+  const canRateService = Boolean(selectedOrder && !selectedOrder.serviceRating);
+  const canRateDelivery = canRateService && selectedOrder?.fulfillment === "delivery" && Boolean(selectedOrder?.courierId);
   const myReviews = (reviews ?? []).filter((r) => r.userId === user?.id);
   const visibleReviews = (reviews ?? []).slice(0, 6);
   const itemName = (id: string) => menu?.find((m) => m.id === id)?.name ?? "Menu item";
@@ -97,12 +126,32 @@ export function ProfileView() {
 
   async function submitReview() {
     if (!selected) return;
+    const service = canRateService && (cleanliness || (canRateDelivery && deliveryStars));
     const done = await review.run(
       "review",
-      () => addReview({ itemId: selected.itemId, rating, body, orderId: selected.orderId }),
-      `Thanks! ${rating}★ review posted for ${itemName(selected.itemId)}.`,
+      async () => {
+        const said: string[] = [];
+        if (body.trim()) {
+          await addReview({ itemId: selected.itemId, rating, body, orderId: selected.orderId });
+          said.push(`${rating}★ review posted for ${itemName(selected.itemId)}`);
+        }
+        if (service && selected.orderId) {
+          await rateOrder(selected.orderId, {
+            cleanlinessRating: cleanliness || undefined,
+            deliveryRating: canRateDelivery ? deliveryStars || undefined : undefined,
+          });
+          said.push(`service rating saved for ${selected.orderId}`);
+        }
+        return said;
+      },
+      (said) => `Thanks! ${said.join(" and ")}.`,
     );
-    if (done) setBody("");
+    if (done) {
+      setBody("");
+      setCleanliness(0);
+      setDeliveryStars(0);
+      if (service) void reloadOrders();
+    }
   }
 
   const delivered = (orders ?? []).filter((o) => o.status === "delivered").length;
@@ -190,6 +239,20 @@ export function ProfileView() {
             ))}
             <span className="ml-2 self-center text-sm text-muted">{rating}/5</span>
           </div>
+          {canRateService && (
+            <div className="space-y-1 rounded-xl border border-border px-3 py-2">
+              <p className="text-xs text-muted">Rate order {selectedOrder?.id} · once per order</p>
+              <StarRow label="Cleanliness" value={cleanliness} onChange={setCleanliness} />
+              {canRateDelivery && <StarRow label="Delivery" value={deliveryStars} onChange={setDeliveryStars} />}
+            </div>
+          )}
+          {selectedOrder?.serviceRating && (
+            <p className="text-xs text-muted">
+              You rated order {selectedOrder.id}
+              {selectedOrder.serviceRating.cleanlinessRating ? ` · cleanliness ${selectedOrder.serviceRating.cleanlinessRating}/5` : ""}
+              {selectedOrder.serviceRating.deliveryRating ? ` · delivery ${selectedOrder.serviceRating.deliveryRating}/5` : ""}
+            </p>
+          )}
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -197,7 +260,13 @@ export function ProfileView() {
             maxLength={400}
             placeholder="How was lunch?"
           />
-          <Button onClick={() => void submitReview()} disabled={review.busy === "review" || !body.trim() || !selected}>
+          <Button
+            onClick={() => void submitReview()}
+            disabled={
+              review.busy === "review" || !selected ||
+              !(body.trim() || (canRateService && (cleanliness || (canRateDelivery && deliveryStars))))
+            }
+          >
             Submit feedback
           </Button>
           {review.message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{review.message}</p>}
@@ -205,6 +274,7 @@ export function ProfileView() {
           {selected?.orderId && <p className="text-xs text-muted">Reviews from delivered orders get a “Verified order” badge.</p>}
         </Card>
       </div>
+      <PreferencesCard />
       {myReviews.length > 0 && (
         <>
           <h2 className="mt-6 text-lg font-bold">Your reviews</h2>

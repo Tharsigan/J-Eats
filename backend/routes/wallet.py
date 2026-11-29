@@ -4,8 +4,8 @@ GET  /api/wallet                    -> {userId, balance, txns}
 POST /api/wallet/topup              {amount, method?} -> {ok, amount, ref, balance, pending?, checkout?}
 GET  /api/payments/<ref>            one of my card payments or top-ups (status after the gateway)
 POST /api/payments/payhere/notify   PayHere's server-to-server payment notification (form post)
-GET  /api/stalls                    -> fundraising stalls
-POST /api/stalls/<id>/support       {amount} -> the stall (paid from the wallet)
+GET  /api/stalls                    -> open fundraising stalls (admins run them in routes/stalls_admin.py)
+POST /api/stalls/<id>/support       {amount} -> the stall (paid from the wallet); refused once it is closed
 
 With PAYMENT_GATEWAY=simulated (default) a top-up is credited at once. With
 payhere the top-up is `pending` and the answer carries `checkout`, the form
@@ -19,6 +19,7 @@ import payments
 from common import (
     InsufficientFunds,
     error,
+    local_now,
     log_event,
     money,
     notify,
@@ -28,6 +29,8 @@ from common import (
     utcnow,
 )
 from db import query, query_one, transaction
+
+from .stalls_admin import stall_open
 from order_flow import SYSTEM, FlowError, change_status
 from serializers import iso
 
@@ -67,6 +70,7 @@ def stall_json(row: dict) -> dict:
         "cause": row["cause"],
         "raised": money(row["raised"]),
         "goal": money(row["goal"]),
+        **({"endsOn": row["ends_on"].isoformat()} if row.get("ends_on") else {}),
     }
 
 
@@ -206,7 +210,8 @@ def _settle_card_order(tx, pay: dict, user: dict, paid: bool) -> None:
 
 @bp.get("/stalls")
 def list_stalls():
-    return jsonify([stall_json(r) for r in query("SELECT * FROM stalls ORDER BY name")])
+    today = local_now().date()
+    return jsonify([stall_json(r) for r in query("SELECT * FROM stalls ORDER BY name") if stall_open(r, today)])
 
 
 @bp.post("/stalls/<stall_id>/support")
@@ -224,6 +229,8 @@ def support_stall(stall_id: str):
             stall = tx.query_one("SELECT * FROM stalls WHERE id = %s FOR UPDATE", (stall_id,))
             if not stall:
                 return error(404, "Stall not found.")
+            if not stall_open(stall, local_now().date()):
+                return error(409, f"{stall['name']} is closed and no longer takes contributions.")
             link = dict(user_id=user["id"], stall_id=stall["id"], method="wallet")
             finance.wallet(tx, user["id"], "debit", amount, label=f"Stall support · {stall['name']}", kind="donation",
                            ref=stall["id"], **link)

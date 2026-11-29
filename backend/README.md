@@ -21,6 +21,7 @@ backend/
 ├── background.py     # auto-cancel, reopen rider jobs, pre-order reminders, opening stock
 ├── finance.py        # the money ledger: every movement writes financial_transactions; reconcile()
 ├── payments.py       # card payments: simulated, or the PayHere gateway
+├── diet.py           # dietary labels on menu items and customer preferences
 ├── routes/
 │   ├── __init__.py   # registers every route group under /api
 │   ├── health.py     # GET /api/health and GET /api/health/db
@@ -28,6 +29,8 @@ backend/
 │   ├── admin.py      # /api/admin/approvals, /api/admin/documents/<id>
 │   ├── locations.py  # /api/locations (campus map pins)
 │   ├── finance.py    # /api/admin/finance/*, payouts, settlements, promo codes, /api/cafeteria/finance
+│   ├── customer.py   # /api/me/preferences, /api/me/addresses, POST /api/orders/<id>/rating
+│   ├── stalls_admin.py # /api/admin/stalls (fundraising stalls)
 │   └── ...           # menu, cafeteria, orders, courier, wallet, notifications, admin_ops
 ├── tests/            # pytest, runs against a throwaway database
 ├── uploads/          # uploaded documents (created automatically, gitignored)
@@ -176,9 +179,15 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET | `/api/admin/approvals` | admin | every application whose applicant confirmed their email, pending first |
 | POST | `/api/admin/approvals/<id>` | admin | `{status: "approved" \| "rejected"}`; pending applications only |
 | GET | `/api/admin/documents/<id>` | admin | an uploaded verification document |
-| GET | `/api/menu`, `/api/menu/<id or slug>`, `/api/menu/<id>/related` | anyone | menu items |
+| GET | `/api/menu`, `/api/menu/<id or slug>`, `/api/menu/<id>/related` | anyone | menu items, each with `dietTags`; `/api/menu?diet=vegetarian,nut_free` keeps items meeting every label |
+| GET | `/api/dietary-tags` | anyone | the dietary labels (vegetarian, vegan, halal, no beef, no pork, nut free, dairy free, gluten free, egg free) |
+| GET / PUT | `/api/me/preferences` | customer | `{dietTags, options}`; PUT `{dietTags}` replaces the list |
+| POST | `/api/me/preferences/check` | customer | `{itemIds}` -> `{warnings: [{itemId, name, missing}]}` meals that miss a preference |
+| GET / POST / PATCH / DELETE | `/api/me/addresses`, `/api/me/addresses/<id>` | customer | saved delivery addresses `{label, locationId?, destination?, note?, isDefault?}`, up to 10, always one default |
+| POST | `/api/orders/<id>/rating` | customer | `{deliveryRating?, cleanlinessRating?, comment?}` once per delivered order; shows on the order as `serviceRating` |
+| GET / POST / PATCH / DELETE | `/api/admin/stalls`, `/admin/stalls/<id>`, GET `/admin/stalls/<id>/donations` | admin | fundraising stalls with donation counts; open, edit, close (`active`, `endsOn`); delete only if it never received money |
 | GET / POST | `/api/menu/<id>/reviews`, GET `/api/reviews` | anyone / customer | reviews (posting updates the item's rating) |
-| GET | `/api/vendors`, `/api/vendors/<id>` | anyone | cafeterias with their live queue (`queue`) and `waitMinutes` |
+| GET | `/api/vendors`, `/api/vendors/<id>` | anyone | cafeterias with their live queue (`queue`), `waitMinutes` and `cleanlinessRating` / `cleanlinessCount` |
 | GET | `/api/vendors/<id>/queue?orderId=` | anyone | `{walkIn, activeOrders, queueLength, waitMinutes}`; with your own `orderId`, also `ordersAhead` and `orderWaitMinutes` |
 | GET | `/api/slots?date=yyyy-mm-dd` | anyone | pickup / delivery slots (6 orders per slot) |
 | GET / POST | `/api/favourites`, `/api/favourites/<item_id>` | signed in | list / toggle favourites |
@@ -191,9 +200,9 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET | `/api/wallet`, POST `/api/wallet/topup` | signed in | wallet and top-ups (Rs. 100 to 50,000); with PayHere the answer is `pending` plus a `checkout` form |
 | GET | `/api/payments/<ref>` | signed in | one of my card payments or top-ups and its status |
 | POST | `/api/payments/payhere/notify` | PayHere | payment notification (form post, checked by its `md5sig`) |
-| GET / POST | `/api/stalls`, `/api/stalls/<id>/support` | anyone / customer | fundraising stalls, paid from the wallet |
+| GET / POST | `/api/stalls`, `/api/stalls/<id>/support` | anyone / customer | open fundraising stalls, paid from the wallet |
 | POST | `/api/promos/check` | customer | preview a promo code (codes live in `promo_codes`) |
-| POST | `/api/orders` | customer | place an order (one per vendor); prices and stock come from the database |
+| POST | `/api/orders` | customer | place an order (one per vendor); prices and stock come from the database; `addressId` uses a saved address; the answer lists `dietWarnings` |
 | GET | `/api/orders/mine`, `/api/orders/latest`, `/api/orders/<id>` | customer (or its kitchen, rider, admin) | orders and tracking |
 | POST | `/api/orders/<id>/cancel`, `/reschedule`; GET `/receipt` | customer | cancel (refund + restock), new slot, receipt text |
 | GET / POST | `/api/cafeteria/orders`, `/orders/<id>/status`, `/orders/<id>/reject`, GET `/cafeteria/stats` | cafeteria | kitchen tickets; "ready" on a delivery order opens a rider job |
@@ -320,6 +329,34 @@ including old demo orders such as the seeded pre-order `JE-1043`.
   for its balance, and copies `ledger_entries` in as `legacy` rows so the
   Ledger page keeps its history. `ledger_entries` is no longer written.
 
+### Customer features (Phase 4)
+
+- **Dietary labels.** `dietary_tags` holds the labels; `menu_item_tags` says
+  which labels a meal meets. Cafeterias set them with `dietTags` on
+  `POST /cafeteria/menu` and `PATCH /cafeteria/inventory/<id>`. Migration 007
+  labels the 9 demo items from their descriptions; check them for your real
+  menu.
+- **Preferences.** A customer picks the labels they need on the Profile page
+  (`customer_preferences`). Checkout lists meals in the cart that miss one, and
+  the order answer carries the same `dietWarnings`. It warns, it never blocks.
+- **Saved addresses** (`saved_addresses`) are a campus map pin and/or a typed
+  place, with a note for the rider. Checkout offers them for delivery; with
+  `addressId` the server fills the destination as `place · note`.
+- **Service ratings.** One `service_ratings` row per delivered order:
+  cleanliness for the cafeteria and, for orders a rider brought, delivery. The
+  Profile page shows the two star rows under "Rate a meal" for a delivered
+  order. Averages show on `/vendors`, `/cafeteria/stats` and
+  `/courier/stats` (`deliveryRating`).
+- **One review per meal per order.** `reviews` has a unique key on
+  `(order_id, item_id)`; a second review of the same meal from the same order
+  gets 409. A review that names an order without that meal is kept but not
+  linked to the order. Migration 007 unlinks older duplicates (the earliest
+  keeps the link) before adding the key.
+- **Fundraising stalls.** Admins add, edit, close and reopen stalls on the
+  Admin overview page (`/admin/stalls`). Customers only see open stalls: on
+  (`active`) and not past `ends_on`. A stall that received money can't be
+  deleted, only closed, so its ledger rows stay.
+
 #### Card payments (PayHere)
 
 `PAYMENT_GATEWAY=simulated` (the default) keeps everything as before: nothing
@@ -418,6 +455,9 @@ What they cover, besides each feature's own rules:
   returns 401 without a token and 403 for the wrong role; writes through the API
   are in MariaDB and on the next read.
 - `test_locations.py`: `GET /api/locations`.
+- `test_customer_features.py`: dietary labels and filter, preferences and
+  checkout warnings, saved addresses, service ratings and averages, one review
+  per meal per order, fundraising stall admin.
 
 ### Continuous integration
 

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { getSettings } from "@/lib/api/admin";
+import { dietClashes, getPreferences, listAddresses } from "@/lib/api/customer";
 import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listMenu, listSlots, listVendors } from "@/lib/api/menu";
 import { checkPromo, placeOrder } from "@/lib/api/orders";
@@ -47,13 +48,17 @@ export default function CheckoutPage() {
   const { data: wallet } = useApi(getWallet);
   const { data: settings } = useApi(getSettings);
   const { data: pickupPoints } = useApi(() => listLocations("pickup"), [], LOCATIONS_POLL_MS);
+  const { data: addresses } = useApi(listAddresses, [], LOCATIONS_POLL_MS);
+  const { data: prefs } = useApi(getPreferences, [], LOCATIONS_POLL_MS);
 
   const [fulfillment, setFulfillment] = useState<Fulfillment | "preorder">("delivery");
   const [dayOffset, setDayOffset] = useState(0);
   const [preFulfil, setPreFulfil] = useState<Fulfillment>("pickup");
   const [slot, setSlot] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("wallet");
-  const [destination, setDestination] = useState("Library pickup zone");
+  const [destinationDraft, setDestination] = useState<string | null>(null);
+  // null: use the default saved address (if any); "": typed by hand.
+  const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const mounted = useMounted();
   const [promoDraft, setPromoInput] = useState<string | null>(null);
@@ -71,6 +76,12 @@ export default function CheckoutPage() {
     }
   }
   const promoInput = promoDraft ?? savedPromo;
+
+  const defaultAddress = addresses?.find((a) => a.isDefault);
+  const addressId = addressChoice ?? defaultAddress?.id ?? "";
+  const savedAddress = addresses?.find((a) => a.id === addressId);
+  const destination =
+    destinationDraft ?? (savedAddress ? `${savedAddress.destination}${savedAddress.note ? ` · ${savedAddress.note}` : ""}` : "Library pickup zone");
 
   const preorder = fulfillment === "preorder";
   const mode: Fulfillment = preorder ? preFulfil : (fulfillment as Fulfillment);
@@ -134,6 +145,18 @@ export default function CheckoutPage() {
     [cart, menu, vendors],
   );
 
+  const dietWarnings = useMemo(() => {
+    const seen = new Set<string>();
+    return cart
+      .map((l) => {
+        if (seen.has(l.itemId)) return null;
+        seen.add(l.itemId);
+        const missing = dietClashes(menu?.find((m) => m.id === l.itemId), prefs?.dietTags ?? [], prefs?.options);
+        return missing.length ? `${l.name} is not ${missing.join(", ").toLowerCase()}.` : null;
+      })
+      .filter((w): w is string => Boolean(w));
+  }, [cart, menu, prefs]);
+
   async function place() {
     if (!cart.length) {
       setError("Add items to cart first.");
@@ -162,6 +185,7 @@ export default function CheckoutPage() {
         preOrder: preorder,
         scheduledFor: isoDay(effectiveDay),
         promoCode: promo?.code,
+        addressId: mode === "delivery" && savedAddress && destinationDraft === null ? savedAddress.id : undefined,
       }),
     );
     if (result) {
@@ -287,6 +311,26 @@ export default function CheckoutPage() {
                 ))}
               </div>
             )}
+            {mode === "delivery" && (addresses ?? []).length > 0 && (
+              <label className="mt-4 block text-sm font-semibold">
+                Saved address
+                <select
+                  className="field mt-1"
+                  value={addressId}
+                  onChange={(e) => {
+                    setAddressChoice(e.target.value);
+                    setDestination(e.target.value ? null : "");
+                  }}
+                >
+                  {(addresses ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label} · {a.destination}
+                    </option>
+                  ))}
+                  <option value="">Type a destination instead</option>
+                </select>
+              </label>
+            )}
             {mode === "delivery" ? (
               <label className="mt-4 block text-sm font-semibold">
                 Destination
@@ -294,7 +338,10 @@ export default function CheckoutPage() {
                   className="field mt-1"
                   value={destination}
                   list="campus-destinations"
-                  onChange={(e) => setDestination(e.target.value)}
+                  onChange={(e) => {
+                    setDestination(e.target.value);
+                    setAddressChoice("");
+                  }}
                 />
                 <datalist id="campus-destinations">
                   {(pickupPoints ?? []).map((p) => (
@@ -409,6 +456,15 @@ export default function CheckoutPage() {
                   </Link>
                 )}
               </>
+            )}
+            {dietWarnings.length > 0 && (
+              <div className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">
+                <p className="font-semibold">Doesn&apos;t match your dietary preferences</p>
+                {dietWarnings.map((w) => (
+                  <p key={w}>{w}</p>
+                ))}
+                <p className="mt-1 text-xs">You can still order. Change preferences on your profile.</p>
+              </div>
             )}
             <Button className="mt-4 w-full" onClick={() => void place()} disabled={busy === "place" || !cart.length || !slots || !menu || !wallet}>
               {busy === "place" ? "Placing order…" : `Confirm & pay ${formatRs(total)}`}

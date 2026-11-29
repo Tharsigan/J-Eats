@@ -34,6 +34,7 @@ def test_reads_the_latest_rows(client, sql):
 
 
 def test_clear_error_when_the_migration_has_not_run(client, sql):
+    sql("DROP TABLE saved_addresses")  # added later (migration 007) and points at campus_locations
     sql("DROP TABLE campus_locations")
     res = client.get("/api/locations")
     assert res.status_code == 503

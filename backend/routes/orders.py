@@ -1,7 +1,8 @@
 """Orders: customers place, track, cancel and reschedule; cafeterias run the kitchen.
 
 POST /api/promos/check                 {code, subtotal, deliveryFees} -> {discount, code?, description}
-POST /api/orders                       place an order (one per vendor) -> {orders, total, paymentRef, checkout?}
+POST /api/orders                       place an order (one per vendor) -> {orders, total, paymentRef, checkout?, dietWarnings}
+                                       addressId? (a saved address) fills the delivery destination
 GET  /api/orders/mine                  the signed-in customer's orders
 GET  /api/orders                       every order (admins)
 GET  /api/orders/latest                the customer's latest active order
@@ -24,6 +25,7 @@ from datetime import datetime, time, timedelta, timezone
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
+import diet
 import finance
 import payments
 from common import (
@@ -43,7 +45,8 @@ from inventory import move_stock
 from order_flow import ACTIVE, change_status, new_handover_code
 from serializers import iso
 
-from .menu import DEFAULT_IMAGE, SLOT_TIMES
+from .customer import address_for_checkout, service_rating_json
+from .menu import DEFAULT_IMAGE, SLOT_TIMES, service_averages
 
 bp = Blueprint("orders", __name__)
 
@@ -82,6 +85,7 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
     )
     history = q(f"SELECT * FROM order_status_history WHERE order_id IN ({marks}) ORDER BY at, id", tuple(ids))
     jobs = q(f"SELECT id, order_id FROM courier_jobs WHERE order_id IN ({marks})", tuple(ids))
+    rated = {s["order_id"]: s for s in q(f"SELECT * FROM service_ratings WHERE order_id IN ({marks})", tuple(ids))}
     people = {r["customer_id"] for r in rows} | {r["courier_id"] for r in rows if r["courier_id"]}
     pmarks = ", ".join(["%s"] * len(people))
     names = {u["id"]: u["name"] for u in q(f"SELECT id, name FROM users WHERE id IN ({pmarks})", tuple(people))}
@@ -141,6 +145,7 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "courierName": names.get(r["courier_id"]) if r["courier_id"] else None,
             "jobId": extra["job"],
             "pickupToken": r["pickup_token"],
+            "serviceRating": service_rating_json(rated[r["id"]]) if r["id"] in rated else None,
             "handoverCode": r["handover_code"] if show_code else None,
             "timeline": [
                 {k: v for k, v in {"status": h["status"], "at": iso(h["at"]), "note": h["note"],
@@ -270,6 +275,15 @@ def place_order():
         return error(400, "Choose pickup or delivery.")
     if payment not in ("cash", "card", "wallet"):
         return error(400, "Choose cash, card or wallet.")
+    address_id = body.get("addressId") or None
+    if fulfillment == "delivery" and address_id:
+        saved = address_for_checkout(_Reader, user["id"], address_id)
+        if not saved:
+            return error(400, "That saved address was not found. Choose another or type a destination.")
+        destination = saved["destination"]
+        if saved["note"]:
+            destination = f"{destination} · {saved['note']}"
+        destination = destination[:160]
     if fulfillment == "delivery" and not destination:
         return error(400, "Enter a campus delivery destination.")
     if slot and slot not in SLOT_TIMES:
@@ -410,11 +424,12 @@ def place_order():
                 notify(tx, user_id=user["id"], title="Order confirmed",
                        body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}", href=f"/customer/track?id={created_ids[0]}")
             created = orders_json(rows, tx.query, show_code=True)
+            warnings = diet.clashes(tx.query, user["id"], list(items.values()))
             checkout = payments.checkout(card, user, items=f"J Eats {', '.join(created_ids)}",
                                          return_path=f"/customer/track?id={created_ids[0]}") if awaiting_card else None
     except OrderError as exc:
         return error(exc.status, str(exc))
-    out = dict(orders=created, total=money(grand_total), paymentRef=payment_ref)
+    out = dict(orders=created, total=money(grand_total), paymentRef=payment_ref, dietWarnings=warnings)
     if checkout:
         out["checkout"] = checkout
     return jsonify(out), 201
@@ -693,6 +708,7 @@ def vendor_stats():
         total=len(in_range),
         rating=(sum(r["rating"] for r in reviews) / len(reviews)) if reviews else 0,
         reviewCount=len(reviews),
+        **service_averages(query, [vid])[vid],
         bestsellers=[
             {
                 "itemId": i,

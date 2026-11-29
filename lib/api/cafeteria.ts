@@ -299,6 +299,9 @@ export type VendorStats = {
   total: number;
   rating: number;
   reviewCount: number;
+  /** Average cleanliness stars from service ratings (live API only). */
+  cleanlinessRating?: number;
+  cleanlinessCount?: number;
   bestsellers: { itemId: string; name: string; qty: number; image: string; price: number; stock: number }[];
   byHour: { hour: string; value: number }[];
   byDay: { d: string; v: number }[];

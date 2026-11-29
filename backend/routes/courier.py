@@ -9,7 +9,7 @@ POST /api/courier/jobs/<id>/complete   {code}  order -> delivered, payout to my 
                                        `code` is the 4-digit handover code the customer shows.
 GET  /api/courier/status               true/false
 POST /api/courier/status               {online}
-GET  /api/courier/stats                {today, todayCount, week, weekCount, balance, pendingPayout, history}
+GET  /api/courier/stats                {today, todayCount, week, weekCount, balance, pendingPayout, deliveryRating, deliveryRatingCount, history}
 POST /api/courier/withdraw             {amount?} ask for a payout (default: the whole balance)
                                        -> {id, amount, status: "pending"}. An admin approves it and the
                                        money leaves the wallet then (routes/finance.py).
@@ -39,6 +39,7 @@ from db import query, query_one, transaction
 from order_flow import change_status
 from serializers import iso
 
+from .customer import courier_rating
 from .orders import actor_of, orders_json
 
 bp = Blueprint("courier", __name__)
@@ -275,6 +276,7 @@ def stats():
         weekCount=len(week),
         balance=money(wallet["balance"]) if wallet else 0,
         pendingPayout=money(pending),
+        **courier_rating(query, me),
         history=history,
     )
 

@@ -183,6 +183,9 @@ export type RiderStats = {
   balance: number;
   /** Payout already requested and waiting for an admin (live API only). */
   pendingPayout?: number;
+  /** Average delivery stars from customers (live API only). */
+  deliveryRating?: number;
+  deliveryRatingCount?: number;
   history: JobView[];
 };
 

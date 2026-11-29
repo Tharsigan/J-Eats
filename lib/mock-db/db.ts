@@ -25,6 +25,7 @@ import type {
   OrderStatus,
   PlatformSettings,
   Review,
+  SavedAddress,
   Stall,
   SystemLog,
   User,
@@ -58,6 +59,9 @@ export type MockDb = {
   settings: PlatformSettings;
   riderOnline: Record<string, boolean>;
   favourites: Record<string, string[]>;
+  /** Phase 4 (added lazily, so older saved demos keep working). */
+  preferences?: Record<string, string[]>;
+  addresses?: Record<string, SavedAddress[]>;
   counters: { order: number; ref: number };
 };
 
