@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/Button";
 import { loginAsRole } from "@/lib/api/auth";
+import { showDemoLogins } from "@/lib/api/client";
 import { ROLE_HOME } from "@/lib/rbac";
 import { useAuthStore } from "@/lib/stores/auth";
 import type { Role } from "@/lib/types";
@@ -35,6 +36,7 @@ export function DemoQuickLogin({ redirect }: { redirect?: Partial<Record<Role, s
     }
   }
 
+  if (!showDemoLogins()) return null;
   return (
     <div className="mt-6 rounded-2xl border border-dashed border-brand/40 bg-surface-2/50 p-4">
       <p className="text-sm font-semibold">Quick demo sign-in</p>

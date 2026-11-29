@@ -29,7 +29,7 @@ export default function LedgerPage() {
 
   return (
     <div className="space-y-4">
-      <PageIntro crumb="Admin / Transactions & Reports" title="Money moving across campus." subtitle="Live ledger of sales, top-ups, payouts and refunds (simulated money)." />
+      <PageIntro crumb="Admin / Transactions & Reports" title="Money moving across campus." subtitle="Live ledger of sales, top-ups, payouts and refunds." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Sales" value={formatRs(sum("sale"))} hint={`${all.filter((l) => l.type === "sale").length} paid orders`} />
         <StatCard label="Wallet top-ups" value={formatRs(sum("topup"))} />

@@ -113,6 +113,8 @@ export type NewMenuItem = {
   image?: string;
   prepMin: number;
   prepMax: number;
+  /** Dietary label ids, e.g. ["vegetarian", "nut_free"]. */
+  dietTags?: string[];
 };
 
 export async function createMenuItem(input: NewMenuItem): Promise<MenuItem> {
@@ -143,6 +145,7 @@ export async function createMenuItem(input: NewMenuItem): Promise<MenuItem> {
         vendorId,
         allergens: "Contact the vendor for specific dietary needs.",
         available: true,
+        dietTags: input.dietTags ?? [],
       };
       db.menu.push(item);
       logEvent(db, "ok", `${db.vendors.find((v) => v.id === vendorId)?.name} added ${item.name} (${formatRs(item.price)})`);

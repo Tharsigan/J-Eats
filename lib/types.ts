@@ -322,6 +322,13 @@ export type PlatformSettings = {
   cashCutoffHour: number;
   orderingOpen: boolean;
   maxActiveJobsPerRider: number;
+  /** Timings the Flask API keeps (minutes). The browser demo has none of these. */
+  acceptTimeoutMinutes?: number;
+  jobAbandonMinutes?: number;
+  preorderReminderMinutes?: number;
+  deliveryTargetMinutes?: number;
+  /** Read-only, from the API: "simulated" (no money moves) or "payhere" (real card payments). */
+  paymentGateway?: "simulated" | "payhere";
 };
 
 export type Wallet = { userId: string; balance: number; txns: WalletTxn[] };

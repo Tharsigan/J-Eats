@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { getCourierPerformance, mins, pct } from "@/lib/api/analytics";
+import { anyLive } from "@/lib/api/client";
 import { getRiderStats, withdrawEarnings } from "@/lib/api/courier";
 import { getWallet } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -22,7 +23,7 @@ export default function EarningsPage() {
 
   return (
     <div className="space-y-6">
-      <PageIntro crumb="Rider / Earnings & Wallet" title="Your campus runs, paid." subtitle="Rider wallet. Withdrawals are simulated bank transfers." />
+      <PageIntro crumb="Rider / Earnings & Wallet" title="Your campus runs, paid." subtitle={anyLive() ? "Rider wallet. A withdrawal is paid to your bank once the J Eats admin approves it." : "Rider wallet. Withdrawals are simulated bank transfers."} />
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label="Today" value={formatRs(stats?.today ?? 0)} hint={`${stats?.todayCount ?? 0} completed deliveries`} />
         <StatCard label="This week" value={formatRs(stats?.week ?? 0)} hint={`${stats?.weekCount ?? 0} completed deliveries`} />

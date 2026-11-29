@@ -10,6 +10,10 @@
 -- so the Flask API can return rows in the shape the UI expects.
 -- =============================================================
 
+-- Read this file as UTF-8 whatever the client's default (the mysql command line
+-- often uses latin1, which turns "Café" into "CafÃ©").
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS j_eats
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;

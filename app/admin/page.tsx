@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { anyLive, paymentMode } from "@/lib/api/client";
 import { getLogs, getPlatformStats, getSettings, listAllOrders } from "@/lib/api/admin";
 import type { StatsRange } from "@/lib/api/cafeteria";
 import { useApi } from "@/lib/hooks/useApi";
@@ -38,7 +39,7 @@ export default function AdminHome() {
       <PageIntro
         crumb="Admin / Overview"
         title="A clear view of campus operations."
-        subtitle="Authorised administrator · Live demo platform overview"
+        subtitle={`Authorised administrator · ${anyLive() ? "Live platform overview" : "Live demo platform overview"}`}
       />
       <div className="mb-6 flex flex-wrap gap-2">
         {RANGES.map((r) => (
@@ -80,7 +81,7 @@ export default function AdminHome() {
         <Card>
           <h2 className="font-bold">Operational snapshot</h2>
           <p className="mt-3 text-3xl font-bold">{formatRs(s?.volume ?? 0)}</p>
-          <p className="text-sm text-muted">Order volume · {label} · simulated receipts</p>
+          <p className="text-sm text-muted">Order volume · {label}{paymentMode(settings) === "payhere" ? "" : " · simulated receipts"}</p>
           <p className="mt-3 text-sm">
             {s?.activeDeliveries ?? 0} active deliveries · {live.length} live orders
           </p>
@@ -138,14 +139,24 @@ export default function AdminHome() {
             Delivery fee {formatRs(settings?.deliveryFee ?? 0)} · rider payout {formatRs(settings?.riderPayout ?? 0)} · cash until{" "}
             {settings?.cashCutoffHour ?? 11}:00
           </p>
-          <Badge tone="warn" className="mt-3">
-            Payments · Simulated
-          </Badge>
-          <p className="mt-2 text-sm text-muted">Sandbox provider setup is required before accepting real payments.</p>
+          {paymentMode(settings) === "payhere" ? (
+            <Badge tone="soft" className="mt-3">
+              Payments · PayHere
+            </Badge>
+          ) : (
+            <>
+              <Badge tone="warn" className="mt-3">
+                Payments · Simulated
+              </Badge>
+              <p className="mt-2 text-sm text-muted">
+                No money is charged yet. Set PAYMENT_GATEWAY=payhere in backend/.env to take real card payments.
+              </p>
+            </>
+          )}
           <Badge tone="warn" className="mt-3">
             Maps & matching · Schematic
           </Badge>
-          <p className="mt-2 text-sm text-muted">Tracking is schematic; deliveries are matched in the demo workflow.</p>
+          <p className="mt-2 text-sm text-muted">Tracking is schematic; riders accept open jobs from the delivery job board.</p>
           <Link href="/admin/logs" className="mt-4 inline-block">
             <Button variant="soft" size="sm">
               Open System Settings

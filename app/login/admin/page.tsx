@@ -3,7 +3,7 @@
 import { RoleLoginForm } from "@/components/auth/RoleLoginForm";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { DEMO_PASSWORD, login } from "@/lib/api/auth";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, anyLive, showDemoLogins } from "@/lib/api/client";
 import { ROLE_HOME } from "@/lib/rbac";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
   const [identifier, setIdentifier] = useState("admin@jeats.lk");
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [password, setPassword] = useState(showDemoLogins() ? DEMO_PASSWORD : "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -50,8 +50,8 @@ export default function AdminLoginPage() {
         onSubmit={submit}
         extraNote={
           <p className="text-xs text-muted">
-            Administrator accounts are provisioned internally. There is no public registration. Demo · `admin@jeats.lk` · any password
-            with 6+ characters.
+            Administrator accounts are provisioned internally. There is no public registration.
+            {showDemoLogins() && <> Demo · `admin@jeats.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.</>}
           </p>
         }
       />

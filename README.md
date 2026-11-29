@@ -13,7 +13,7 @@ Open http://localhost:3000.
 
 ## Demo accounts
 
-**Fastest:** open `/login` and use the **Quick demo sign-in** buttons (no password). Seeded accounts also accept
+**Fastest:** open `/login` and use the **Quick demo sign-in** buttons (no password; against the Flask API they are hidden unless `NEXT_PUBLIC_SHOW_DEMO_LOGINS=true`). Seeded accounts also accept
 **any password with 6+ characters** (`demo123` is pre-filled). Accounts you register in
 the demo use the password you chose.
 
@@ -36,7 +36,10 @@ the demo use the password you chose.
 3. **Rider** (`ari@sjp.ac.lk`) — Accept the job → Active Delivery → *Picked up* → *Mark delivered*. The payout lands in Earnings.
 4. **Customer** — Track shows *Delivered* → *Rate this meal*; the rating updates on the menu.
 5. **Register** a new rider/cafeteria/customer → login is blocked → **Admin** approves under *Pending Approvals* → the account can sign in.
-   Admin also has Users (suspend/reactivate), Transactions (CSV export), Reports and System Settings (fees, cash cutoff, pause ordering).
+   Admin also has Users (suspend/reactivate), Transactions (CSV export), Finance, Reports and System Settings (fees, cash cutoff, pause ordering, timings).
+6. **Money** (needs the Flask API) — Admin → *Finance*: approve rider payout requests, record payments to cafeterias, set each
+   cafeteria's commission, create or turn off promo codes and run the ledger check. Cafeterias see theirs under *Earnings*.
+   Cafeterias set a meal's dietary labels from *Menu Management* → *Diet*.
 
 Use two browser tabs (e.g. customer + cafeteria) to watch changes appear live. **Admin → System Settings → Reset demo data**
 restores the original seed.

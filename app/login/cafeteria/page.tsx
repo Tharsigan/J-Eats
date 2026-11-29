@@ -3,7 +3,7 @@
 import { RoleLoginForm } from "@/components/auth/RoleLoginForm";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { DEMO_PASSWORD, login } from "@/lib/api/auth";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, anyLive, showDemoLogins } from "@/lib/api/client";
 import { ROLE_HOME } from "@/lib/rbac";
 import { useAuthStore } from "@/lib/stores/auth";
 import Link from "next/link";
@@ -14,7 +14,7 @@ export default function CafeteriaLoginPage() {
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
   const [identifier, setIdentifier] = useState("canteen@sjp.ac.lk");
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [password, setPassword] = useState(showDemoLogins() ? DEMO_PASSWORD : "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -55,9 +55,11 @@ export default function CafeteriaLoginPage() {
             <Link href="/register/cafeteria" className="font-semibold text-text">
               Register cafeteria →
             </Link>
+            {showDemoLogins() && (
             <span className="mt-2 block text-xs">
-              Demo · `canteen@sjp.ac.lk` (Central Canteen), `cafe@sjp.ac.lk` (Faculty Café), `burgerlab@`, `slice@`, `greenbowl@sjp.ac.lk` · pending `lawn.stall@sjp.ac.lk` · any password with 6+ characters.
+              Demo · `canteen@sjp.ac.lk` (Central Canteen), `cafe@sjp.ac.lk` (Faculty Café), `burgerlab@`, `slice@`, `greenbowl@sjp.ac.lk` · pending `lawn.stall@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.
             </span>
+            )}
           </p>
         }
       />

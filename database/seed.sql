@@ -7,6 +7,10 @@
 -- werkzeug.security.check_password_hash(user.password_hash, password)
 -- =============================================================
 
+-- Read this file as UTF-8 whatever the client's default (the mysql command line
+-- often uses latin1, which turns "Café" into "CafÃ©").
+SET NAMES utf8mb4;
+
 USE j_eats;
 SET FOREIGN_KEY_CHECKS = 0;
 

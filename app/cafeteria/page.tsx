@@ -1,6 +1,7 @@
 "use client";
 
 import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
+import { anyLive } from "@/lib/api/client";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -57,7 +58,7 @@ export default function CafeteriaHome() {
       <PageIntro
         crumb="Cafeteria / Dashboard & Analytics"
         title="A fresh view of your kitchen."
-        subtitle={`${vendor?.name ?? "Your cafeteria"} only · Approved operator · Live demo activity`}
+        subtitle={`${vendor?.name ?? "Your cafeteria"} only · Approved operator · ${anyLive() ? "Live activity" : "Live demo activity"}`}
       />
       <div className="mb-6 flex flex-wrap items-center gap-2">
         {RANGES.map((r) => (

@@ -4,6 +4,8 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { getSettings } from "@/lib/api/admin";
+import { paymentMode } from "@/lib/api/client";
 import { getWallet, requestTopUp, TOPUP_MAX, TOPUP_MIN } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { downloadText, formatRs, formatWhen } from "@/lib/utils";
@@ -14,8 +16,12 @@ const TABS = ["All", "Top-ups", "Payments", "Refunds"] as const;
 
 export default function WalletPage() {
   const { data: wallet } = useApi(getWallet);
+  const { data: settings } = useApi(getSettings);
+  const pay = paymentMode(settings);
+  const methods = pay === "payhere" ? ["Card or eZ Cash (PayHere)"] : ["Card (simulated)", "Dialog eZ Cash (simulated)", "Bank transfer (simulated)"];
   const [amount, setAmount] = useState(1000);
-  const [method, setMethod] = useState("Card (simulated)");
+  const [methodPick, setMethod] = useState("Card (simulated)");
+  const method = methods.includes(methodPick) ? methodPick : methods[0];
   const [tab, setTab] = useState<(typeof TABS)[number]>("All");
   const [failed, setFailed] = useState("");
   const { busy, error, message, run, setError } = useAction();
@@ -52,14 +58,14 @@ export default function WalletPage() {
       <PageIntro
         crumb="Customer / Wallet"
         title="A little balance for your break."
-        subtitle="Manage simulated top-ups, payments and refunds."
+        subtitle={pay === "payhere" ? "Top up, pay and get refunds." : "Manage simulated top-ups, payments and refunds. No money is charged."}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Card>
             <h2 className="text-lg font-bold">Available wallet balance</h2>
             <p className="mt-2 text-4xl font-bold">{formatRs(balance)}</p>
-            <p className="mt-1 text-sm text-muted">Updated live · demo balance</p>
+            <p className="mt-1 text-sm text-muted">{pay === "demo" ? "Updated live · demo balance" : "Updated live"}</p>
             {lastPayment && (
               <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
                 Last payment: {lastPayment.label} · {formatRs(lastPayment.amount)} · {formatWhen(lastPayment.createdAt, lastPayment.at)}
@@ -84,17 +90,18 @@ export default function WalletPage() {
             </div>
             <p className="mt-4 text-sm font-semibold">Method</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {["Card (simulated)", "Dialog eZ Cash (simulated)", "Bank transfer (simulated)"].map((m) => (
+              {methods.map((m) => (
                 <Button key={m} size="sm" variant={method === m ? "soft" : "outline"} onClick={() => setMethod(m)}>
                   {m}
                 </Button>
               ))}
             </div>
             <Button className="mt-4" onClick={() => void go()} disabled={busy === "topup"}>
-              {busy === "topup" ? "Contacting demo gateway…" : `Top up ${formatRs(Number.isFinite(amount) ? amount : 0)}`}
+              {busy === "topup" ? (pay === "payhere" ? "Opening PayHere…" : pay === "demo" ? "Contacting demo gateway…" : "Processing…") : `Top up ${formatRs(Number.isFinite(amount) ? amount : 0)}`}
             </Button>
             {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
           </Card>
+          {pay === "demo" && (
           <Card>
             <h2 className="text-lg font-bold">Hosted secure sandbox</h2>
             <Badge tone="warn" className="mt-2">
@@ -112,6 +119,7 @@ export default function WalletPage() {
               Pay with provider
             </Button>
           </Card>
+          )}
         </div>
         <div className="space-y-4">
           <Card className="overflow-x-auto">
