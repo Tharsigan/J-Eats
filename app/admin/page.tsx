@@ -1,6 +1,7 @@
 "use client";
 
 import { PendingApprovals } from "@/components/admin/PendingApprovals";
+import { StallsAdmin } from "@/components/admin/StallsAdmin";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
@@ -213,6 +214,7 @@ export default function AdminHome() {
         </Link>
       </Card>
       <PendingApprovals />
+      <StallsAdmin />
     </div>
   );
 }

@@ -65,6 +65,8 @@ export type MenuItem = {
   vendorId: string;
   allergens: string;
   available: boolean;
+  /** Dietary labels the item meets, e.g. ["vegetarian", "nut_free"] (live API). */
+  dietTags?: string[];
 };
 
 export type Vendor = {
@@ -74,6 +76,9 @@ export type Vendor = {
   distanceKm: number;
   openNow: boolean;
   closesAt: string;
+  /** Average cleanliness stars from customers' service ratings (live API). */
+  cleanlinessRating?: number;
+  cleanlinessCount?: number;
 };
 
 /** GET /vendors/:id/queue: walk-in line + online orders in the kitchen. */
@@ -166,6 +171,29 @@ export type Order = {
   handoverCode?: string;
   discount?: number;
   promoCode?: string;
+  /** The customer's delivery / cleanliness rating, once given (one per order). */
+  serviceRating?: ServiceRating;
+};
+
+export type ServiceRating = {
+  deliveryRating?: number;
+  cleanlinessRating?: number;
+  comment?: string;
+  createdAt?: string;
+};
+
+export type DietaryTag = { id: string; label: string; description: string };
+
+export type DietPreferences = { dietTags: string[]; options: DietaryTag[] };
+
+export type SavedAddress = {
+  id: string;
+  label: string;
+  locationId?: string;
+  destination: string;
+  note: string;
+  isDefault: boolean;
+  createdAt?: string;
 };
 
 export type OrderLine = {
@@ -230,6 +258,8 @@ export type Stall = {
   cause: string;
   raised: number;
   goal: number;
+  /** Last day it takes contributions (yyyy-mm-dd), if the admin set one. */
+  endsOn?: string;
 };
 
 export type Notification = {

@@ -1,13 +1,15 @@
 """Public menu, vendors, reviews, time slots and favourites.
 
-GET  /api/menu                     -> every menu item
+GET  /api/menu                     ?diet=vegetarian,nut_free  -> every menu item (only items meeting ALL listed labels)
+GET  /api/dietary-tags             -> the dietary labels items and customers can use
 GET  /api/menu/<id or slug>        -> one item
 GET  /api/menu/<id>/related        -> up to 3 similar items
 GET  /api/menu/<id>/reviews        -> reviews for one item (newest first)
 POST /api/menu/<id>/reviews        {rating, body, orderId?}  (customers)
 GET  /api/reviews                  -> every review
 GET  /api/vendors                  -> vendors with their live queue (walk-in line + orders in the kitchen)
-GET  /api/vendors/<id>             -> one vendor
+                                      and average cleanliness rating
+GET  /api/vendors/<id>             -> one vendor (with its cleanliness rating)
 GET  /api/vendors/<id>/queue       ?orderId=  -> {queueLength, walkIn, activeOrders, waitMinutes, ordersAhead?, orderWaitMinutes?}
 GET  /api/slots?date=yyyy-mm-dd    -> pickup / delivery slots
 GET  /api/favourites               -> the signed-in user's favourite item ids
@@ -17,6 +19,9 @@ from datetime import date
 
 from flask import Blueprint, jsonify, request
 
+import pymysql
+
+import diet
 from auth import current_user, optional_user, require_auth, require_role
 from common import error, has_column, local_now, log_event, money, new_id, notify_vendor, settings, short_name, utcnow
 from db import query, query_one, transaction
@@ -53,7 +58,24 @@ def menu_item_json(row: dict, delivery_fee) -> dict:
         "vendorId": row["vendor_id"],
         "allergens": row["allergens"] or "",
         "available": bool(row["available"]),
+        # Dietary labels the item meets (menu_item_tags); attach with diet.attach().
+        "dietTags": list(row.get("diet_tags") or []),
     }
+
+
+def service_averages(q, vendor_ids: list[str]) -> dict[str, dict]:
+    """Average cleanliness rating per vendor from service_ratings."""
+    out = {v: {"cleanlinessRating": None, "cleanlinessCount": 0} for v in vendor_ids}
+    if not vendor_ids:
+        return out
+    marks = ", ".join(["%s"] * len(vendor_ids))
+    for r in q(
+        f"""SELECT vendor_id, AVG(cleanliness_rating) AS avg, COUNT(cleanliness_rating) AS n FROM service_ratings
+            WHERE vendor_id IN ({marks}) AND cleanliness_rating IS NOT NULL GROUP BY vendor_id""",
+        tuple(vendor_ids),
+    ):
+        out[r["vendor_id"]] = {"cleanlinessRating": round(float(r["avg"]), 1), "cleanlinessCount": int(r["n"])}
+    return out
 
 
 def vendor_json(row: dict, with_queue: bool = False) -> dict:
@@ -95,10 +117,30 @@ def _find_item(id_or_slug: str) -> dict | None:
     return query_one("SELECT * FROM menu_items WHERE id = %s OR slug = %s LIMIT 1", (id_or_slug, id_or_slug))
 
 
+@bp.get("/dietary-tags")
+def dietary_tags():
+    return jsonify(diet.all_tags(query))
+
+
 @bp.get("/menu")
 def list_menu():
     fee = _fee()
-    return jsonify([menu_item_json(r, fee) for r in query("SELECT * FROM menu_items ORDER BY vendor_id, name")])
+    try:
+        wanted = diet.clean(query, request.args.get("diet") or None)
+    except ValueError as exc:
+        return error(400, str(exc))
+    if wanted:
+        marks = ", ".join(["%s"] * len(wanted))
+        rows = query(
+            f"""SELECT * FROM menu_items WHERE id IN (
+                  SELECT item_id FROM menu_item_tags WHERE tag_id IN ({marks})
+                  GROUP BY item_id HAVING COUNT(DISTINCT tag_id) = %s)
+                ORDER BY vendor_id, name""",
+            (*wanted, len(wanted)),
+        )
+    else:
+        rows = query("SELECT * FROM menu_items ORDER BY vendor_id, name")
+    return jsonify([menu_item_json(r, fee) for r in diet.attach(query, rows)])
 
 
 @bp.get("/menu/<item_id>")
@@ -106,7 +148,7 @@ def get_menu_item(item_id: str):
     row = _find_item(item_id)
     if not row:
         return error(404, "Menu item not found.")
-    return jsonify(menu_item_json(row, _fee()))
+    return jsonify(menu_item_json(diet.attach(query, [row])[0], _fee()))
 
 
 @bp.get("/menu/<item_id>/related")
@@ -119,7 +161,7 @@ def related(item_id: str):
         (item["id"] if item else item_id, vendor),
     )
     fee = _fee()
-    return jsonify([menu_item_json(r, fee) for r in rows])
+    return jsonify([menu_item_json(r, fee) for r in diet.attach(query, rows)])
 
 
 @bp.get("/reviews")
@@ -163,18 +205,26 @@ def add_review(item_id: str):
                 (user["id"], item["id"]),
             )
         )
+        # Only link the review to one of your orders that had this meal in it.
         if order_id and not tx.query_one(
-            "SELECT 1 FROM orders WHERE id = %s AND customer_id = %s", (order_id, user["id"])
+            """SELECT 1 FROM orders o JOIN order_lines l ON l.order_id = o.id
+               WHERE o.id = %s AND o.customer_id = %s AND l.item_id = %s LIMIT 1""",
+            (order_id, user["id"], item["id"]),
         ):
             order_id = None
+        if order_id and tx.query_one("SELECT 1 FROM reviews WHERE order_id = %s AND item_id = %s", (order_id, item["id"])):
+            return error(409, f"You have already reviewed {item['name']} from order {order_id}.")
         review_id = new_id("r")
         author = short_name(user["name"])
         now = utcnow()
-        tx.execute(
-            """INSERT INTO reviews (id, item_id, user_id, order_id, author_name, rating, body, verified, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-            (review_id, item["id"], user["id"], order_id, author, rating, text, verified, now),
-        )
+        try:
+            tx.execute(
+                """INSERT INTO reviews (id, item_id, user_id, order_id, author_name, rating, body, verified, created_at)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (review_id, item["id"], user["id"], order_id, author, rating, text, verified, now),
+            )
+        except pymysql.err.IntegrityError:  # two submissions at once; uq_reviews_order_item kept one
+            return error(409, f"You have already reviewed {item['name']} from order {order_id}.")
         # Running average so the menu card reflects new feedback immediately.
         count = item["review_count"]
         new_rating = round((float(item["rating"]) * count + rating) / (count + 1), 1)
@@ -194,9 +244,10 @@ def add_review(item_id: str):
 def list_vendors():
     rows = query("SELECT * FROM vendors ORDER BY name")
     live = live_queues(query, rows)
+    ratings = service_averages(query, [r["id"] for r in rows])
     out = []
     for r in rows:
-        v = vendor_json(r, with_queue=True)
+        v = {**vendor_json(r, with_queue=True), **ratings[r["id"]]}
         v["queue"] = live[r["id"]]["queueLength"]
         v["waitMinutes"] = live[r["id"]]["waitMinutes"]
         out.append(v)
@@ -223,7 +274,7 @@ def get_vendor(vendor_id: str):
     row = query_one("SELECT * FROM vendors WHERE id = %s", (vendor_id,))
     if not row:
         return error(404, "Vendor not found.")
-    return jsonify(vendor_json(row))
+    return jsonify({**vendor_json(row), **service_averages(query, [row["id"]])[row["id"]]})
 
 
 def slot_label(t: str) -> str:

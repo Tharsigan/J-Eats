@@ -16,9 +16,20 @@ export type PlaceOrderPayload = {
   preOrder?: boolean;
   scheduledFor?: string;
   promoCode?: string;
+  /** A saved address (live API): the server fills the delivery destination from it. */
+  addressId?: string;
 };
 
-export type PlaceOrderResult = { orders: Order[]; total: number; paymentRef: string; checkout?: GatewayCheckout };
+export type DietWarning = { itemId: string; name: string; missing: string[] };
+
+export type PlaceOrderResult = {
+  orders: Order[];
+  total: number;
+  paymentRef: string;
+  checkout?: GatewayCheckout;
+  /** Meals that miss one of the customer's dietary preferences (live API). */
+  dietWarnings?: DietWarning[];
+};
 
 export const PROMOS: Record<string, string> = {
   FIRSTBITE: "20% off your first order, up to Rs. 350",

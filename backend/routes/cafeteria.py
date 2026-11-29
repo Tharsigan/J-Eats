@@ -3,10 +3,12 @@
 GET   /api/cafeteria/vendor               -> my vendor
 PATCH /api/cafeteria/vendor               {openNow?, closesAt?, location?}
 GET   /api/cafeteria/menu                 -> my menu items
-POST  /api/cafeteria/menu                 {name, category, description, price, stock, maxPerOrder, image?, prepMin, prepMax}
+POST  /api/cafeteria/menu                 {name, category, description, price, stock, maxPerOrder, image?, prepMin, prepMax,
+                                           dietTags?: ["vegetarian", ...]}
 DELETE /api/cafeteria/menu/<id>
 GET   /api/cafeteria/inventory            -> [{id, name, stock, price, available, lowStockThreshold, dailyOpeningStock, autoHidden}]
-PATCH /api/cafeteria/inventory/<id>       {price?, stock?, available?, image?, lowStockThreshold?, dailyOpeningStock?, ...}
+PATCH /api/cafeteria/inventory/<id>       {price?, stock?, available?, image?, lowStockThreshold?, dailyOpeningStock?,
+                                           dietTags?, ...}
 GET   /api/cafeteria/inventory/history    ?itemId=&limit=  -> stock movements, newest first
 GET   /api/cafeteria/queue                -> {queueLength (walk-in line), walkIn, activeOrders, liveQueueLength, waitMinutes}
 POST  /api/cafeteria/queue                {n}  set the walk-in line
@@ -18,6 +20,7 @@ import re
 
 from flask import Blueprint, jsonify, request, send_file
 
+import diet
 import uploads
 from auth import current_user, require_role
 from common import error, has_column, local_now, log_event, new_id, notify, settings
@@ -99,7 +102,8 @@ def my_menu():
     if not vid:
         return _no_vendor()
     fee = settings()["delivery_fee"]
-    return jsonify([menu_item_json(r, fee) for r in query("SELECT * FROM menu_items WHERE vendor_id = %s ORDER BY name", (vid,))])
+    rows = diet.attach(query, query("SELECT * FROM menu_items WHERE vendor_id = %s ORDER BY name", (vid,)))
+    return jsonify([menu_item_json(r, fee) for r in rows])
 
 
 @bp.get("/cafeteria/inventory")
@@ -142,7 +146,8 @@ def create_item():
         return error(400, str(exc))
     try:
         image_url = uploads.save_menu_photo(body.get("image"))
-    except uploads.UploadError as exc:
+        tags = diet.clean(query, body.get("dietTags"))
+    except (uploads.UploadError, ValueError) as exc:
         return error(400, str(exc))
 
     item_id = new_id("m")
@@ -165,13 +170,14 @@ def create_item():
         )
         if stock:
             move_stock(tx, item_id, stock, "restock", actor_id=current_user()["id"], note="Opening stock for a new item")
+        diet.set_item_tags(tx, item_id, tags)
         log_event(tx, "ok", f"{vendor['name'] if vendor else 'Cafeteria'} added {name} (Rs. {round(price):,})")
-        row = tx.query_one("SELECT * FROM menu_items WHERE id = %s", (item_id,))
+        row = diet.attach(tx.query, [tx.query_one("SELECT * FROM menu_items WHERE id = %s", (item_id,))])[0]
     return jsonify(menu_item_json(row, settings()["delivery_fee"])), 201
 
 
 EDITABLE = {"name", "category", "description", "price", "stock", "maxPerOrder", "available", "image", "allergens", "prepMinutes",
-            "lowStockThreshold", "dailyOpeningStock"}
+            "lowStockThreshold", "dailyOpeningStock", "dietTags"}
 
 
 @bp.patch("/cafeteria/inventory/<item_id>")
@@ -217,6 +223,7 @@ def patch_item(item_id: str):
             sets["prep_min"], sets["prep_max"] = lo, max(lo, hi)
         if "image" in body:
             sets["image_url"] = uploads.save_menu_photo(body["image"])
+        tags = diet.clean(query, body["dietTags"]) if "dietTags" in body else None
     except (TypeError, ValueError, uploads.UploadError) as exc:
         return error(400, str(exc) if str(exc) else "Check the values and try again.")
 
@@ -234,6 +241,8 @@ def patch_item(item_id: str):
                            (sets["available"], item_id))
         if "available" in sets and bool(sets["available"]) != bool(item["available"]):
             log_event(tx, "info", f"{item['name']} {'shown on' if sets['available'] else 'hidden from'} the menu")
+        if tags is not None:
+            diet.set_item_tags(tx, item_id, tags)
         row = tx.query_one("SELECT * FROM menu_items WHERE id = %s", (item_id,))
     return jsonify(_inventory_row(row))
 

@@ -37,7 +37,7 @@ export default function StallsPage() {
                 <div className="h-full bg-brand transition-all" style={{ width: `${pct}%` }} />
               </div>
               <p className="mt-2 text-sm">
-                {formatRs(s.raised)} of {formatRs(s.goal)} · {pct}%
+                {formatRs(s.raised)} of {formatRs(s.goal)} · {pct}%{s.endsOn ? ` · until ${s.endsOn}` : ""}
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 {[100, 250, 500].map((a) => (
