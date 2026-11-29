@@ -104,6 +104,9 @@ def reopen_abandoned_jobs(now: datetime) -> list[str]:
             tx.execute("UPDATE courier_jobs SET status = 'open', courier_id = NULL, accepted_at = NULL WHERE id = %s", (job["id"],))
             # The rider who let it go is not offered the same job again.
             tx.execute("INSERT IGNORE INTO job_declines (job_id, courier_id) VALUES (%s, %s)", (job["id"], rider_id))
+            if rider_id:
+                tx.execute("INSERT INTO job_offers (job_id, courier_id, response, created_at) VALUES (%s, %s, 'released', %s)",
+                           (job["id"], rider_id, now))
             if order:
                 tx.execute("UPDATE orders SET courier_id = NULL WHERE id = %s", (order["id"],))
                 notify(tx, user_id=order["customer_id"], title=f"Finding a new rider · {order['id']}",

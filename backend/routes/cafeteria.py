@@ -8,7 +8,8 @@ POST  /api/cafeteria/menu                 {name, category, description, price, s
 DELETE /api/cafeteria/menu/<id>
 GET   /api/cafeteria/inventory            -> [{id, name, stock, price, available, lowStockThreshold, dailyOpeningStock, autoHidden}]
 PATCH /api/cafeteria/inventory/<id>       {price?, stock?, available?, image?, lowStockThreshold?, dailyOpeningStock?,
-                                           dietTags?, ...}
+                                           dietTags?, ...}; with {stock, stockReason: "waste"} the drop is
+                                           recorded as food thrown away
 GET   /api/cafeteria/inventory/history    ?itemId=&limit=  -> stock movements, newest first
 GET   /api/cafeteria/queue                -> {queueLength (walk-in line), walkIn, activeOrders, liveQueueLength, waitMinutes}
 POST  /api/cafeteria/queue                {n}  set the walk-in line
@@ -176,7 +177,7 @@ def create_item():
     return jsonify(menu_item_json(row, settings()["delivery_fee"])), 201
 
 
-EDITABLE = {"name", "category", "description", "price", "stock", "maxPerOrder", "available", "image", "allergens", "prepMinutes",
+EDITABLE = {"name", "category", "description", "price", "stock", "stockReason", "maxPerOrder", "available", "image", "allergens", "prepMinutes",
             "lowStockThreshold", "dailyOpeningStock", "dietTags"}
 
 
@@ -195,6 +196,10 @@ def patch_item(item_id: str):
                 raise ValueError("Price must be greater than zero.")
             sets["price"] = round(price, 2)
         stock = _int(body["stock"], "Stock") if "stock" in body else None
+        # stockReason "waste": the stock went down because food was thrown away (Phase 6 analytics).
+        waste = body.get("stockReason") == "waste"
+        if "stockReason" in body and body["stockReason"] not in (None, "", "waste"):
+            raise ValueError('stockReason can only be "waste".')
         if "lowStockThreshold" in body:
             sets["low_stock_threshold"] = min(_int(body["lowStockThreshold"], "Low-stock alert"), 9999)
         if "dailyOpeningStock" in body:
@@ -235,7 +240,9 @@ def patch_item(item_id: str):
             assignments = ", ".join(f"{col} = %s" for col in sets)
             tx.execute(f"UPDATE menu_items SET {assignments} WHERE id = %s", (*sets.values(), item_id))
         if stock is not None and stock != item["stock"]:
-            set_stock(tx, item_id, stock, actor_id=current_user()["id"])
+            if waste and stock > item["stock"]:
+                return error(400, "Waste can only lower the stock.")
+            set_stock(tx, item_id, stock, actor_id=current_user()["id"], reason="waste" if waste else None)
             if "available" in sets:  # an explicit show/hide in the same edit wins over the automatic one
                 tx.execute("UPDATE menu_items SET available = %s, auto_hidden = FALSE WHERE id = %s",
                            (sets["available"], item_id))

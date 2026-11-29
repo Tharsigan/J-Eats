@@ -5,6 +5,7 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { getCourierPerformance, mins, pct } from "@/lib/api/analytics";
 import { getRiderStats, withdrawEarnings } from "@/lib/api/courier";
 import { getWallet } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -13,6 +14,7 @@ import { formatRs, formatWhen } from "@/lib/utils";
 export default function EarningsPage() {
   const { data: stats } = useApi(getRiderStats);
   const { data: wallet } = useApi(getWallet);
+  const { data: perf } = useApi(() => getCourierPerformance("month"), []);
   const { busy, error, message, run } = useAction();
   const txns = wallet?.txns ?? [];
   const pending = stats?.pendingPayout ?? 0;
@@ -30,6 +32,37 @@ export default function EarningsPage() {
           hint={pending ? `${formatRs(pending)} waiting for approval` : "Weekly settlement · demo"}
         />
       </div>
+      {perf && (
+        <Card>
+          <h2 className="font-bold">Your performance · last 30 days</h2>
+          <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+            <p>
+              <span className="block text-muted">Deliveries</span>
+              <span className="text-lg font-semibold">{perf.deliveries}</span>
+            </p>
+            <p>
+              <span className="block text-muted">Accept to delivered</span>
+              <span className="text-lg font-semibold">{mins(perf.avgDeliveryMinutes)}</span>
+            </p>
+            <p>
+              <span className="block text-muted">On time ({perf.targetMinutes} min)</span>
+              <span className="text-lg font-semibold">{pct(perf.onTimeRate)}</span>
+            </p>
+            <p>
+              <span className="block text-muted">Jobs accepted</span>
+              <span className="text-lg font-semibold">{pct(perf.acceptanceRate)}</span>
+              <span className="block text-xs text-muted">
+                {perf.accepted} accepted · {perf.declined} declined{perf.released ? ` · ${perf.released} released` : ""}
+              </span>
+            </p>
+            <p>
+              <span className="block text-muted">Delivery rating</span>
+              <span className="text-lg font-semibold">{perf.deliveryRating ? `${perf.deliveryRating} / 5` : "—"}</span>
+              <span className="block text-xs text-muted">{perf.deliveryRatingCount} ratings</span>
+            </p>
+          </div>
+        </Card>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Button
           disabled={busy === "w" || !available || pending > 0}

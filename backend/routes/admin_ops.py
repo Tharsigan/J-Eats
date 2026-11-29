@@ -1,26 +1,32 @@
 """Admin dashboards: ledger, logs, peak hours, platform stats, settings, all orders.
 
 GET  /api/admin/ledger?type=sale|payout|topup|refund|donation   (from financial_transactions)
-GET  /api/admin/logs
+GET  /api/admin/logs?level=
 GET  /api/admin/analytics/peak?range=today|week|month
-GET  /api/admin/orders
+GET  /api/admin/orders?status=&vendorId=&courierId=&customerId=
 POST /api/admin/orders/<id>/status  {status, note?}   override: one allowed step (see order_flow.TRANSITIONS)
 POST /api/admin/orders/<id>/cancel  {reason}          cancel any active order, refund if paid
 GET  /api/admin/stats?range=today|week|month
 GET  /api/admin/settings   (any signed-in user: checkout needs the fee and cash cutoff)
 PUT  /api/admin/settings   {deliveryFee, riderPayout, cashCutoffHour, orderingOpen, maxActiveJobsPerRider,
-                            acceptTimeoutMinutes?, jobAbandonMinutes?, preorderReminderMinutes?}
+                            acceptTimeoutMinutes?, jobAbandonMinutes?, preorderReminderMinutes?,
+                            deliveryTargetMinutes?}
 POST /api/admin/reset      refused: the browser demo reset never touches MariaDB
+
+The lists (ledger, logs, orders) take the date filters, paging (?limit=&offset=,
+X-Total-Count header) and ?format=csv described in listing.py.
 """
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
 from common import error, has_column, log_event, money, notify, notify_vendor, rs, settings
-from db import query, transaction
+import analytics
+from db import query, query_one, transaction
+from listing import csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
 from order_flow import ACTIVE, STATUSES, change_status
 from serializers import iso
 
-from .orders import actor_of, hour_buckets, orders_json, range_start_utc
+from .orders import actor_of, orders_json
 
 bp = Blueprint("admin_ops", __name__)
 
@@ -29,12 +35,8 @@ TIMINGS = {  # JSON name -> (column, default, lowest, highest) in minutes
     "acceptTimeoutMinutes": ("accept_timeout_minutes", 20, 5, 240),
     "jobAbandonMinutes": ("job_abandon_minutes", 15, 5, 240),
     "preorderReminderMinutes": ("preorder_reminder_minutes", 30, 5, 240),
+    "deliveryTargetMinutes": ("delivery_target_minutes", 30, 5, 240),  # on time = delivered within this of accepting
 }
-
-
-def _range() -> str:
-    rng = request.args.get("range", "today")
-    return rng if rng in ("today", "week", "month") else "today"
 
 
 def settings_json(row: dict) -> dict:
@@ -56,41 +58,89 @@ def ledger():
     Exactly the shape it had before Phase 3. /admin/finance/transactions has the detail.
     """
     kind = request.args.get("type")
-    sql = "SELECT * FROM financial_transactions WHERE ledger_type IS NOT NULL"
+    cond, params = period("all").where("created_at")
+    cond += " AND ledger_type IS NOT NULL"
     if kind in LEDGER_TYPES:
-        rows = query(sql + " AND ledger_type = %s ORDER BY created_at DESC, id DESC LIMIT 500", (kind,))
-    else:
-        rows = query(sql + " ORDER BY created_at DESC, id DESC LIMIT 500")
-    return jsonify([
+        cond += " AND ledger_type = %s"
+        params += (kind,)
+    limit, offset = paging(500)
+    total = query_one(f"SELECT COUNT(*) AS n FROM financial_transactions WHERE {cond}", params)["n"]
+    page, page_params = limit_sql(limit, offset)
+    rows = query(f"SELECT * FROM financial_transactions WHERE {cond} ORDER BY created_at DESC, id DESC{page}",
+                 (*params, *page_params))
+    items = [
         {"id": r["legacy_id"] or f"ft_{r['id']}", "ref": r["ref"] or "", "party": r["party"] or "",
          "amount": money(r["amount"]), "type": r["ledger_type"], "at": iso(r["created_at"]),
          "createdAt": iso(r["created_at"])}
         for r in rows
-    ])
+    ]
+    return list_response(items, total, limit, offset, filename="ledger",
+                         columns=[("time", "Time (campus)"), ("type", "Type"), ("ref", "Reference"), ("party", "Party"),
+                                  ("amount", "Amount (Rs)")],
+                         csv_rows=[{**i, "time": local_text(r["created_at"])} for i, r in zip(items, rows)])
 
 
 @bp.get("/admin/logs")
 @require_role("admin")
 def logs():
-    rows = query("SELECT * FROM system_logs ORDER BY created_at DESC, id DESC LIMIT 200")
-    return jsonify([
-        {"id": r["id"], "level": r["level"], "msg": r["message"], "at": iso(r["created_at"]), "createdAt": iso(r["created_at"])}
-        for r in rows
-    ])
+    """System log, newest first (200 by default). Filters: level, date filters; paging; CSV."""
+    cond, params = period("all").where("created_at")
+    if request.args.get("level") in ("info", "warn", "ok", "error"):
+        cond += " AND level = %s"
+        params += (request.args["level"],)
+    limit, offset = paging(200)
+    total = query_one(f"SELECT COUNT(*) AS n FROM system_logs WHERE {cond}", params)["n"]
+    page, page_params = limit_sql(limit, offset)
+    rows = query(f"SELECT * FROM system_logs WHERE {cond} ORDER BY created_at DESC, id DESC{page}", (*params, *page_params))
+    items = [{"id": r["id"], "level": r["level"], "msg": r["message"], "at": iso(r["created_at"]),
+              "createdAt": iso(r["created_at"])} for r in rows]
+    return list_response(items, total, limit, offset, columns=[("time", "Time (campus)"), ("level", "Level"), ("msg", "Message")],
+                         filename="system-log", csv_rows=[{**i, "time": local_text(r["created_at"])} for i, r in zip(items, rows)])
 
 
 @bp.get("/admin/analytics/peak")
 @require_role("admin")
 def peak_hours():
-    rng = request.args.get("range", "week")
-    rng = rng if rng in ("today", "week", "month") else "week"
-    return jsonify(hour_buckets(query("SELECT created_at FROM orders WHERE created_at >= %s", (range_start_utc(rng),))))
+    return jsonify(analytics.by_hour(query, period("week")))
+
+
+ORDER_CSV = [
+    ("id", "Order"), ("placed", "Placed (campus time)"), ("status", "Status"), ("customer", "Customer"),
+    ("vendor", "Cafeteria"), ("rider", "Rider"), ("fulfillment", "Fulfillment"), ("payment_method", "Payment"),
+    ("payment_status", "Payment status"), ("subtotal", "Food (Rs)"), ("delivery_fee", "Delivery fee (Rs)"),
+    ("discount", "Discount (Rs)"), ("total", "Total (Rs)"), ("promo_code", "Promo"), ("cancel_reason", "Cancel reason"),
+]
 
 
 @bp.get("/admin/orders")
 @require_role("admin")
 def all_orders():
-    return jsonify(orders_json(query("SELECT * FROM orders ORDER BY created_at DESC, id DESC"), show_code=True))
+    """Every order, newest first. Filters: status, vendorId, courierId, customerId, date filters; paging; CSV."""
+    args = request.args
+    first, first_params = period("all").where("o.created_at")
+    where, params = [first], list(first_params)
+    if args.get("status") in STATUSES:
+        where.append("o.status = %s")
+        params.append(args["status"])
+    for name, col in (("vendorId", "o.vendor_id"), ("courierId", "o.courier_id"), ("customerId", "o.customer_id")):
+        if args.get(name):
+            where.append(f"{col} = %s")
+            params.append(args[name][:36])
+    cond = " AND ".join(where)
+    limit, offset = paging()
+    total = query_one(f"SELECT COUNT(*) AS n FROM orders o WHERE {cond}", tuple(params))["n"] if limit or offset else None
+    page, page_params = limit_sql(limit, offset)
+    if wants_csv():
+        rows = query(f"""SELECT o.*, c.name AS customer, v.name AS vendor, r.name AS rider FROM orders o
+                         JOIN users c ON c.id = o.customer_id JOIN vendors v ON v.id = o.vendor_id
+                         LEFT JOIN users r ON r.id = o.courier_id
+                         WHERE {cond} ORDER BY o.created_at DESC, o.id DESC{page}""", (*params, *page_params))
+        flat = [{**r, "placed": local_text(r["created_at"]), "total": money(r["total"]),
+                 "delivery_fee": money(r["delivery_fee"]), "discount": money(r["discount"]),
+                 "subtotal": money(float(r["total"]) - float(r["delivery_fee"]) + float(r["discount"]))} for r in rows]
+        return csv_response(flat, ORDER_CSV, "orders")
+    rows = query(f"SELECT o.* FROM orders o WHERE {cond} ORDER BY o.created_at DESC, o.id DESC{page}", (*params, *page_params))
+    return list_response(orders_json(rows, show_code=True), total, limit, offset)
 
 
 STATUS_COPY = {
@@ -153,63 +203,49 @@ def admin_cancel(order_id: str):
 @bp.get("/admin/stats")
 @require_role("admin")
 def stats():
-    start = range_start_utc(_range())
-    orders = query("SELECT id, vendor_id, status, total, created_at FROM orders WHERE created_at >= %s", (start,))
-    active_all = query("SELECT COUNT(*) AS n FROM orders WHERE status IN (%s, %s, %s, %s, %s)", ACTIVE)[0]["n"]
-    users = query("SELECT * FROM users")
-
-    def count(role, status=None):
-        return sum(1 for u in users if u["role"] == role and (not status or u["verification_status"] == status))
-
-    customers = [u for u in users if u["role"] == "customer" and u["verification_status"] == "approved"]
+    """The Admin overview and Reports cards. Counted in MariaDB (Phase 6); same shape as before."""
+    p = period("today")
+    t = analytics.totals(query, p)
+    where, params = p.where("created_at")
+    by_status = {r["status"]: int(r["n"]) for r in query(
+        f"SELECT status, COUNT(*) AS n FROM orders WHERE {where} GROUP BY status", params)}
+    active_all = query_one("SELECT COUNT(*) AS n FROM orders WHERE status IN (%s, %s, %s, %s, %s)", ACTIVE)["n"]
     online_col = has_column("users", "is_online")
+    people = query_one(
+        f"""SELECT SUM(role = 'customer' AND verification_status = 'approved') AS customers,
+                   SUM(role = 'customer' AND verification_status = 'approved' AND customer_sub_role = 'student') AS student,
+                   SUM(role = 'customer' AND verification_status = 'approved' AND customer_sub_role = 'academic') AS academic,
+                   SUM(role = 'customer' AND verification_status = 'approved' AND customer_sub_role = 'non-academic') AS non_academic,
+                   SUM(role = 'courier' AND verification_status = 'approved') AS riders,
+                   SUM(role = 'courier' AND verification_status = 'pending') AS riders_pending,
+                   SUM(role = 'courier' AND verification_status = 'approved' AND {'is_online' if online_col else 'TRUE'}) AS online,
+                   SUM(role = 'cafeteria' AND verification_status = 'approved') AS cafeterias,
+                   SUM(role = 'cafeteria' AND verification_status = 'pending') AS cafeterias_pending
+            FROM users""")
+    n = {k: int(v or 0) for k, v in people.items()}
     # Same rule as the approvals list: only applicants who confirmed their email.
     pending = query(
         """SELECT a.role, COUNT(*) AS n FROM verification_applications a JOIN users u ON u.id = a.user_id
            WHERE a.verification_status = 'pending' AND u.email_verified_at IS NOT NULL GROUP BY a.role"""
     )
-    pending_by = {p["role"]: p["n"] for p in pending}
-    vendors = query("SELECT id, name FROM vendors")
-    live = [o for o in orders if o["status"] != "cancelled"]
-    by_vendor = sorted(
-        (
-            {"name": v["name"], "revenue": money(sum(float(o["total"]) for o in live if o["vendor_id"] == v["id"])),
-             "orders": sum(1 for o in live if o["vendor_id"] == v["id"])}
-            for v in vendors
-        ),
-        key=lambda x: -x["revenue"],
-    )
-    active_jobs = query("SELECT COUNT(*) AS n FROM courier_jobs WHERE status IN ('accepted', 'picked')")[0]["n"]
+    pending_by = {p_["role"]: p_["n"] for p_ in pending}
+    active_jobs = query_one("SELECT COUNT(*) AS n FROM courier_jobs WHERE status IN ('accepted', 'picked')")["n"]
     return jsonify(
-        customers={
-            "total": len(customers),
-            "student": sum(1 for u in customers if u["customer_sub_role"] == "student"),
-            "academic": sum(1 for u in customers if u["customer_sub_role"] == "academic"),
-            "nonAcademic": sum(1 for u in customers if u["customer_sub_role"] == "non-academic"),
-        },
-        riders={
-            "approved": count("courier", "approved"),
-            "pending": count("courier", "pending"),
-            "online": sum(1 for u in users if u["role"] == "courier" and u["verification_status"] == "approved"
-                          and (not online_col or u["is_online"])),
-        },
-        cafeterias={"approved": count("cafeteria", "approved"), "pending": count("cafeteria", "pending")},
-        orders={
-            "total": len(orders),
-            "completed": sum(1 for o in orders if o["status"] == "delivered"),
-            "active": active_all,
-            "cancelled": sum(1 for o in orders if o["status"] == "cancelled"),
-        },
-        volume=money(sum(float(o["total"]) for o in live)),
+        customers={"total": n["customers"], "student": n["student"], "academic": n["academic"],
+                   "nonAcademic": n["non_academic"]},
+        riders={"approved": n["riders"], "pending": n["riders_pending"], "online": n["online"]},
+        cafeterias={"approved": n["cafeterias"], "pending": n["cafeterias_pending"]},
+        orders={"total": t["orders"], "completed": t["delivered"], "active": active_all, "cancelled": t["cancelled"]},
+        volume=t["revenue"],
         activeDeliveries=active_jobs,
         pendingApplications={
             "courier": pending_by.get("courier", 0),
             "cafeteria": pending_by.get("cafeteria", 0),
             "customer": pending_by.get("customer", 0),
         },
-        byHour=hour_buckets(orders),
-        byVendor=by_vendor,
-        byStatus=[{"status": s, "count": sum(1 for o in orders if o["status"] == s)} for s in STATUSES],
+        byHour=analytics.by_hour(query, p),
+        byVendor=analytics.by_vendor(query, p),
+        byStatus=[{"status": s_, "count": by_status.get(s_, 0)} for s_ in STATUSES],
     )
 
 

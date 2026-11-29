@@ -74,8 +74,12 @@ export async function getInventory(): Promise<InventoryRow[]> {
   return apiFetch("/cafeteria/inventory");
 }
 
-export async function patchInventory(id: string, patch: Partial<MenuItem>): Promise<InventoryRow | undefined> {
+export async function patchInventory(
+  id: string,
+  { stockReason, ...patch }: Partial<MenuItem> & { stockReason?: "waste" },
+): Promise<InventoryRow | undefined> {
   if (!isLive("cafeteria")) {
+    void stockReason; // the browser demo keeps no stock history
     return writeDb((db) => {
       const vendorId = myVendorId(db);
       const item = db.menu.find((m) => m.id === id && m.vendorId === vendorId);
@@ -93,7 +97,10 @@ export async function patchInventory(id: string, patch: Partial<MenuItem>): Prom
       return toRow(item);
     });
   }
-  return apiFetch<InventoryRow>(`/cafeteria/inventory/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  return apiFetch<InventoryRow>(`/cafeteria/inventory/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(stockReason ? { ...patch, stockReason } : patch),
+  });
 }
 
 export type NewMenuItem = {

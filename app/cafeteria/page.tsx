@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { getCafeteriaAnalytics, mins, pct } from "@/lib/api/analytics";
 import { getMyVendor, getVendorStats, incomingOrders, listMyMenu, updateMyVendor, type StatsRange } from "@/lib/api/cafeteria";
 import { listReviews } from "@/lib/api/menu";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -39,6 +40,7 @@ export default function CafeteriaHome() {
   const [range, setRange] = useState<StatsRange>("today");
   const { data: vendor } = useApi(getMyVendor);
   const { data: stats } = useApi(() => getVendorStats(range), [range]);
+  const { data: insight } = useApi(() => getCafeteriaAnalytics(range), [range]);
   const { data: menu } = useApi(listMyMenu);
   const { data: orders } = useApi(incomingOrders);
   const { data: reviews } = useApi(() => listReviews(), []);
@@ -164,11 +166,58 @@ export default function CafeteriaHome() {
             <Button>Open orders</Button>
           </Link>
         </Card>
+        {insight && (
+          <Card>
+            <h2 className="font-bold">Kitchen performance · {rangeLabel}</h2>
+            <ul className="mt-3 space-y-2 text-sm">
+              <li className="flex justify-between gap-2"><span>Placed to accepted</span><span className="text-muted">{mins(insight.kitchen.avgAcceptMinutes)}</span></li>
+              <li className="flex justify-between gap-2">
+                <span>Prep time</span>
+                <span className="text-muted">
+                  {mins(insight.kitchen.avgPrepMinutes)} · {pct(insight.kitchen.withinQuotedRate)} within your estimate
+                </span>
+              </li>
+              <li className="flex justify-between gap-2">
+                <span>Waste</span>
+                <span className="text-muted">
+                  {insight.stock.wasted} portions · {pct(insight.stock.wasteRate)} of sold + wasted
+                </span>
+              </li>
+              <li className="flex justify-between gap-2"><span>Busiest</span><span className="text-muted">{insight.busiest.peakDay ? `${insight.busiest.peakDay}s around ${insight.busiest.peakHour}:00` : "—"}</span></li>
+            </ul>
+            <table className="mt-4 w-full text-left text-sm">
+              <thead className="text-muted">
+                <tr>
+                  <th className="py-2 font-medium">Item</th>
+                  <th className="font-medium">Sold</th>
+                  <th className="font-medium">Wasted</th>
+                  <th className="font-medium">Sell-through</th>
+                </tr>
+              </thead>
+              <tbody>
+                {insight.stock.items.slice(0, 5).map((i) => (
+                  <tr key={i.itemId} className="border-t border-border">
+                    <td className="py-2">{i.name}</td>
+                    <td>{i.sold}</td>
+                    <td>{i.wasted}</td>
+                    <td>{pct(i.sellThrough)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
         <Card>
           <h2 className="font-bold">Ratings & feedback</h2>
           <p className="mt-2 text-sm">
             {stats?.reviewCount ? `Food ${stats.rating.toFixed(1)} · ${stats.reviewCount} reviews` : "No reviews yet"}
           </p>
+          {insight && (
+            <p className="mt-1 text-sm text-muted">
+              Cleanliness {insight.ratings.cleanliness.average ? `${insight.ratings.cleanliness.average}★ (${insight.ratings.cleanliness.count})` : "—"} ·
+              Delivery {insight.ratings.delivery.average ? `${insight.ratings.delivery.average}★ (${insight.ratings.delivery.count})` : "—"} · {rangeLabel}
+            </p>
+          )}
           {myReviews.slice(0, 3).map((r) => (
             <p key={r.id} className="mt-3 text-sm text-muted">
               “{r.body}” — {r.author}, {r.rating}★

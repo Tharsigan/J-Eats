@@ -16,6 +16,7 @@ import uploads
 from auth import current_user, require_role, revoke_tokens
 from common import notify
 from db import query, query_one, transaction
+from listing import limit_sql, list_response, local_text, paging, period
 from serializers import iso, user_json
 
 bp = Blueprint("admin", __name__)
@@ -193,8 +194,26 @@ def download_document(doc_id: int):
 @bp.get("/admin/users")
 @require_role("admin")
 def list_users():
-    rows = query("SELECT * FROM users ORDER BY created_at, id")
-    return jsonify([user_json(r) for r in rows])
+    """Every account, oldest first. Filters: role, status, verification, date joined; paging; ?format=csv."""
+    args = request.args
+    cond, params = period("all").where("created_at")
+    for name, col, allowed in (("role", "role", ("customer", "courier", "cafeteria", "admin")),
+                               ("status", "status", ("active", "suspended")),
+                               ("verification", "verification_status", ("pending", "approved", "rejected"))):
+        if args.get(name) in allowed:
+            cond += f" AND {col} = %s"
+            params += (args[name],)
+    limit, offset = paging()
+    total = query_one(f"SELECT COUNT(*) AS n FROM users WHERE {cond}", params)["n"]
+    page, page_params = limit_sql(limit, offset)
+    rows = query(f"SELECT * FROM users WHERE {cond} ORDER BY created_at, id{page}", (*params, *page_params))
+    return list_response([user_json(r) for r in rows], total, limit, offset, filename="users", columns=USER_CSV,
+                         csv_rows=[{**r, "joined": local_text(r["created_at"])} for r in rows])
+
+
+USER_CSV = [("id", "Id"), ("name", "Name"), ("email", "Email"), ("phone", "Phone"), ("role", "Role"),
+            ("customer_sub_role", "Customer type"), ("campus_id", "Campus id"), ("verification_status", "Verification"),
+            ("status", "Account"), ("vendor_id", "Cafeteria"), ("joined", "Joined (campus time)")]
 
 
 @bp.post("/admin/users/<user_id>/status")
