@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { getSettings } from "@/lib/api/admin";
+import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listMenu, listSlots, listVendors } from "@/lib/api/menu";
 import { checkPromo, placeOrder } from "@/lib/api/orders";
 import { getWallet } from "@/lib/api/wallet";
@@ -45,6 +46,7 @@ export default function CheckoutPage() {
   const { data: vendors } = useApi(listVendors);
   const { data: wallet } = useApi(getWallet);
   const { data: settings } = useApi(getSettings);
+  const { data: pickupPoints } = useApi(() => listLocations("pickup"), [], LOCATIONS_POLL_MS);
 
   const [fulfillment, setFulfillment] = useState<Fulfillment | "preorder">("delivery");
   const [dayOffset, setDayOffset] = useState(0);
@@ -295,11 +297,9 @@ export default function CheckoutPage() {
                   onChange={(e) => setDestination(e.target.value)}
                 />
                 <datalist id="campus-destinations">
-                  {["Library pickup zone", "Library steps", "Hostel Block C", "Gate 2 · Faculty entrance", "Faculty of Management"].map(
-                    (d) => (
-                      <option key={d} value={d} />
-                    ),
-                  )}
+                  {(pickupPoints ?? []).map((p) => (
+                    <option key={p.id} value={p.name} />
+                  ))}
                 </datalist>
               </label>
             ) : (

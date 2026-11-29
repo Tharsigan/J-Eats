@@ -2,18 +2,21 @@
 
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Card } from "@/components/ui/Card";
+import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listVendors } from "@/lib/api/menu";
 import { useApi } from "@/lib/hooks/useApi";
-import { MAP_POINTS } from "@/lib/mock-data/campus";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useState } from "react";
 
 export default function MapPage() {
   const { data: vendors } = useApi(listVendors);
-  const [active, setActive] = useState<string>(MAP_POINTS[0].id);
-  const point = MAP_POINTS.find((p) => p.id === active);
-  const vendor = vendors?.find((v) => v.name === point?.name);
+  const { data: locations, error } = useApi(() => listLocations(), [], LOCATIONS_POLL_MS);
+  const points = (locations ?? []).filter((p) => p.showOnMap);
+  const [picked, setActive] = useState<string>("");
+  const active = picked || points[0]?.id;
+  const point = points.find((p) => p.id === active);
+  const vendor = vendors?.find((v) => (point?.vendorId ? v.id === point.vendorId : v.name === point?.name));
 
   return (
     <div className="space-y-6">
@@ -22,11 +25,12 @@ export default function MapPage() {
         title="Find your next pickup pin."
         subtitle="Cafeterias and pickup points across USJ. Tap a pin for details — schematic map, not live GPS."
       />
+      {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       <Card className="relative h-[420px] overflow-hidden p-0">
         <svg viewBox="0 0 100 100" className="h-full w-full bg-emerald-950/10">
           <rect x="8" y="12" width="84" height="76" rx="4" className="fill-emerald-900/10 stroke-border" />
           <path d="M12 40 H88 M40 16 V84 M70 16 V84" className="stroke-border" fill="none" />
-          {MAP_POINTS.map((p) => (
+          {points.map((p) => (
             <g key={p.id} onClick={() => setActive(p.id)} className="cursor-pointer">
               <circle
                 cx={p.x}
@@ -61,7 +65,7 @@ export default function MapPage() {
         )}
       </Card>
       <ul className="grid gap-2 text-sm sm:grid-cols-2">
-        {MAP_POINTS.map((p) => (
+        {points.map((p) => (
           <li key={p.id}>
             <button
               type="button"

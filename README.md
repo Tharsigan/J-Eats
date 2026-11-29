@@ -48,7 +48,12 @@ restores the original seed.
 - `NEXT_PUBLIC_LIVE_FEATURES` switches the listed features to the Flask API + MariaDB (see `backend/README.md`), while
   anything not listed keeps using the mock database. Every feature can now be live:
   `auth,registration,approvals,users,menu,cafeteria,wallet,orders,courier,notifications,admin`. `NEXT_PUBLIC_USE_MOCKS=false` turns them all on at once (recommended, so no page mixes mock and real data).
-- Before going live on an existing database, run `database/migrations/001_menu_tags_featured_rider_online.sql` (adds 3 columns).
+- Database changes are numbered files in `database/migrations/`, applied with `cd backend && python migrate.py`
+  (tracked in `schema_migrations`; `--status` lists what's pending). Back up first. See `backend/README.md`.
+- Backend tests: `cd backend && TEST_DB_PORT=3307 pytest` (uses a throwaway `j_eats_test` database, never `j_eats`).
+  GitHub Actions runs them against MariaDB on every pull request and push to `main`.
+- In live mode nothing falls back to mock data: if the API is down, pages show the error.
+- Campus map pins come from the `campus_locations` table via `GET /api/locations` (mock mode uses a copy in `lib/mock-data/campus.ts`).
 - In live mode "Reset demo data" (Admin → Logs) is turned off: it only ever reset the browser copy, never MariaDB.
 - `lib/mock-db/` — the localStorage-backed mock database (seeded from `lib/mock-data/campus.ts`) plus workflow helpers
   (notifications, ledger, wallet, activity log). Never imported by UI components.

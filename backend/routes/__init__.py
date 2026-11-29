@@ -11,6 +11,7 @@ from .auth import bp as auth_bp
 from .cafeteria import bp as cafeteria_bp
 from .courier import bp as courier_bp
 from .health import bp as health_bp
+from .locations import bp as locations_bp
 from .menu import bp as menu_bp
 from .notifications import bp as notifications_bp
 from .orders import bp as orders_bp
@@ -28,3 +29,4 @@ def register_routes(app: Flask) -> None:
     app.register_blueprint(courier_bp, url_prefix="/api")
     app.register_blueprint(notifications_bp, url_prefix="/api")
     app.register_blueprint(admin_ops_bp, url_prefix="/api")
+    app.register_blueprint(locations_bp, url_prefix="/api")

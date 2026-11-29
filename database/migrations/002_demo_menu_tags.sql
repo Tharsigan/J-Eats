@@ -1,5 +1,6 @@
--- Optional, after 001_menu_tags_featured_rider_online.sql: give the seeded demo
--- menu items their card labels. Only fills rows whose tag is still empty.
+-- Migration 002 (was 001_optional_demo_tags.sql): give the seeded demo menu
+-- items their card labels. Only touches those 9 demo rows, and only where
+-- `tag` is still empty, so it never overwrites a label you set yourself.
 UPDATE menu_items SET tag = 'Campus favourite', featured = TRUE WHERE id = 'm_rice_curry' AND tag IS NULL;
 UPDATE menu_items SET tag = 'Student pick', featured = TRUE WHERE id = 'm_kottu' AND tag IS NULL;
 UPDATE menu_items SET tag = 'Quick bite' WHERE id IN ('m_rolls', 'm_wrap') AND tag IS NULL;

@@ -238,6 +238,17 @@ export type MapPoint = {
   y: number;
 };
 
+/** A row of `campus_locations` from GET /api/locations (a MapPoint plus matching info). */
+export type CampusLocation = MapPoint & {
+  vendorId?: string;
+  /** Words that map a typed place name (order destination, vendor name) to this pin. */
+  aliases: string[];
+  /** Listed on the customer Campus map page; the others are used for routes only. */
+  showOnMap: boolean;
+  /** Lower is checked first when matching a place name by alias. */
+  matchPriority: number;
+};
+
 export type SystemLog = { id: string; level: "info" | "warn" | "ok" | "error"; msg: string; at: string; createdAt?: string };
 
 export type PlatformSettings = {
