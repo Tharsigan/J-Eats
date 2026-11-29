@@ -138,6 +138,8 @@ LIST_SHAPES = [
     ("admin", "/api/admin/ledger", "LedgerEntry"),
     ("admin", "/api/admin/logs", "SystemLog"),
     ("admin", "/api/admin/couriers/performance", "CourierPerformanceRow"),
+    ("admin", "/api/admin/promos", "Promo"),
+    ("admin", "/api/admin/vendors/finance", "VendorFinance"),
 ]
 
 OBJECT_SHAPES = [
@@ -155,6 +157,9 @@ OBJECT_SHAPES = [
     ("courier", "/api/courier/stats", "RiderStats"),
     ("customer", "/api/me/preferences", "DietPreferences"),
     ("admin", "/api/admin/stats?range=week", "PlatformStats"),
+    ("admin", "/api/admin/finance/summary?range=all", "FinanceSummary"),
+    ("admin", "/api/admin/finance/reconcile", "ReconcileResult"),
+    ("cafeteria", "/api/cafeteria/finance", "CafeteriaFinance"),
 ]
 
 

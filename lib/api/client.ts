@@ -170,3 +170,22 @@ export function goToCheckout(checkout: GatewayCheckout): Promise<never> {
   form.submit();
   return new Promise<never>(() => {});
 }
+
+/**
+ * How money is taken, for wording on checkout and wallet screens:
+ * "demo" (browser mock database), "simulated" (Flask API with PAYMENT_GATEWAY=simulated: saved, but no
+ * money is charged) or "payhere" (real card payments).
+ */
+export type PaymentMode = "demo" | "simulated" | "payhere";
+export function paymentMode(settings?: { paymentGateway?: "simulated" | "payhere" } | null): PaymentMode {
+  if (!isLive("orders") && !isLive("wallet")) return "demo";
+  return settings?.paymentGateway === "payhere" ? "payhere" : "simulated";
+}
+
+/**
+ * Show demo shortcuts (one-click sign-in, demo account hints)? Always in the browser demo; against the
+ * real API only when NEXT_PUBLIC_SHOW_DEMO_LOGINS=true, so a published site never shows demo passwords.
+ */
+export function showDemoLogins() {
+  return !anyLive() || process.env.NEXT_PUBLIC_SHOW_DEMO_LOGINS === "true";
+}

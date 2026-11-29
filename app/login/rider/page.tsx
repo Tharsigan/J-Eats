@@ -3,7 +3,7 @@
 import { RoleLoginForm } from "@/components/auth/RoleLoginForm";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { DEMO_PASSWORD, login } from "@/lib/api/auth";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, anyLive, showDemoLogins } from "@/lib/api/client";
 import { ROLE_HOME } from "@/lib/rbac";
 import { useAuthStore } from "@/lib/stores/auth";
 import Link from "next/link";
@@ -14,7 +14,7 @@ export default function RiderLoginPage() {
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
   const [identifier, setIdentifier] = useState("ari@sjp.ac.lk");
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [password, setPassword] = useState(showDemoLogins() ? DEMO_PASSWORD : "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -55,9 +55,11 @@ export default function RiderLoginPage() {
             <Link href="/register/rider" className="font-semibold text-text">
               Register as rider →
             </Link>
+            {showDemoLogins() && (
             <span className="mt-2 block text-xs">
-              Demo · approved `ari@sjp.ac.lk` or `dilan.rider@sjp.ac.lk` · pending `kasun.rider@sjp.ac.lk` · any password with 6+ characters.
+              Demo · approved `ari@sjp.ac.lk` or `dilan.rider@sjp.ac.lk` · pending `kasun.rider@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.
             </span>
+            )}
           </p>
         }
       />

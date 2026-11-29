@@ -166,7 +166,13 @@ if Flask or MariaDB is down, pages show the error (for example "Cannot reach the
 J Eats API. Is the Flask server running?") instead of sample food.
 
 Restart `npm run dev` after changing it. Sign in with the seeded accounts and
-their real password, `demo123` (the quick demo buttons do this for you).
+their real password, `demo123`.
+
+Against the API the login pages hide the demo shortcuts (quick sign-in buttons,
+demo account hints, the pre-filled password), so a published site never shows
+them. To keep them while you test locally, also add
+`NEXT_PUBLIC_SHOW_DEMO_LOGINS=true` to `.env.local`. Before publishing, change
+the seeded passwords (every seeded account uses `demo123`, including the admin).
 
 ## Endpoints
 
@@ -230,7 +236,7 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET / PATCH / POST | `/api/admin/vendors/finance`, `/admin/vendors/<id>/commission`, `/admin/vendors/<id>/settlements`, GET `/admin/settlements` | admin | what each cafeteria is owed; `{rate}` commission percent (0 to 50, new orders only); pay a cafeteria `{amount?, reference?, method?}` |
 | GET / POST / PATCH | `/api/admin/promos`, `/admin/promos/<code>` | admin | promo codes: `percent`, `fixed` or `free_delivery`, with minimum subtotal, first order only, per-customer and total limits, start and end dates, on/off |
 | GET | `/api/cafeteria/finance` | cafeteria | my balance, earnings, commission, cash kept, settlements and ledger rows |
-| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings) |
+| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings, on-time delivery target); GET also returns the read-only `paymentGateway` (`simulated` or `payhere`) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
 | GET | `/api/locations`, `/api/locations?kind=pickup` | anyone | campus map pins (cafeterias, pickup points) from `campus_locations` |
 

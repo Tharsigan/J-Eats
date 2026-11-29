@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { getSettings } from "@/lib/api/admin";
+import { paymentMode } from "@/lib/api/client";
 import { dietClashes, getPreferences, listAddresses } from "@/lib/api/customer";
 import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listMenu, listSlots, listVendors } from "@/lib/api/menu";
@@ -47,6 +48,7 @@ export default function CheckoutPage() {
   const { data: vendors } = useApi(listVendors);
   const { data: wallet } = useApi(getWallet);
   const { data: settings } = useApi(getSettings);
+  const pay = paymentMode(settings);
   const { data: pickupPoints } = useApi(() => listLocations("pickup"), [], LOCATIONS_POLL_MS);
   const { data: addresses } = useApi(listAddresses, [], LOCATIONS_POLL_MS);
   const { data: prefs } = useApi(getPreferences, [], LOCATIONS_POLL_MS);
@@ -205,7 +207,7 @@ export default function CheckoutPage() {
       <PageIntro
         crumb="Customer / Shopping Cart & Checkout"
         title="One step closer to lunch."
-        subtitle="Review your meal, choose fulfilment and confirm a simulated checkout."
+        subtitle={`Review your meal, choose fulfilment and ${pay === "payhere" ? "pay" : "confirm a test checkout (no money is charged)"}.`}
       />
       {settings && !settings.orderingOpen && (
         <p className="note-warn mb-4 rounded-xl px-3 py-2 text-sm">
@@ -442,7 +444,7 @@ export default function CheckoutPage() {
               </Button>
             </div>
             <Badge tone="soft" className="mt-3">
-              {method === "wallet" ? "Wallet selected" : method === "card" ? "Card · simulated approval" : "Cash on pickup / delivery"}
+              {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : "Card · test payment, no charge") : "Cash on pickup / delivery"}
             </Badge>
             {method === "wallet" && (
               <>
@@ -469,9 +471,16 @@ export default function CheckoutPage() {
             <Button className="mt-4 w-full" onClick={() => void place()} disabled={busy === "place" || !cart.length || !slots || !menu || !wallet}>
               {busy === "place" ? "Placing order…" : `Confirm & pay ${formatRs(total)}`}
             </Button>
-            <p className="mt-2 text-xs text-muted">Demo checkout. Stock is reserved in the mock database; no real payment is taken.</p>
+            <p className="mt-2 text-xs text-muted">
+              {pay === "demo"
+                ? "Demo checkout. Stock is reserved in the mock database; no real payment is taken."
+                : pay === "payhere"
+                  ? "Card payments continue on PayHere's secure page. J Eats never sees your card details."
+                  : "Test payments: card orders are approved without charging anyone. Your order, wallet and stock are saved."}
+            </p>
             {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
           </Card>
+          {pay === "demo" && (
           <Card>
             <h2 className="text-lg font-bold">Hosted secure sandbox</h2>
             <Badge tone="warn" className="mt-2">
@@ -491,6 +500,7 @@ export default function CheckoutPage() {
               Pay with provider
             </Button>
           </Card>
+          )}
         </div>
       </div>
     </div>

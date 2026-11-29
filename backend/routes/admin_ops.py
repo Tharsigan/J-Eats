@@ -21,6 +21,7 @@ from flask import Blueprint, jsonify, request
 from auth import current_user, require_auth, require_role
 from common import error, has_column, log_event, money, notify, notify_vendor, rs, settings
 import analytics
+import payments
 from db import query, query_one, transaction
 from listing import csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
 from order_flow import ACTIVE, STATUSES, change_status
@@ -47,6 +48,8 @@ def settings_json(row: dict) -> dict:
         "orderingOpen": bool(row["ordering_open"]),
         "maxActiveJobsPerRider": int(row["max_active_jobs_per_rider"]),
         **{name: int(row.get(col, default)) for name, (col, default, _lo, _hi) in TIMINGS.items()},
+        # Read-only: how card payments and top-ups are taken (set by PAYMENT_GATEWAY in backend/.env).
+        "paymentGateway": payments.gateway(),
     }
 
 

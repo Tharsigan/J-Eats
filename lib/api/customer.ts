@@ -26,6 +26,12 @@ export function dietClashes(item: Pick<MenuItem, "dietTags"> | undefined, prefs:
 }
 
 // ---------------------------------------------------------------- dietary preferences
+/** Every dietary label a menu item can carry (GET /dietary-tags; the browser demo uses the same list). */
+export async function listDietaryTags(): Promise<DietaryTag[]> {
+  if (!isLive("menu")) return DIETARY_TAGS;
+  return apiFetch("/dietary-tags");
+}
+
 export async function getPreferences(): Promise<DietPreferences> {
   if (!isLive("orders")) {
     await delay(40);

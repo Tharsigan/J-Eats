@@ -29,11 +29,13 @@ def test_logs(client, admin_headers):
 def test_settings_round_trip(client, admin_headers, sql):
     assert client.get("/api/admin/settings", headers=admin_headers).get_json() == {
         "deliveryFee": 100, "riderPayout": 150, "cashCutoffHour": 11, "orderingOpen": True, "maxActiveJobsPerRider": 1,
-        "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30, "deliveryTargetMinutes": 30}
+        "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30, "deliveryTargetMinutes": 30,
+        "paymentGateway": "simulated"}
     new = {"deliveryFee": 120, "riderPayout": 175.5, "cashCutoffHour": 14, "orderingOpen": False, "maxActiveJobsPerRider": 2}
     # The timings are optional in a save, so the current settings page keeps working.
     assert client.put("/api/admin/settings", json=new, headers=admin_headers).get_json() == {
-        **new, "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30, "deliveryTargetMinutes": 30}
+        **new, "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30, "deliveryTargetMinutes": 30,
+        "paymentGateway": "simulated"}
     [row] = sql("SELECT * FROM platform_settings")
     assert float(row["delivery_fee"]) == 120 and row["cash_cutoff_hour"] == 14 and row["ordering_open"] == 0
     assert sql("SELECT COUNT(*) n FROM notifications WHERE role='customer' AND title='Ordering paused'")[0]["n"] == 1
@@ -43,6 +45,11 @@ def test_settings_round_trip(client, admin_headers, sql):
     for bad in ({**new, "deliveryFee": -1}, {**new, "cashCutoffHour": 24}, {"deliveryFee": 1}):
         assert client.put("/api/admin/settings", json=bad, headers=admin_headers).status_code == 400
     assert float(sql("SELECT delivery_fee FROM platform_settings")[0]["delivery_fee"]) == 120
+    # The settings page sends back everything it read, including the read-only paymentGateway, plus edited timings.
+    saved = client.put("/api/admin/settings", json={**new, "deliveryTargetMinutes": 25, "paymentGateway": "payhere"},
+                       headers=admin_headers).get_json()
+    assert saved["deliveryTargetMinutes"] == 25 and saved["paymentGateway"] == "simulated"
+    assert sql("SELECT delivery_target_minutes FROM platform_settings")[0]["delivery_target_minutes"] == 25
 
 
 def test_stats(client, admin_headers, customer_headers):

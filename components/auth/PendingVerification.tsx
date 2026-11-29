@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { loginAsRole, resendVerification } from "@/lib/api/auth";
-import { isLive } from "@/lib/api/client";
+import { isLive, showDemoLogins } from "@/lib/api/client";
 import { useAction } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
 import Link from "next/link";
@@ -64,6 +64,7 @@ export function PendingVerification({
         You will not be able to access a dashboard until verification is complete. Keep your campus ID handy for
         follow-up.
       </p>
+      {showDemoLogins() && (
       <div className="mt-5 rounded-2xl border border-dashed border-brand/40 bg-surface-2/50 p-4 text-sm">
         <p className="font-semibold">Demo: approve it yourself</p>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
@@ -74,6 +75,7 @@ export function PendingVerification({
           {busy ? "Opening…" : "Review as admin →"}
         </Button>
       </div>
+      )}
       <Link href={loginHref} className="mt-6 inline-block">
         <Button variant="soft">Back to login</Button>
       </Link>

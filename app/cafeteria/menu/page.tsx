@@ -7,8 +7,9 @@ import { Card } from "@/components/ui/Card";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { checkImageFile, IMAGE_ACCEPT, imageFileToDataUrl } from "@/lib/image";
 import { createMenuItem, deleteMenuItem, listMyMenu, patchInventory, type NewMenuItem } from "@/lib/api/cafeteria";
+import { listDietaryTags } from "@/lib/api/customer";
 import { useAction, useApi } from "@/lib/hooks/useApi";
-import type { MenuItem } from "@/lib/types";
+import type { DietaryTag, MenuItem } from "@/lib/types";
 import { formatRs } from "@/lib/utils";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
@@ -24,11 +25,35 @@ const EMPTY: NewMenuItem = {
   image: "",
   prepMin: 10,
   prepMax: 15,
+  dietTags: [],
 };
 
-function Row({ item, onError }: { item: MenuItem; onError: (msg: string) => void }) {
+/** Toggle buttons for the dietary labels customers filter and get checkout warnings on. */
+function DietTagPicker({ options, value, onChange }: { options: DietaryTag[]; value: string[]; onChange: (next: string[]) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((t) => (
+        <Button
+          key={t.id}
+          type="button"
+          size="sm"
+          variant={value.includes(t.id) ? "soft" : "outline"}
+          title={t.description}
+          aria-pressed={value.includes(t.id)}
+          onClick={() => onChange(value.includes(t.id) ? value.filter((v) => v !== t.id) : [...value, t.id])}
+        >
+          {t.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: DietaryTag[]; onError: (msg: string) => void }) {
   const [price, setPrice] = useState(String(item.price));
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [dietDraft, setDietDraft] = useState<string[] | null>(null);
+  const labels = (item.dietTags ?? []).map((id) => dietOptions.find((o) => o.id === id)?.label ?? id);
   const photo = useRef<HTMLInputElement>(null);
   const { busy, run, error, setError } = useAction();
 
@@ -61,6 +86,7 @@ function Row({ item, onError }: { item: MenuItem; onError: (msg: string) => void
             {item.stock === 0 && <Badge tone="danger" className="ml-2">Sold out</Badge>}
             {item.stock > 0 && item.stock <= 5 && <Badge tone="warn" className="ml-2">Low stock</Badge>}
           </p>
+          <p className="text-xs text-muted">{labels.length ? labels.join(" · ") : "No dietary labels yet"}</p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -106,6 +132,9 @@ function Row({ item, onError }: { item: MenuItem; onError: (msg: string) => void
         <Button size="sm" variant="outline" disabled={!!busy} onClick={() => photo.current?.click()}>
           {busy === "photo" ? "Uploading…" : "Change photo"}
         </Button>
+        <Button size="sm" variant="outline" disabled={!!busy} title="Dietary labels" onClick={() => setDietDraft(dietDraft ? null : (item.dietTags ?? []))}>
+          {dietDraft ? "Close diet" : "Diet"}
+        </Button>
         <Button size="sm" variant={item.available ? "soft" : "primary"} disabled={!!busy} onClick={() => set({ available: !item.available }, "avail")}>
           {item.available ? "Hide" : "Show"}
         </Button>
@@ -124,12 +153,26 @@ function Row({ item, onError }: { item: MenuItem; onError: (msg: string) => void
           </Button>
         )}
       </div>
+      {dietDraft && (
+        <div className="w-full space-y-2 border-t border-border pt-3">
+          <p className="text-sm font-semibold">Dietary labels for {item.name}</p>
+          <DietTagPicker options={dietOptions} value={dietDraft} onChange={setDietDraft} />
+          <Button
+            size="sm"
+            disabled={busy === "diet"}
+            onClick={() => void run("diet", () => patchInventory(item.id, { dietTags: dietDraft })).then((r) => r && setDietDraft(null))}
+          >
+            {busy === "diet" ? "Saving…" : "Save labels"}
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }
 
 export default function MenuOpsPage() {
   const { data: rows, loading } = useApi(listMyMenu);
+  const { data: dietOptions } = useApi(listDietaryTags);
   const [form, setForm] = useState<NewMenuItem>(EMPTY);
   const [showForm, setShowForm] = useState(false);
   const [q, setQ] = useState("");
@@ -207,6 +250,11 @@ export default function MenuOpsPage() {
                 <input className="field" type="number" min={1} value={form.prepMax} onChange={(e) => field("prepMax", Number(e.target.value))} />
               </span>
             </label>
+            <div className="space-y-2 text-sm font-semibold sm:col-span-2">
+              <p>Dietary labels</p>
+              <DietTagPicker options={dietOptions ?? []} value={form.dietTags ?? []} onChange={(v) => field("dietTags", v)} />
+              <p className="text-xs font-normal text-muted">Customers who set dietary preferences are warned at checkout when a meal doesn&apos;t match.</p>
+            </div>
             <div className="sm:col-span-2">
               <ImageUploadField value={form.image ?? ""} onChange={(v) => field("image", v)} />
             </div>
@@ -223,7 +271,7 @@ export default function MenuOpsPage() {
       )}
       {loading && !rows && <Card className="text-sm text-muted">Loading menu…</Card>}
       {list.map((r) => (
-        <Row key={r.id} item={r} onError={setError} />
+        <Row key={r.id} item={r} dietOptions={dietOptions ?? []} onError={setError} />
       ))}
       {rows && rows.length === 0 && <Card className="text-sm text-muted">Your menu is empty. Add your first item above.</Card>}
     </div>

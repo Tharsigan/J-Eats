@@ -17,6 +17,14 @@ import { useState } from "react";
 const LEVELS = ["all", "info", "ok", "warn", "error"] as const;
 const resetOff = isLive("admin");
 
+/** Timings stored by the Flask API (5 to 240 minutes each). Hidden in the browser demo, which has none. */
+const TIMINGS: { key: "deliveryTargetMinutes" | "acceptTimeoutMinutes" | "jobAbandonMinutes" | "preorderReminderMinutes"; label: string; hint: string }[] = [
+  { key: "deliveryTargetMinutes", label: "On-time delivery target (minutes)", hint: "A delivery counts as on time when the rider finishes within this many minutes of accepting." },
+  { key: "acceptTimeoutMinutes", label: "Auto-cancel unaccepted orders after (minutes)", hint: "Orders a cafeteria has not accepted by then are cancelled and refunded." },
+  { key: "jobAbandonMinutes", label: "Reopen uncollected rider jobs after (minutes)", hint: "A job a rider accepted but has not picked up goes back to other riders." },
+  { key: "preorderReminderMinutes", label: "Pre-order reminder (minutes before)", hint: "When the cafeteria and customer are reminded about a pre-order." },
+];
+
 export default function LogsPage() {
   const router = useRouter();
   const { data: logs } = useApi(getLogs);
@@ -90,6 +98,20 @@ export default function LogsPage() {
                 onChange={(e) => set("maxActiveJobsPerRider", Number(e.target.value))}
               />
             </label>
+            {TIMINGS.filter((t) => form[t.key] !== undefined).map((t) => (
+              <label key={t.key} className="text-sm font-semibold">
+                {t.label}
+                <input
+                  className="field mt-1"
+                  type="number"
+                  min={5}
+                  max={240}
+                  value={form[t.key] ?? ""}
+                  onChange={(e) => set(t.key, Number(e.target.value))}
+                />
+                <span className="mt-1 block text-xs font-normal text-muted">{t.hint}</span>
+              </label>
+            ))}
             <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
               <input type="checkbox" checked={form.orderingOpen} onChange={(e) => set("orderingOpen", e.target.checked)} />
               Ordering open for customers

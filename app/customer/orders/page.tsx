@@ -231,7 +231,7 @@ export default function OrdersPage() {
               </label>
               <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">
                 {selected.paymentStatus === "paid"
-                  ? `${formatRs(selected.total)} will be refunded to your ${selected.payment === "wallet" ? "wallet" : "card (simulated)"}.`
+                  ? `${formatRs(selected.total)} will be refunded to your ${selected.payment === "wallet" ? "wallet" : "card"}.`
                   : "No charge has been made yet."}
               </p>
               <div className="mt-4 flex gap-2">

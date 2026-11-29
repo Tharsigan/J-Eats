@@ -4,6 +4,7 @@ import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { logoutRemote } from "@/lib/api/auth";
+import { anyLive } from "@/lib/api/client";
 import { NAV, WORKSPACE_META } from "@/lib/nav";
 import { useAuthStore } from "@/lib/stores/auth";
 import { cartCount, useCartStore } from "@/lib/stores/cart";
@@ -70,7 +71,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
       </nav>
       <div className="mt-6 rounded-2xl border border-border bg-bg p-4 text-xs text-muted">
         <p className="font-semibold text-text">Designed for campus life</p>
-        <p className="mt-1">Demo workspace. No live services are connected.</p>
+        <p className="mt-1">{anyLive() ? "Order, cook and deliver across the University of Sri Jayewardenepura." : "Demo workspace. No live services are connected."}</p>
       </div>
       <div className="mt-6 space-y-2 text-sm">
         <a href="mailto:hello@jeats.lk" className="block text-muted hover:text-text">

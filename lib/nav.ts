@@ -1,5 +1,6 @@
 import type { Role } from "./types";
 import {
+  Banknote,
   BarChart3,
   Bike,
   ClipboardCheck,
@@ -39,12 +40,14 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/cafeteria/menu", label: "Menu Management", icon: UtensilsCrossed },
     { href: "/cafeteria/orders", label: "Orders", icon: ClipboardList },
     { href: "/cafeteria/queue", label: "Analytics", icon: BarChart3 },
+    { href: "/cafeteria/earnings", label: "Earnings", icon: Wallet },
   ],
   admin: [
     { href: "/admin", label: "Overview", icon: LayoutGrid },
     { href: "/admin#pending-approvals", label: "Pending Approvals", icon: ClipboardCheck },
     { href: "/admin/users", label: "Users", icon: Users },
     { href: "/admin/ledger", label: "Transactions", icon: ScrollText },
+    { href: "/admin/finance", label: "Finance", icon: Banknote },
     { href: "/admin/analytics", label: "Reports", icon: BarChart3 },
     { href: "/admin/logs", label: "System Settings", icon: Settings },
   ],
