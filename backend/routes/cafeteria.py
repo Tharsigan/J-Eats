@@ -322,7 +322,7 @@ def broadcast_queue():
             return _no_vendor()
         tx.execute("UPDATE vendors SET queue_length = %s WHERE id = %s", (n, vid))
         log_event(tx, "info", f"Queue broadcast {vendor['name']} → {n}")
-        notify(tx, role="customer", title=f"{vendor['name']} queue update", body=f"{n} people waiting right now.", href="/customer/explore")
+        notify(tx, role="customer", title=f"{vendor['name']} queue update", body=f"{n} people waiting right now.", href="/customer/explore", type="queue_update")
     return jsonify(queueLength=n)
 
 

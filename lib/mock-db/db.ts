@@ -62,6 +62,8 @@ export type MockDb = {
   /** Phase 4 (added lazily, so older saved demos keep working). */
   preferences?: Record<string, string[]>;
   addresses?: Record<string, SavedAddress[]>;
+  /** Phase 5: per user, category -> switches. */
+  notificationPrefs?: Record<string, Record<string, { inApp: boolean; email: boolean }>>;
   counters: { order: number; ref: number };
 };
 

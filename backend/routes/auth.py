@@ -38,6 +38,7 @@ from auth import (
     token_is_current,
     verify_password,
 )
+from common import notify
 from db import query, query_one, transaction
 from serializers import user_json
 
@@ -231,11 +232,8 @@ def _notify_admins_of_application(tx, user_id: str, now: datetime) -> None:
     if not row:
         return
     label = "rider" if row["role"] == "courier" else row["role"]
-    tx.execute(
-        """INSERT INTO notifications (id, user_id, role, title, body, href, is_read, created_at)
-           VALUES (%s, NULL, 'admin', %s, %s, '/admin#pending-approvals', FALSE, %s)""",
-        (new_id("n"), f"New {label} application", f"{row['name']} · {row['email']} submitted {row['docs']} document(s).", now),
-    )
+    notify(tx, role="admin", type="application_new", title=f"New {label} application",
+           body=f"{row['name']} · {row['email']} submitted {row['docs']} document(s).", href="/admin#pending-approvals")
 
 
 def _mark_email_verified(tx, user: dict, now: datetime) -> None:

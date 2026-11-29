@@ -75,6 +75,14 @@ class Config:
     BACKGROUND_JOBS = _bool(os.getenv("BACKGROUND_JOBS"), default=True)
     BACKGROUND_POLL_SECONDS = int(os.getenv("BACKGROUND_POLL_SECONDS", "60"))
 
+    # Live notifications (Server-Sent Events, GET /api/notifications/stream).
+    # Each open stream holds one server thread, closes after NOTIFY_STREAM_SECONDS
+    # (the page reconnects), and checks the database every NOTIFY_STREAM_POLL_SECONDS
+    # (changes made in this same process arrive at once).
+    NOTIFY_STREAM_SECONDS = int(os.getenv("NOTIFY_STREAM_SECONDS", "300"))
+    NOTIFY_STREAM_POLL_SECONDS = float(os.getenv("NOTIFY_STREAM_POLL_SECONDS", "3"))
+    NOTIFY_STREAM_KEEPALIVE_SECONDS = float(os.getenv("NOTIFY_STREAM_KEEPALIVE_SECONDS", "15"))
+
     # How long the links in emails stay valid.
     EMAIL_VERIFY_HOURS = int(os.getenv("EMAIL_VERIFY_HOURS", "24"))
     PASSWORD_RESET_MINUTES = int(os.getenv("PASSWORD_RESET_MINUTES", "30"))

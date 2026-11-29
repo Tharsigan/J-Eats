@@ -77,7 +77,7 @@ def refunded(tx, ref: str | None, amount, order_id: str) -> None:
 
         msg = f"Refund {rs(amount)} for {order_id} on card payment {ref} in the PayHere merchant portal."
         log_event(tx, "warn", msg)
-        notify(tx, role="admin", title=f"Card refund to send · {order_id}", body=msg, href="/admin/ledger")
+        notify(tx, role="admin", title=f"Card refund to send · {order_id}", body=msg, href="/admin/ledger", type="refund_to_send")
 
 
 # ----------------------------------------------------------- PayHere

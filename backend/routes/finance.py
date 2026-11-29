@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request
 
 import finance
+import notifier
 from auth import current_user, require_role
 from common import error, log_event, money, new_id, notify, notify_vendor, rs, utcnow
 from db import query, query_one, transaction
@@ -222,7 +223,8 @@ def approve_payout(payout_id: str):
             (reference, utcnow(), admin["id"], payout_id),
         )
         notify(tx, user_id=rider["id"], title="Payout approved",
-               body=f"{rs(row['amount'])} is on its way to your bank account.", href="/courier/earnings")
+               body=f"{rs(row['amount'])} is on its way to your bank account.", href="/courier/earnings", type="payout_approved")
+        notifier.email_payout(tx, rider["id"], row["amount"], approved=True, reference=reference)
         log_event(tx, "ok", f"Admin {admin['name']} approved {rs(row['amount'])} payout for {rider['name']}"
                             f"{' · ' + reference if reference else ''}")
         out = tx.query_one("SELECT * FROM payout_requests WHERE id = %s", (payout_id,))
@@ -246,7 +248,8 @@ def reject_payout(payout_id: str):
             (reason, utcnow(), admin["id"], payout_id),
         )
         notify(tx, user_id=row["courier_id"], title="Payout not approved",
-               body=f"{rs(row['amount'])}: {reason}. The money is still in your wallet.", href="/courier/earnings")
+               body=f"{rs(row['amount'])}: {reason}. The money is still in your wallet.", href="/courier/earnings", type="payout_rejected")
+        notifier.email_payout(tx, row["courier_id"], row["amount"], approved=False, reason=reason)
         log_event(tx, "warn", f"Admin {admin['name']} rejected payout {payout_id}: {reason}")
         out = tx.query_one("SELECT * FROM payout_requests WHERE id = %s", (payout_id,))
     return jsonify(payout_json(out))
@@ -304,7 +307,7 @@ def set_commission(vendor_id: str):
             return error(404, "Cafeteria not found.")
         tx.execute("UPDATE vendors SET commission_rate = %s WHERE id = %s", (rate, vendor_id))
         notify_vendor(tx, vendor_id, "Commission updated",
-                      f"J Eats commission is now {rate:g}% on orders placed from now on.", "/cafeteria")
+                      f"J Eats commission is now {rate:g}% on orders placed from now on.", "/cafeteria", type="commission_updated")
         log_event(tx, "ok", f"Admin {admin['name']} set {vendor['name']} commission "
                             f"{float(vendor['commission_rate']):g}% → {rate:g}%")
     return jsonify(_vendor_finance(vendor_id)[0])
@@ -347,7 +350,8 @@ def settle_vendor(vendor_id: str):
                      ledger_type="payout", party=vendor["name"], ref=sid[:40],
                      label=f"Settlement · {reference or method}", created_by=admin["id"])
         notify_vendor(tx, vendor_id, "Payment sent", f"J Eats paid you {rs(amount)}"
-                                                     f"{' · ref ' + reference if reference else ''}.", "/cafeteria")
+                                                     f"{' · ref ' + reference if reference else ''}.", "/cafeteria", type="settlement_paid")
+        notifier.email_settlement(tx, vendor_id, amount, reference, method)
         log_event(tx, "ok", f"Admin {admin['name']} paid {vendor['name']} {rs(amount)} ({method}"
                             f"{' · ' + reference if reference else ''})")
         row = tx.query_one("SELECT s.*, v.name AS vendor_name FROM vendor_settlements s JOIN vendors v ON v.id = s.vendor_id "

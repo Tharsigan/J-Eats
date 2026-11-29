@@ -74,23 +74,32 @@ def log_event(tx, level: str, message: str) -> None:
     )
 
 
-def notify(tx, *, user_id: str | None = None, role: str | None = None, title: str, body: str, href: str | None = None):
-    """Queue a notification for one user, or for every user of a role."""
+def notify(tx, *, user_id: str | None = None, role: str | None = None, title: str, body: str,
+           href: str | None = None, type: str | None = None):  # noqa: A002 - matches the column name
+    """Queue a notification for one user, or for every user of a role.
+
+    `type` is the event (see notifier.TYPES); it sets the category users can
+    switch off. Live streams are woken once the transaction commits.
+    """
+    import notifier
+
     if bool(user_id) == bool(role):
         raise ValueError("notify() needs exactly one of user_id or role")
     tx.execute(
-        """INSERT INTO notifications (id, user_id, role, title, body, href, is_read, created_at)
-           VALUES (%s, %s, %s, %s, %s, %s, FALSE, %s)""",
-        (new_id("n"), user_id, role, title[:160], body, href, utcnow()),
+        """INSERT INTO notifications (id, user_id, role, type, category, title, body, href, is_read, created_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE, %s)""",
+        (new_id("n"), user_id, role, type, notifier.category_for(type), title[:160], body, href, utcnow()),
     )
+    tx.after_commit(notifier.changed)
 
 
-def notify_vendor(tx, vendor_id: str | None, title: str, body: str, href: str | None = None):
+def notify_vendor(tx, vendor_id: str | None, title: str, body: str, href: str | None = None, *,
+                  type: str | None = None):  # noqa: A002
     """Notify everyone who operates a vendor (its cafeteria accounts)."""
     if not vendor_id:
         return
     for u in tx.query("SELECT id FROM users WHERE role = 'cafeteria' AND vendor_id = %s", (vendor_id,)):
-        notify(tx, user_id=u["id"], title=title, body=body, href=href)
+        notify(tx, user_id=u["id"], title=title, body=body, href=href, type=type)
 
 
 def short_name(name: str) -> str:

@@ -51,10 +51,10 @@ def _alerts(tx, item: dict, before: int, after: int, available: bool, auto_hidde
     name, threshold = item["name"], int(item["low_stock_threshold"])
     if after <= 0 < before and auto_hidden:
         notify_vendor(tx, item["vendor_id"], f"Sold out · {name}",
-                      f"{name} is out of stock and hidden from the menu. Add stock to show it again.", "/cafeteria/menu")
+                      f"{name} is out of stock and hidden from the menu. Add stock to show it again.", "/cafeteria/menu", type="sold_out")
         log_event(tx, "warn", f"Sold out: {name} (hidden from the menu)")
     elif 0 < after <= threshold < before:
-        notify_vendor(tx, item["vendor_id"], f"Low stock · {name}", f"Only {after} left.", "/cafeteria/menu")
+        notify_vendor(tx, item["vendor_id"], f"Low stock · {name}", f"Only {after} left.", "/cafeteria/menu", type="low_stock")
         log_event(tx, "warn", f"Stock low: {name} ({after})")
     elif before <= 0 < after and available and item["auto_hidden"]:
         log_event(tx, "info", f"{name} restocked ({after}) and back on the menu")

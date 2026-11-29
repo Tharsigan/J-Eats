@@ -19,6 +19,7 @@ Usage inside a route:
 Always pass values with %s placeholders (never build SQL with f-strings),
 which keeps the app safe from SQL injection.
 """
+import logging
 from contextlib import contextmanager
 
 import pymysql
@@ -117,6 +118,17 @@ class Tx:
         with self.conn.cursor() as cur:
             return cur.executemany(sql, rows)
 
+    def after_commit(self, fn) -> None:
+        """Run `fn()` once the outermost transaction has committed (never on a rollback).
+
+        Used to wake the email sender and live notification streams only
+        when what they would look at has really been saved. Each function
+        runs once per transaction even if registered many times.
+        """
+        pending = g.setdefault("db_after_commit", [])
+        if fn not in pending:
+            pending.append(fn)
+
 
 @contextmanager
 def transaction():
@@ -137,11 +149,17 @@ def transaction():
     except BaseException:
         g.db_tx_depth = depth
         if depth == 0:
+            g.pop("db_after_commit", None)
             conn.rollback()
         raise
     g.db_tx_depth = depth
     if depth == 0:
         conn.commit()
+        for fn in g.pop("db_after_commit", None) or ():
+            try:
+                fn()
+            except Exception:  # noqa: BLE001 - the change is saved; a failed wake-up must not fail the request
+                logging.getLogger("jeats.db").exception("after-commit callback failed")
 
 
 def init_app(app) -> None:

@@ -274,6 +274,12 @@ PROTECTED = [
     ("GET", "/api/notifications", None),
     ("POST", "/api/notifications/x/read", None),
     ("POST", "/api/notifications/read-all", None),
+    ("GET", "/api/notifications/unread-count", None),
+    ("DELETE", "/api/notifications/x", None),
+    ("DELETE", "/api/notifications", None),
+    ("GET", "/api/notifications/preferences", None),
+    ("PUT", "/api/notifications/preferences", None),
+    ("POST", "/api/notifications/stream-ticket", None),
     ("GET", "/api/wallet", None),
     ("GET", "/api/payments/x", None),
     ("POST", "/api/wallet/topup", None),
@@ -313,6 +319,7 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("POST", "/auth/forgot-password"), ("POST", "/auth/register"),
         ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),
         ("POST", "/payments/payhere/notify"),  # PayHere's server calls it; checked by its md5sig
+        ("GET", "/notifications/stream"),  # signed in by a short-lived ticket in the URL (tested in test_notifications)
         ("GET", "/static/<p>"),  # Flask's built-in static folder (unused)
     }
     unlisted = _flask_paths(app) - covered - public

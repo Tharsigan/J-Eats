@@ -90,3 +90,164 @@ def password_changed(name: str, reset_url: str) -> tuple[str, str, str]:
         ],
     )
     return subject, text, html
+
+
+# ------------------------------------------------------------ event emails (Phase 5)
+# Each can be turned off by the user under notification preferences, except
+# the account decision, which is sent once and before the user can sign in.
+PREFS_FOOTER = "You can choose which emails J Eats sends you under Notifications on your profile."
+
+
+def _rs(amount) -> str:
+    f = float(amount)
+    return f"Rs. {f:,.0f}" if f.is_integer() else f"Rs. {f:,.2f}"
+
+
+ROLE_LABEL = {"customer": "customer", "courier": "rider", "cafeteria": "cafeteria", "admin": "admin"}
+
+
+def account_approved(name: str, role: str, login_url: str) -> tuple[str, str, str]:
+    label = ROLE_LABEL.get(role, role)
+    subject = "Your J Eats account is approved"
+    text = (
+        f"Hi {name},\n\n"
+        f"Good news: an administrator checked your documents and approved your J Eats {label} account. "
+        f"You can sign in now:\n\n{login_url}\n\n- J Eats"
+    )
+    html = _html(
+        "Your account is approved",
+        [f"Hi {escape(name)},",
+         f"Good news: an administrator checked your documents and approved your J Eats {escape(label)} account."],
+        ("Sign in", login_url),
+    )
+    return subject, text, html
+
+
+def account_rejected(name: str, register_url: str) -> tuple[str, str, str]:
+    subject = "Your J Eats application was not approved"
+    text = (
+        f"Hi {name},\n\n"
+        "An administrator could not verify the documents you sent with your J Eats application, "
+        "so your account was not approved.\n\n"
+        f"If you think this is a mistake, you can apply again with clearer documents: {register_url}\n\n- J Eats"
+    )
+    html = _html(
+        "Your application was not approved",
+        [f"Hi {escape(name)},",
+         "An administrator could not verify the documents you sent with your J Eats application, "
+         "so your account was not approved.",
+         "If you think this is a mistake, you can apply again with clearer documents."],
+        ("Apply again", register_url),
+    )
+    return subject, text, html
+
+
+def receipt(name: str, order: dict, lines: list[dict], vendor: str, track_url: str) -> tuple[str, str, str]:
+    oid = order["id"]
+    method = {"wallet": "J Eats wallet", "card": "card", "cash": "cash"}.get(order["payment_method"], order["payment_method"])
+    rows = [(f"{l['qty']} × {l['name']}", _rs(float(l["unit_price"]) * l["qty"])) for l in lines]
+    if float(order.get("delivery_fee") or 0):
+        rows.append(("Delivery fee", _rs(order["delivery_fee"])))
+    if float(order.get("discount") or 0):
+        rows.append((f"Promo {order.get('promo_code') or ''}".strip(), "-" + _rs(order["discount"])))
+    subject = f"Your J Eats receipt for {oid}"
+    text = (
+        f"Hi {name},\n\nThanks for your order from {vendor}.\n\n"
+        f"Order    {oid}\nReceipt  RC-{oid[3:]}\nPaid by  {method}"
+        f"{' · ' + order['payment_ref'] if order.get('payment_ref') else ''}\n\n"
+        + "\n".join(f"  {a:<36} {b}" for a, b in rows)
+        + f"\n  {'TOTAL':<36} {_rs(order['total'])}\n\n"
+        f"Track your order: {track_url}\n\n{PREFS_FOOTER}\n\n- J Eats"
+    )
+    table = "".join(
+        f'<tr><td style="padding:4px 0">{escape(a)}</td><td style="padding:4px 0;text-align:right">{escape(b)}</td></tr>'
+        for a, b in rows
+    )
+    table = (
+        '<table style="width:100%;border-collapse:collapse;font-size:14px">' + table
+        + '<tr><td style="padding:8px 0;border-top:1px solid #eee;font-weight:700">Total</td>'
+        f'<td style="padding:8px 0;border-top:1px solid #eee;text-align:right;font-weight:700">{escape(_rs(order["total"]))}</td></tr>'
+        "</table>"
+    )
+    html = _html(
+        f"Receipt for {oid}",
+        [f"Hi {escape(name)},",
+         f"Thanks for your order from {escape(vendor)}. Receipt RC-{escape(oid[3:])}, paid by {escape(method)}.",
+         table],
+        ("Track my order", track_url),
+        PREFS_FOOTER,
+    )
+    return subject, text, html
+
+
+def refund(name: str, order_id: str, amount, method: str, url: str) -> tuple[str, str, str]:
+    where = {"wallet": "back in your J Eats wallet", "card": "on its way back to your card"}.get(
+        method, "refunded")
+    subject = f"Refund of {_rs(amount)} for {order_id}"
+    text = (
+        f"Hi {name},\n\nOrder {order_id} was cancelled, so {_rs(amount)} is {where}."
+        f"{' Card refunds can take a few working days to show.' if method == 'card' else ''}\n\n"
+        f"{url}\n\n{PREFS_FOOTER}\n\n- J Eats"
+    )
+    html = _html(
+        "Your refund",
+        [f"Hi {escape(name)},",
+         f"Order {escape(order_id)} was cancelled, so <strong>{escape(_rs(amount))}</strong> is {escape(where)}."
+         + (" Card refunds can take a few working days to show." if method == "card" else "")],
+        ("View details", url),
+        PREFS_FOOTER,
+    )
+    return subject, text, html
+
+
+def payout_approved(name: str, amount, reference: str | None, url: str) -> tuple[str, str, str]:
+    ref = f" (reference {reference})" if reference else ""
+    subject = f"Payout of {_rs(amount)} approved"
+    text = (
+        f"Hi {name},\n\nYour payout request for {_rs(amount)} was approved and sent to your bank account{ref}.\n\n"
+        f"{url}\n\n{PREFS_FOOTER}\n\n- J Eats"
+    )
+    html = _html(
+        "Your payout is on its way",
+        [f"Hi {escape(name)},",
+         f"Your payout request for <strong>{escape(_rs(amount))}</strong> was approved and sent to your bank account"
+         f"{escape(ref)}."],
+        ("View earnings", url),
+        PREFS_FOOTER,
+    )
+    return subject, text, html
+
+
+def payout_rejected(name: str, amount, reason: str, url: str) -> tuple[str, str, str]:
+    subject = f"Payout of {_rs(amount)} not approved"
+    text = (
+        f"Hi {name},\n\nYour payout request for {_rs(amount)} was not approved: {reason}\n"
+        f"The money is still in your J Eats wallet.\n\n{url}\n\n{PREFS_FOOTER}\n\n- J Eats"
+    )
+    html = _html(
+        "Your payout was not approved",
+        [f"Hi {escape(name)},",
+         f"Your payout request for <strong>{escape(_rs(amount))}</strong> was not approved: {escape(reason)}",
+         "The money is still in your J Eats wallet."],
+        ("View earnings", url),
+        PREFS_FOOTER,
+    )
+    return subject, text, html
+
+
+def settlement_paid(name: str, vendor: str, amount, reference: str | None, method: str, url: str) -> tuple[str, str, str]:
+    how = "by bank transfer" if method == "bank" else "in cash"
+    ref = f" Reference: {reference}." if reference else ""
+    subject = f"J Eats paid {vendor} {_rs(amount)}"
+    text = (
+        f"Hi {name},\n\nJ Eats has paid {vendor} {_rs(amount)} {how} for your sales.{ref}\n\n"
+        f"{url}\n\n{PREFS_FOOTER}\n\n- J Eats"
+    )
+    html = _html(
+        "Payment sent",
+        [f"Hi {escape(name)},",
+         f"J Eats has paid {escape(vendor)} <strong>{escape(_rs(amount))}</strong> {how} for your sales.{escape(ref)}"],
+        ("Open dashboard", url),
+        PREFS_FOOTER,
+    )
+    return subject, text, html

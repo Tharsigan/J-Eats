@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
+import notifier
 from common import utcnow
 
 CENT = Decimal("0.01")
@@ -121,6 +122,7 @@ def order_paid(tx, order: dict, *, party: str | None = None) -> None:
     move(tx, "platform", PLATFORM, "credit", order["total"], kind="sale", external=method == "card", method=method,
          user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"], ledger_type="sale",
          party=party, ref=order["id"], label=f"Order {order['id']} · {method}")
+    notifier.email_receipt(tx, order)
 
 
 def refund_order(tx, order: dict) -> None:
@@ -140,6 +142,7 @@ def refund_order(tx, order: dict) -> None:
         import payments
 
         payments.refunded(tx, order["payment_ref"], total, order["id"])
+    notifier.email_refund(tx, order, total)
 
 
 def subtotal(order: dict) -> Decimal:

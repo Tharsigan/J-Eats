@@ -119,7 +119,7 @@ def _credit_topup(tx, user: dict, pay: dict, method: str) -> float:
     balance = finance.wallet(tx, user["id"], "credit", amount, label=f"Top-up · {external}", kind="topup",
                              ref=pay["ref"], external=True, method="card", ledger_type="topup", party=user["name"])
     notify(tx, user_id=user["id"], title="Wallet topped up", body=f"{rs(amount)} added · {pay['ref']}",
-           href="/customer/wallet")
+           href="/customer/wallet", type="topup")
     log_event(tx, "ok", f"Wallet top-up {rs(amount)} settled for {user['name']} ({pay['ref']})")
     return balance
 
@@ -166,7 +166,7 @@ def payhere_notify():
             else:
                 notify(tx, user_id=user["id"], title="Top-up not completed",
                        body=f"The card payment for {pay['ref']} did not go through. Nothing was charged.",
-                       href="/customer/wallet")
+                       href="/customer/wallet", type="topup_failed")
         else:
             _settle_card_order(tx, pay, user, status == "paid")
     return jsonify(ok=True)
@@ -190,7 +190,7 @@ def _settle_card_order(tx, pay: dict, user: dict, paid: bool) -> None:
             tx.execute("UPDATE orders SET payment_status = 'paid' WHERE id = %s", (order["id"],))
             finance.order_paid(tx, {**order, "payment_status": "paid"}, party=user["name"])
             notify_vendor(tx, order["vendor_id"], f"New order {order['id']}",
-                          f"{user['name']} · paid by card · {order['fulfillment']}", "/cafeteria/orders")
+                          f"{user['name']} · paid by card · {order['fulfillment']}", "/cafeteria/orders", type="kitchen_order")
         else:
             try:
                 change_status(tx, order, "cancelled", SYSTEM, reason="Card payment did not go through",
@@ -199,12 +199,12 @@ def _settle_card_order(tx, pay: dict, user: dict, paid: bool) -> None:
                 pass
     if paid:
         notify(tx, user_id=user["id"], title="Payment received", body=f"{ids} · {rs(pay['amount'])} · card",
-               href=f"/customer/track?id={orders[0]['id']}" if orders else "/customer/orders")
+               href=f"/customer/track?id={orders[0]['id']}" if orders else "/customer/orders", type="payment_received")
         log_event(tx, "ok", f"Card payment {pay['ref']} {rs(pay['amount'])} received for {ids}")
     else:
         notify(tx, user_id=user["id"], title="Payment not completed",
                body=f"The card payment for {ids} did not go through, so the order was cancelled.",
-               href="/customer/orders")
+               href="/customer/orders", type="payment_failed")
         log_event(tx, "warn", f"Card payment {pay['ref']} failed; cancelled {ids}")
 
 

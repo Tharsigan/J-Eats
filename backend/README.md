@@ -22,6 +22,7 @@ backend/
 ├── finance.py        # the money ledger: every movement writes financial_transactions; reconcile()
 ├── payments.py       # card payments: simulated, or the PayHere gateway
 ├── diet.py           # dietary labels on menu items and customer preferences
+├── notifier.py       # notification types and categories, preferences, event emails, live-update signal
 ├── routes/
 │   ├── __init__.py   # registers every route group under /api
 │   ├── health.py     # GET /api/health and GET /api/health/db
@@ -129,7 +130,7 @@ Then open these in your browser:
 | URL | What you should see |
 | --- | --- |
 | http://localhost:5000/api/health | `{"status": "ok", ...}` - Flask is running |
-| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 27` (20 from schema.sql + 7 added by migrations), and row counts like `"users": 15` - MySQL is connected |
+| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 39` (20 from schema.sql + 19 added by migrations, including `schema_migrations`), and row counts like `"users": 15` - MySQL is connected |
 
 If `/api/health/db` shows `"status": "error"`, read the `message`:
 
@@ -208,7 +209,11 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET / POST | `/api/cafeteria/orders`, `/orders/<id>/status`, `/orders/<id>/reject`, GET `/cafeteria/stats` | cafeteria | kitchen tickets; "ready" on a delivery order opens a rider job |
 | GET / POST | `/api/courier/jobs`, `/jobs/active`, `/jobs/<id>/accept \| decline \| pickup \| complete` | rider | delivery jobs; `complete` needs `{code}` (the customer's handover code) and pays the rider's wallet |
 | GET / POST | `/api/courier/status`, `/courier/stats`, `/courier/withdraw`, GET `/courier/payouts` | rider | Online switch, earnings (with `pendingPayout`), payout request `{amount?}` for an admin to approve, my requests |
-| GET / POST | `/api/notifications`, `/notifications/<id>/read`, `/notifications/read-all` | signed in | my notifications and role broadcasts |
+| GET / POST | `/api/notifications?limit=&before=&unread=&category=`, `/notifications/<id>/read`, `/notifications/read-all` | signed in | my notifications and role broadcasts, newest first (40 by default, up to 100); header `X-Next-Before` holds the `before` for the next page |
+| GET | `/api/notifications/unread-count` | signed in | `{unread}` |
+| DELETE | `/api/notifications/<id>`, `/api/notifications?read=true` | signed in | remove one, or every read one (without `?read=true`: all), from my list |
+| GET / PUT | `/api/notifications/preferences` | signed in | my in-app and email switches per category; PUT `{preferences: [{category, inApp?, email?}]}` |
+| POST / GET | `/api/notifications/stream-ticket`, `/api/notifications/stream?ticket=` | signed in / ticket | live updates by Server-Sent Events (see Phase 5) |
 | GET | `/api/admin/ledger`, `/admin/logs`, `/admin/stats`, `/admin/analytics/peak`, `/admin/orders` | admin | dashboards |
 | POST | `/api/admin/orders/<id>/status`, `/api/admin/orders/<id>/cancel` | admin | `{status, note?}` one allowed step; `{reason}` cancel and refund any active order |
 | GET | `/api/admin/finance/summary?range=today\|week\|month\|all` | admin | sales (online, cash), refunds, top-ups, donations, commission, rider earnings, settlements, platform revenue, balances, pending payouts, reconciliation status |
@@ -356,6 +361,50 @@ including old demo orders such as the seeded pre-order `JE-1043`.
   Admin overview page (`/admin/stalls`). Customers only see open stalls: on
   (`active`) and not past `ends_on`. A stall that received money can't be
   deleted, only closed, so its ledger rows stay.
+
+### Notifications (Phase 5)
+
+- **Types and categories.** Every notification has a `type` (the event, such
+  as `order_update` or `payout_approved`) and a `category` that groups types:
+  account, orders, payments, deliveries, kitchen, reviews, payouts,
+  announcements, admin. The list lives in `notifier.py`; `notify()` refuses a
+  type that isn't in it. Migration 008 gives older rows a category from their
+  title.
+- **Preferences.** Each user sees the categories for their role, with an
+  "In app" and an "Email" switch (`notification_preferences`; no row means the
+  default). The card is on the customer Profile page, the rider Earnings page
+  and the cafeteria Dashboard. Switching a category off in-app hides it from
+  the list, the count and the live stream; nothing is deleted, so switching it
+  back on shows it again. Account decisions are always on.
+- **Event emails** go through the email outbox, so a request never waits for
+  the mail server, and only after the change is saved:
+
+  | Email | When | Category (can be switched off) |
+  | --- | --- | --- |
+  | Account approved / not approved | an admin decides an application | account (always on) |
+  | Receipt | a wallet or card order is paid; a cash order is delivered | payments |
+  | Refund | a paid order is cancelled (by anyone, or automatically) | payments |
+  | Payout approved / not approved | an admin decides a rider's payout request | payouts |
+  | Payment sent | an admin pays a cafeteria (to every account of that cafeteria) | payouts |
+
+  Security emails (confirm email, password reset and changed) are always sent
+  and are not part of these switches. Suspended accounts get no event emails.
+- **Removing.** Removing a notification sent to you deletes it. Removing a
+  broadcast to your role only hides it for you
+  (`notification_reads.dismissed_at`).
+- **Live updates.** The bell opens a Server-Sent Events stream and refreshes
+  as soon as something changes; the 15-second polling stays as a fallback.
+  Browsers can't send the `Authorization` header on a stream, so the page asks
+  `POST /notifications/stream-ticket` for a 60-second ticket and opens
+  `/notifications/stream?ticket=...`. A ticket only opens the stream and can't
+  be used as a login token (and the other way round). A stream sends
+  `notifications` events with `{unread, latestId}`, a keep-alive comment every
+  15 s, and closes after `NOTIFY_STREAM_SECONDS` (default 300) or when the user
+  is signed out; the page then gets a new ticket and reconnects. Changes made
+  in the same API process arrive at once; changes from another process (for
+  example `python background.py`) within `NOTIFY_STREAM_POLL_SECONDS`
+  (default 3). Each open stream holds one server thread: `python app.py`
+  handles that, and a production server must run with threads (Phase 7).
 
 #### Card payments (PayHere)
 

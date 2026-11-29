@@ -79,9 +79,9 @@ def cancel_unaccepted(now: datetime) -> list[str]:
                 continue
             refund = f" {rs(order['total'])} refunded to your {order['payment_method']}." if updated["payment_status"] == "refunded" else ""
             notify(tx, user_id=order["customer_id"], title=f"Order {order['id']} cancelled",
-                   body=f"{reason}.{refund} Sorry about that.", href="/customer/orders")
+                   body=f"{reason}.{refund} Sorry about that.", href="/customer/orders", type="order_cancelled")
             notify_vendor(tx, order["vendor_id"], f"Order {order['id']} cancelled automatically",
-                          f"{reason}.", "/cafeteria/orders")
+                          f"{reason}.", "/cafeteria/orders", type="kitchen_order_cancelled")
             log_event(tx, "warn", f"Order {order['id']} cancelled automatically: {reason}")
         cancelled.append(row["id"])
     return cancelled
@@ -108,13 +108,13 @@ def reopen_abandoned_jobs(now: datetime) -> list[str]:
                 tx.execute("UPDATE orders SET courier_id = NULL WHERE id = %s", (order["id"],))
                 notify(tx, user_id=order["customer_id"], title=f"Finding a new rider · {order['id']}",
                        body="Your rider couldn't collect the order, so it's been offered to other riders.",
-                       href=f"/customer/track?id={order['id']}")
+                       href=f"/customer/track?id={order['id']}", type="finding_rider")
             if rider_id:
                 notify(tx, user_id=rider_id, title=f"Job released · {job['order_id']}",
                        body=f"You didn't collect it within {limit} minutes, so it went back to other riders.",
-                       href="/courier/jobs")
+                       href="/courier/jobs", type="job_released")
             notify(tx, role="courier", title="Delivery job available again",
-                   body=f"{job['pickup_from']} → {job['drop_to']} · earn {rs(job['payout'])}", href="/courier/jobs")
+                   body=f"{job['pickup_from']} → {job['drop_to']} · earn {rs(job['payout'])}", href="/courier/jobs", type="job_available")
             log_event(tx, "warn", f"Job {job['id']} ({job['order_id']}) reopened: not collected within {limit} minutes")
         reopened.append(row["id"])
     return reopened
@@ -139,10 +139,10 @@ def preorder_reminders(now: datetime) -> list[str]:
             vendor = tx.query_one("SELECT name FROM vendors WHERE id = %s", (order["vendor_id"],))
             how = "pickup at " + vendor["name"] if order["fulfillment"] == "pickup" else "delivery"
             notify(tx, user_id=order["customer_id"], title=f"Pre-order {order['id']} at {slot}",
-                   body=f"Your {how} is due at {slot}.", href=f"/customer/track?id={order['id']}")
+                   body=f"Your {how} is due at {slot}.", href=f"/customer/track?id={order['id']}", type="preorder_reminder")
             notify_vendor(tx, order["vendor_id"], f"Pre-order {order['id']} due at {slot}",
                           "Start preparing it now." if order["status"] in ("placed", "accepted") else "It's due soon.",
-                          "/cafeteria/orders")
+                          "/cafeteria/orders", type="kitchen_preorder_due")
             tx.execute("UPDATE orders SET reminder_sent_at = %s WHERE id = %s", (now, order["id"]))
         reminded.append(row["id"])
     return reminded

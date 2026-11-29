@@ -277,10 +277,10 @@ def rate_order(order_id: str):
         author = short_name(user["name"])
         if cleanliness is not None:
             notify_vendor(tx, order["vendor_id"], f"Cleanliness rated {cleanliness}★",
-                          f"{author} on order {order_id}" + (f": “{comment[:60]}”" if comment else ""), "/cafeteria")
+                          f"{author} on order {order_id}" + (f": “{comment[:60]}”" if comment else ""), "/cafeteria", type="cleanliness_rated")
         if delivery is not None:
             notify(tx, user_id=order["courier_id"], title=f"Delivery rated {delivery}★",
-                   body=f"{author} rated your delivery of {order_id}.", href="/courier/earnings")
+                   body=f"{author} rated your delivery of {order_id}.", href="/courier/earnings", type="delivery_rated")
         log_event(tx, "info", f"{author} rated order {order_id}"
                   + (f" · delivery {delivery}/5" if delivery else "") + (f" · cleanliness {cleanliness}/5" if cleanliness else ""))
         row = tx.query_one("SELECT * FROM service_ratings WHERE order_id = %s", (order_id,))
