@@ -235,6 +235,7 @@ PROTECTED = [
     # Any signed-in user.
     ("GET", "/api/auth/me", None),
     ("PATCH", "/api/auth/me", None),
+    ("POST", "/api/auth/change-password", None),
     ("GET", "/api/admin/settings", None),
     ("GET", "/api/notifications", None),
     ("POST", "/api/notifications/x/read", None),
@@ -275,6 +276,7 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("GET", "/vendors"), ("GET", "/vendors/<p>"), ("GET", "/slots"), ("GET", "/favourites"),
         ("GET", "/stalls"), ("GET", "/media/menu/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
         ("POST", "/auth/forgot-password"), ("POST", "/auth/register"),
+        ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),
         ("GET", "/static/<p>"),  # Flask's built-in static folder (unused)
     }
     unlisted = _flask_paths(app) - covered - public

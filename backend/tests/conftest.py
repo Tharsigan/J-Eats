@@ -155,3 +155,21 @@ def customer_headers(client):
 
 PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def emailed_token(sql, to, kind):
+    """The one-time token in the newest `kind` email queued for `to` (read from email_outbox)."""
+    rows = sql(
+        "SELECT body_text FROM email_outbox WHERE to_email=%s AND kind=%s ORDER BY id DESC LIMIT 1", (to, kind)
+    )
+    assert rows and rows[0]["body_text"], f"no {kind} email queued for {to}"
+    found = re.search(r"\?token=([A-Za-z0-9_-]+)", rows[0]["body_text"])
+    assert found, "email has no link with a token"
+    return found.group(1)
+
+
+def confirm_email(client, sql, email):
+    """Click the confirmation link the API emailed to `email`."""
+    res = client.post("/api/auth/verify-email", json={"token": emailed_token(sql, email, "verify_email")})
+    assert res.status_code == 200, res.get_json()
+    return res

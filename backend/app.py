@@ -50,4 +50,12 @@ def create_app(config_class=Config) -> Flask:
 app = create_app()
 
 if __name__ == "__main__":
+    import os
+
+    import mailer
+
+    # The email sender runs beside the dev server. With the debug reloader,
+    # only start it in the process that actually serves requests.
+    if app.config["EMAIL_WORKER"] and (not app.config["DEBUG"] or os.environ.get("WERKZEUG_RUN_MAIN") == "true"):
+        mailer.start_worker(app)
     app.run(host="127.0.0.1", port=app.config["PORT"], debug=app.config["DEBUG"])

@@ -1,7 +1,7 @@
 import io
 from pathlib import Path
 
-from conftest import PDF, PNG, login
+from conftest import PDF, PNG, confirm_email, login
 
 
 def rider_form(**over):
@@ -41,10 +41,17 @@ def test_rider_registration_is_stored_in_the_database(client, sql, app):
     root = Path(app.config["UPLOAD_FOLDER"])
     assert (root / docs[0]["file_url"]).read_bytes() == PNG
     assert (root / docs[1]["file_url"]).read_bytes() == PDF
-    assert sql("SELECT COUNT(*) n FROM notifications WHERE role='admin' AND title='New rider application'")[0]["n"] == 1
+    # Phase 1: admins hear about it only once the applicant confirms their email.
+    assert user["email_verified_at"] is None
+    assert sql("SELECT COUNT(*) n FROM notifications WHERE role='admin' AND title='New rider application'")[0]["n"] == 0
+    res = login(client, "courier", "test.rider@sjp.ac.lk", "rider-pass-1")
+    assert res.status_code == 403 and "confirm your email" in res.get_json()["error"]
 
+    confirm_email(client, sql, "test.rider@sjp.ac.lk")
+    assert sql("SELECT COUNT(*) n FROM notifications WHERE role='admin' AND title='New rider application'")[0]["n"] == 1
     # Still blocked until an admin approves.
-    assert login(client, "courier", "test.rider@sjp.ac.lk", "rider-pass-1").status_code == 403
+    res = login(client, "courier", "test.rider@sjp.ac.lk", "rider-pass-1")
+    assert res.status_code == 403 and "under review" in res.get_json()["error"]
 
 
 def test_customer_and_cafeteria_registration(client, sql):
@@ -122,6 +129,7 @@ def test_rejected_applicant_can_reapply_and_keeps_the_same_row(client, sql, admi
     assert post(client, rider_form()).status_code == 201
     [user] = sql("SELECT id FROM users WHERE email='test.rider@sjp.ac.lk'")
     [first] = sql("SELECT id FROM verification_applications WHERE user_id=%s", (user["id"],))
+    confirm_email(client, sql, "test.rider@sjp.ac.lk")
     client.post(f"/api/admin/approvals/{first['id']}", json={"status": "rejected"}, headers=admin_headers)
 
     assert post(client, rider_form(password="new-pass-2")).status_code == 201

@@ -16,6 +16,7 @@ python migrate.py            # apply pending migrations
 | `001_menu_tags_featured_rider_online.sql` | Adds `menu_items.tag`, `menu_items.featured` and `users.is_online`. Only adds columns. |
 | `002_demo_menu_tags.sql` | Fills `tag` / `featured` for the 9 seeded demo menu items, only where `tag` is still empty. (Was `001_optional_demo_tags.sql`; renumbered so no two files share a number.) |
 | `003_campus_locations.sql` | Creates `campus_locations` and adds the campus map pins the frontend used to hardcode. |
+| `004_accounts_email_security.sql` | Adds `users.email_verified_at` (existing accounts are marked confirmed) and `users.token_version`, and creates `email_outbox`, `email_verifications`, `password_resets` and `auth_rate_limits`. Only adds; changes no existing values except filling the new column. |
 
 Naming: `NNN_short_description.sql` (three digits, lowercase, underscores), next
 free number. Never edit or delete a file once it has been applied; add a new one.

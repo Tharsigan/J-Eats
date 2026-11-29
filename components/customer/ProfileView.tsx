@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StarRating } from "@/components/ui/StarRating";
-import { updateProfile } from "@/lib/api/auth";
+import { changePassword, updateProfile } from "@/lib/api/auth";
 import { addReview, listMenu, listReviews } from "@/lib/api/menu";
 import { listMyOrders } from "@/lib/api/orders";
 import { getWallet } from "@/lib/api/wallet";
@@ -43,6 +43,9 @@ export function ProfileView() {
   const [choice, setChoice] = useState("");
   const profile = useAction();
   const review = useAction();
+  const passwordAction = useAction();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
 
 
   // Items the customer can review: from delivered orders (verified), else anything on the menu.
@@ -76,6 +79,19 @@ export function ProfileView() {
       setSession({ ...user!, ...next }, token);
       setName(null);
       setPhone(null);
+    }
+  }
+
+  async function savePassword() {
+    const done = await passwordAction.run(
+      "password",
+      () => changePassword(currentPassword, newPassword),
+      "Password changed. You were signed out on your other devices.",
+    );
+    if (done) {
+      setSession(done.user, done.token); // the old token no longer works
+      setCurrentPassword("");
+      setNewPassword("");
     }
   }
 
@@ -123,6 +139,30 @@ export function ProfileView() {
           {profile.message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{profile.message}</p>}
           {profile.error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{profile.error}</p>}
           <p className="text-xs text-muted">Category is an identity label only. All customers share the same ordering permissions.</p>
+          <form
+            className="space-y-3 border-t border-border pt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void savePassword();
+            }}
+          >
+            <p className="text-sm font-semibold">Change password</p>
+            <label className="block text-sm font-semibold">
+              Current password
+              <input className="field mt-1" type="password" required autoComplete="current-password"
+                value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+            </label>
+            <label className="block text-sm font-semibold">
+              New password
+              <input className="field mt-1" type="password" required minLength={6} maxLength={128} autoComplete="new-password"
+                value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            </label>
+            <Button size="sm" variant="soft" type="submit" disabled={passwordAction.busy === "password"}>
+              {passwordAction.busy === "password" ? "Saving…" : "Change password"}
+            </Button>
+            {passwordAction.message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{passwordAction.message}</p>}
+            {passwordAction.error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{passwordAction.error}</p>}
+          </form>
         </Card>
         <Card className="space-y-3">
           <label className="block text-sm font-semibold">

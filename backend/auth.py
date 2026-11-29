@@ -71,6 +71,7 @@ def issue_token(user: dict) -> str:
     payload = {
         "sub": user["id"],
         "role": user["role"],
+        "ver": int(user.get("token_version") or 0),
         "iat": now,
         "nbf": now,
         "exp": now + timedelta(minutes=current_app.config["JWT_EXPIRES_MINUTES"]),
@@ -134,6 +135,8 @@ def require_role(*roles: str):
                 return _error(401, "Your session is not valid. Please sign in again.")
             if user["status"] == "suspended":
                 return _error(403, "This account has been suspended by an administrator.")
+            if not token_is_current(claims, user):  # signed out, password changed, or was suspended
+                return _error(401, "You were signed out. Please sign in again.")
             if user["role"] != "admin" and user["verification_status"] != "approved":
                 return _error(403, "This account has not been approved yet.")
             if user["role"] not in roles:
@@ -158,4 +161,20 @@ def optional_user() -> dict | None:
     user = query_one("SELECT * FROM users WHERE id = %s", (claims["sub"],))
     if not user or user["role"] != claims["role"] or user["status"] == "suspended":
         return None
+    if not token_is_current(claims, user):
+        return None
     return user
+
+
+def token_is_current(claims: dict, user: dict) -> bool:
+    """False once the user signed out, changed or reset their password, or was suspended.
+
+    Each of those bumps users.token_version; tokens carry the version they
+    were issued with. Tokens from before Phase 1 have no "ver" and count as 0.
+    """
+    return int(claims.get("ver", 0)) == int(user.get("token_version") or 0)
+
+
+def revoke_tokens(tx, user_id: str) -> None:
+    """Make every login token issued so far for this user stop working."""
+    tx.execute("UPDATE users SET token_version = token_version + 1 WHERE id = %s", (user_id,))

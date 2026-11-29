@@ -211,7 +211,10 @@ export async function registerWithDocuments(formData: FormData): Promise<{ statu
   });
 }
 
-/** Demo password reset: confirms the account exists. No email is sent. */
+/**
+ * Asks for a password reset email. Live: Flask emails a one-time link and answers
+ * the same whether or not the address has an account. Mock: no email is sent.
+ */
 export async function requestPasswordReset(email: string): Promise<{ ok: boolean }> {
   if (!isLive("auth")) {
     await delay();
@@ -221,6 +224,54 @@ export async function requestPasswordReset(email: string): Promise<{ ok: boolean
     return { ok: true };
   }
   return apiFetch("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+}
+
+/** Sets a new password from the emailed reset link (`/reset-password?token=...`). */
+export async function resetPassword(token: string, password: string): Promise<{ ok: boolean }> {
+  if (!isLive("auth")) {
+    await delay();
+    throw new ApiError(400, "Password reset links only work with the live API. In the demo, seeded accounts accept any 6+ character password.");
+  }
+  return apiFetch("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) });
+}
+
+/** Confirms an email address from the link sent at registration (`/verify-email?token=...`). */
+export async function verifyEmail(token: string): Promise<{ ok: boolean; email: string; alreadyVerified: boolean }> {
+  if (!isLive("registration")) {
+    await delay();
+    return { ok: true, email: "", alreadyVerified: true };
+  }
+  return apiFetch("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) });
+}
+
+/** Sends a new confirmation link. Same answer whether or not the address has an account. */
+export async function resendVerification(email: string): Promise<{ ok: boolean }> {
+  if (!isLive("registration")) {
+    await delay();
+    return { ok: true };
+  }
+  return apiFetch("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) });
+}
+
+/**
+ * Changes the signed-in user's password. Live: other devices are signed out and
+ * the response carries a fresh token for this browser.
+ */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean; user: User; token: string }> {
+  if (!isLive("auth")) {
+    await delay(150);
+    const session = currentSession();
+    if (!session) throw new ApiError(401, "Please sign in again.");
+    if (newPassword.length < 6) throw new ApiError(400, "Passwords need 6 to 128 characters.");
+    return writeDb((db) => {
+      const user = db.users.find((u) => u.id === session.userId);
+      if (!user) throw new ApiError(404, "Account not found.");
+      if (user.password && user.password !== currentPassword) throw new ApiError(400, "Your current password is not correct.");
+      user.password = newPassword;
+      return { ok: true, user: strip(user), token: `mock.${user.role}.${user.id}` };
+    });
+  }
+  return apiFetch("/auth/change-password", { method: "POST", body: JSON.stringify({ currentPassword, newPassword }) });
 }
 
 export async function updateProfile(patch: Partial<Pick<User, "name" | "phone">>): Promise<User> {

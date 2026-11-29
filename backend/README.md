@@ -79,6 +79,35 @@ Set `JWT_SECRET` to a long random string. Generate one with:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
+### Email (optional for development)
+
+With `SMTP_HOST` empty, every email the API would send (confirmation links,
+password resets) is printed in the terminal running `python app.py`, so you
+can copy the link from there. To really send email, fill in the `SMTP_*`
+lines in `.env`. For Gmail, turn on 2-Step Verification and create an
+App Password at https://myaccount.google.com/apppasswords, then:
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURITY=starttls
+SMTP_USER=you@gmail.com
+SMTP_PASSWORD=the 16-character app password
+FRONTEND_URL=http://localhost:3000
+```
+
+Requests never wait for the mail server. They add a row to `email_outbox`,
+and a background sender started by `python app.py` delivers it within a few
+seconds. A failed send is retried after 1, 2, 4 and 8 minutes, then marked
+`failed` (see `last_error`). To send from a separate process instead, set
+`EMAIL_WORKER=false` and run `python mailer.py` (or `python mailer.py --once`
+from a scheduled job). Emails holding a one-time link have their body wiped
+once sent.
+
+```sql
+SELECT id, to_email, kind, status, attempts, last_error, sent_at FROM email_outbox ORDER BY id DESC LIMIT 20;
+```
+
 ## 4. Run the API
 
 ```bash
@@ -90,7 +119,7 @@ Then open these in your browser:
 | URL | What you should see |
 | --- | --- |
 | http://localhost:5000/api/health | `{"status": "ok", ...}` - Flask is running |
-| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 22` (20 from schema.sql + `schema_migrations` + `campus_locations`), and row counts like `"users": 15` - MySQL is connected |
+| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 26` (20 from schema.sql + 6 added by migrations), and row counts like `"users": 15` - MySQL is connected |
 
 If `/api/health/db` shows `"status": "error"`, read the `message`:
 
@@ -132,8 +161,12 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | POST | `/api/auth/login` | anyone | `{role, identifier, password, customerSubRole?}` -> `{user, token}` |
 | POST | `/api/auth/register` | anyone | multipart form from the registration pages -> `{status: "pending"}` |
 | GET / PATCH | `/api/auth/me` | signed in | read / update name and phone |
-| POST | `/api/auth/logout` | anyone | the browser forgets its token |
-| GET | `/api/admin/approvals` | admin | every application, pending first |
+| POST | `/api/auth/logout` | anyone | with a valid token, signs the account out on every device |
+| POST | `/api/auth/verify-email` | anyone | `{token}` from the emailed link -> `{ok, email, alreadyVerified}` |
+| POST | `/api/auth/resend-verification` | anyone | `{email}` -> `{ok}`; same answer whether or not the account exists |
+| POST | `/api/auth/reset-password` | anyone | `{token, password}` from the emailed link; signs out everywhere |
+| POST | `/api/auth/change-password` | signed in | `{currentPassword, newPassword}` -> `{ok, user, token}`; other devices are signed out |
+| GET | `/api/admin/approvals` | admin | every application whose applicant confirmed their email, pending first |
 | POST | `/api/admin/approvals/<id>` | admin | `{status: "approved" \| "rejected"}`; pending applications only |
 | GET | `/api/admin/documents/<id>` | admin | an uploaded verification document |
 | GET | `/api/menu`, `/api/menu/<id or slug>`, `/api/menu/<id>/related` | anyone | menu items |
@@ -143,7 +176,7 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET / POST | `/api/favourites`, `/api/favourites/<item_id>` | signed in | list / toggle favourites |
 | GET | `/api/admin/users` | admin | every account (never password hashes) |
 | POST | `/api/admin/users/<id>/status` | admin | `{status: "active" \| "suspended"}`; admins can't be suspended |
-| POST | `/api/auth/forgot-password` | anyone | `{email}`; confirms the account exists (no email is sent) |
+| POST | `/api/auth/forgot-password` | anyone | `{email}` -> `{ok}`; emails a reset link (30 min, one use); same answer whether or not the account exists |
 | GET / PATCH / POST / DELETE | `/api/cafeteria/vendor`, `/menu`, `/inventory/<id>`, `/queue` | cafeteria | my kitchen, menu items, stock, photos and queue |
 | GET | `/api/media/menu/<file>` | anyone | uploaded food photos |
 | GET | `/api/wallet`, POST `/api/wallet/topup` | signed in | wallet and simulated top-ups (Rs. 100 to 50,000) |
@@ -164,6 +197,28 @@ their real password, `demo123` (the quick demo buttons do this for you).
 Send the token as `Authorization: Bearer <token>`. Tokens expire after
 `JWT_EXPIRES_MINUTES`. Every request re-reads the user from the database, so
 suspending or rejecting an account takes effect immediately.
+
+### Accounts and security (Phase 1)
+
+- **Email confirmation.** Registering emails a link to `/verify-email?token=...`
+  (valid 24 h). Until it is clicked the applicant can't sign in, and admins
+  don't see the application or get the "New ... application" notice.
+  Accounts that existed before migration 004 count as confirmed.
+- **Password reset.** `/forgot-password` emails a link to
+  `/reset-password?token=...` (valid 30 min, one use, only the newest link
+  works). Resetting also confirms the email address.
+- **Signing out everywhere.** `users.token_version` is inside every token.
+  Logout, a password change or reset, and suspension bump it, so older tokens
+  get 401. Tokens issued before Phase 1 carry no version and keep working
+  until they expire.
+- **Rate limits** (HTTP 429 with `Retry-After`), stored in `auth_rate_limits`
+  with hashed keys: 10 failed sign-ins per account per 15 min, 100 per IP;
+  20 new accounts per IP per hour; 3 reset or confirmation emails per address
+  per hour, 20 per IP; 30 wrong email links per IP per 15 min; 10 wrong
+  current passwords per account per 15 min. Change them in `Config.RATE_LIMITS`,
+  or set `RATE_LIMITS_ENABLED=false`. Per-IP limits are loose on purpose,
+  because campus Wi-Fi puts many students behind one address.
+- Links store only a SHA-256 hash of their token in the database.
 
 Approving an application updates `verification_applications` and the matching
 `users` row in one transaction. It also creates an empty `wallets` row for

@@ -1,6 +1,6 @@
 import io
 
-from conftest import PDF, PNG, login
+from conftest import PDF, PNG, confirm_email, login
 from test_register import post, rider_form
 
 
@@ -107,6 +107,7 @@ def test_suspended_admin_loses_access_immediately(client, admin_headers, sql):
 
 def test_full_flow_register_then_approve(client, admin_headers, sql):
     assert post(client, rider_form()).status_code == 201
+    confirm_email(client, sql, "test.rider@sjp.ac.lk")
     apps = client.get("/api/admin/approvals", headers=admin_headers).get_json()
     mine = next(a for a in apps if a["email"] == "test.rider@sjp.ac.lk")
     assert mine["verificationStatus"] == "pending"
@@ -121,6 +122,7 @@ def test_full_flow_register_then_approve(client, admin_headers, sql):
 
 def test_documents_are_admin_only(client, admin_headers, customer_headers, sql):
     assert post(client, rider_form()).status_code == 201
+    confirm_email(client, sql, "test.rider@sjp.ac.lk")
     apps = client.get("/api/admin/approvals", headers=admin_headers).get_json()
     doc = next(a for a in apps if a["email"] == "test.rider@sjp.ac.lk")["documents"][0]
     assert doc["url"].startswith("/admin/documents/")

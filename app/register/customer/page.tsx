@@ -78,7 +78,7 @@ export default function CustomerRegisterPage() {
   return (
     <AuthShell>
       {submitted ? (
-        <PendingVerification loginHref="/login/customer" />
+        <PendingVerification loginHref="/login/customer" email={email} />
       ) : (
         <Card className="p-8">
           <h1 className="text-3xl font-bold tracking-tight">Customer registration</h1>
