@@ -2,7 +2,7 @@ import { nextOrderId, nextRef, readDb, writeDb, type MockDb } from "../mock-db/d
 import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from "../mock-db/events";
 import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod } from "../types";
 import { delay, formatRs } from "../utils";
-import { ApiError, apiFetch, apiFetchOptional, isLive, requireSession } from "./client";
+import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
 
 export const ACTIVE_STATUSES: OrderStatus[] = ["placed", "accepted", "preparing", "ready", "out_for_delivery"];
 
@@ -18,7 +18,7 @@ export type PlaceOrderPayload = {
   promoCode?: string;
 };
 
-export type PlaceOrderResult = { orders: Order[]; total: number; paymentRef: string };
+export type PlaceOrderResult = { orders: Order[]; total: number; paymentRef: string; checkout?: GatewayCheckout };
 
 export const PROMOS: Record<string, string> = {
   FIRSTBITE: "20% off your first order, up to Rs. 350",
@@ -278,7 +278,10 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
       return { orders: created, total: grandTotal, paymentRef };
     });
   }
-  return apiFetch("/orders", { method: "POST", body: JSON.stringify(payload) });
+  const placed = await apiFetch<PlaceOrderResult>("/orders", { method: "POST", body: JSON.stringify(payload) });
+  // Live card payments (PayHere): finish paying on the gateway's page, which returns to Track Order.
+  if (placed.checkout) return goToCheckout(placed.checkout);
+  return placed;
 }
 
 export async function cancelOrder(id: string, reason: string): Promise<Order> {

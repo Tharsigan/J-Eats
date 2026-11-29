@@ -2,7 +2,7 @@ import { readDb, writeDb } from "../mock-db/db";
 import { addLedger, logEvent, notify, walletFor, walletTxn } from "../mock-db/events";
 import type { Wallet } from "../types";
 import { delay, formatRs } from "../utils";
-import { ApiError, apiFetch, isLive, requireSession } from "./client";
+import { ApiError, apiFetch, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
 
 export const TOPUP_MIN = 100;
 export const TOPUP_MAX = 50_000;
@@ -18,10 +18,11 @@ export async function getWallet(): Promise<Wallet> {
 }
 
 /**
- * Simulated payment gateway. No card data is collected and nothing is charged:
- * the mock simply credits the wallet and records a ledger entry.
+ * Wallet top-up. The mock (and the API in simulated mode) credits the wallet at once.
+ * With live card payments the API answers `pending` with a gateway `checkout`, and the
+ * wallet is credited once the gateway confirms the payment.
  */
-export type TopUpResult = { ok: boolean; amount: number; ref: string; balance: number };
+export type TopUpResult = { ok: boolean; amount: number; ref: string; balance: number; pending?: boolean; checkout?: GatewayCheckout };
 
 export async function requestTopUp(amount: number, method = "Demo gateway"): Promise<TopUpResult> {
   if (!isLive("wallet")) {
@@ -40,5 +41,7 @@ export async function requestTopUp(amount: number, method = "Demo gateway"): Pro
       return { ok: true, amount, ref, balance: walletFor(db, userId).balance };
     });
   }
-  return apiFetch("/wallet/topup", { method: "POST", body: JSON.stringify({ amount, method }) });
+  const res = await apiFetch<TopUpResult>("/wallet/topup", { method: "POST", body: JSON.stringify({ amount, method }) });
+  if (res.checkout) return goToCheckout(res.checkout);
+  return res;
 }

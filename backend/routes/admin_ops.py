@@ -1,6 +1,6 @@
 """Admin dashboards: ledger, logs, peak hours, platform stats, settings, all orders.
 
-GET  /api/admin/ledger?type=sale|payout|topup|refund|donation
+GET  /api/admin/ledger?type=sale|payout|topup|refund|donation   (from financial_transactions)
 GET  /api/admin/logs
 GET  /api/admin/analytics/peak?range=today|week|month
 GET  /api/admin/orders
@@ -51,14 +51,20 @@ def settings_json(row: dict) -> dict:
 @bp.get("/admin/ledger")
 @require_role("admin")
 def ledger():
+    """The Ledger page: one row per money event (financial_transactions rows with a ledger_type).
+
+    Exactly the shape it had before Phase 3. /admin/finance/transactions has the detail.
+    """
     kind = request.args.get("type")
+    sql = "SELECT * FROM financial_transactions WHERE ledger_type IS NOT NULL"
     if kind in LEDGER_TYPES:
-        rows = query("SELECT * FROM ledger_entries WHERE type = %s ORDER BY created_at DESC, id DESC LIMIT 500", (kind,))
+        rows = query(sql + " AND ledger_type = %s ORDER BY created_at DESC, id DESC LIMIT 500", (kind,))
     else:
-        rows = query("SELECT * FROM ledger_entries ORDER BY created_at DESC, id DESC LIMIT 500")
+        rows = query(sql + " ORDER BY created_at DESC, id DESC LIMIT 500")
     return jsonify([
-        {"id": r["id"], "ref": r["ref"], "party": r["party"], "amount": money(r["amount"]), "type": r["type"],
-         "at": iso(r["created_at"]), "createdAt": iso(r["created_at"])}
+        {"id": r["legacy_id"] or f"ft_{r['id']}", "ref": r["ref"] or "", "party": r["party"] or "",
+         "amount": money(r["amount"]), "type": r["ledger_type"], "at": iso(r["created_at"]),
+         "createdAt": iso(r["created_at"])}
         for r in rows
     ])
 

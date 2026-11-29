@@ -181,6 +181,8 @@ export type RiderStats = {
   week: number;
   weekCount: number;
   balance: number;
+  /** Payout already requested and waiting for an admin (live API only). */
+  pendingPayout?: number;
   history: JobView[];
 };
 
@@ -211,8 +213,13 @@ export async function getRiderStats(): Promise<RiderStats> {
   return apiFetch("/courier/stats");
 }
 
-/** Simulated weekly settlement: moves the rider wallet balance out to a bank payout. */
-export async function withdrawEarnings(): Promise<{ amount: number }> {
+/**
+ * Withdraw the rider wallet to the bank. The mock pays out at once; the live API
+ * records a payout request (`status: "pending"`) that an admin approves.
+ */
+export type WithdrawResult = { amount: number; id?: string; status?: "pending" };
+
+export async function withdrawEarnings(): Promise<WithdrawResult> {
   if (!isLive("courier")) {
     await delay(350);
     return writeDb((db) => {

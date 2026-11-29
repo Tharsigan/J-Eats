@@ -147,3 +147,26 @@ export function requireSession() {
   if (!session) throw new ApiError(401, "Your session has expired. Please sign in again.");
   return session;
 }
+
+/** The form a real payment gateway (PayHere) needs, returned by the API when card payments are live. */
+export type GatewayCheckout = { provider: string; url: string; method: string; fields: Record<string, string> };
+
+/**
+ * Send the browser to the payment gateway by posting its checkout form.
+ * The returned promise never settles: the page is leaving.
+ */
+export function goToCheckout(checkout: GatewayCheckout): Promise<never> {
+  const form = document.createElement("form");
+  form.method = checkout.method || "POST";
+  form.action = checkout.url;
+  for (const [name, value] of Object.entries(checkout.fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+  return new Promise<never>(() => {});
+}

@@ -127,7 +127,7 @@ def test_admin_cancel_refunds_and_restocks(client, customer_headers, caf, admin_
     assert res.get_json()["paymentStatus"] == "refunded" and res.get_json()["cancelReason"] == "Customer fell ill"
     assert balance(sql) == 2500
     assert sql("SELECT stock FROM menu_items WHERE id='m_kottu'") == [{"stock": 12}]
-    assert sorted(r["type"] for r in sql("SELECT type FROM ledger_entries WHERE ref=%s", (o["id"],))) == ["refund", "sale"]
+    assert sorted(r["type"] for r in sql("SELECT ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s", (o["id"],))) == ["refund", "sale"]
     assert history(sql, o["id"])[-1]["actor_role"] == "admin"
     # A finished order can't be cancelled.
     assert client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "again"}, headers=admin_headers).status_code == 409

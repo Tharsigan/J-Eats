@@ -59,4 +59,4 @@ restores the original seed.
   (notifications, ledger, wallet, activity log). Never imported by UI components.
 - `lib/hooks/useApi.ts` — fetches through the services and re-fetches whenever demo data changes (in this tab or another);
   when any feature is live it also polls every 15 seconds, so changes made by other users appear.
-- No real payments are processed: wallet top-ups and card payments are simulated.
+- Card payments and wallet top-ups are simulated by default. Against the Flask API they can go through PayHere instead (`PAYMENT_GATEWAY=payhere`, see backend/README.md).

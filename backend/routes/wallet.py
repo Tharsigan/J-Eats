@@ -1,25 +1,34 @@
-"""Wallet and fundraising stalls. Payments are simulated: nothing is charged.
+"""Wallet, card payments and fundraising stalls.
 
-GET  /api/wallet                 -> {userId, balance, txns}
-POST /api/wallet/topup           {amount, method?} -> {ok, amount, ref, balance}
-GET  /api/stalls                 -> fundraising stalls
-POST /api/stalls/<id>/support    {amount} -> the stall (paid from the wallet)
+GET  /api/wallet                    -> {userId, balance, txns}
+POST /api/wallet/topup              {amount, method?} -> {ok, amount, ref, balance, pending?, checkout?}
+GET  /api/payments/<ref>            one of my card payments or top-ups (status after the gateway)
+POST /api/payments/payhere/notify   PayHere's server-to-server payment notification (form post)
+GET  /api/stalls                    -> fundraising stalls
+POST /api/stalls/<id>/support       {amount} -> the stall (paid from the wallet)
+
+With PAYMENT_GATEWAY=simulated (default) a top-up is credited at once. With
+payhere the top-up is `pending` and the answer carries `checkout`, the form
+the browser posts to PayHere; the wallet is credited when PayHere notifies.
 """
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
+import finance
+import payments
 from common import (
     InsufficientFunds,
-    add_ledger,
     error,
     log_event,
     money,
     notify,
     rs,
+    lock_wallet,
     short_ref,
-    wallet_txn,
+    utcnow,
 )
 from db import query, query_one, transaction
+from order_flow import SYSTEM, FlowError, change_status
 from serializers import iso
 
 bp = Blueprint("wallet", __name__)
@@ -87,11 +96,112 @@ def top_up():
     user = current_user()
     ref = short_ref("TU")
     with transaction() as tx:
-        balance = wallet_txn(tx, user["id"], label=f"Top-up · {method}", amount=amount, type="credit", kind="topup", ref=ref)
-        add_ledger(tx, ref=ref, party=user["name"], amount=amount, type="topup")
-        notify(tx, user_id=user["id"], title="Wallet topped up", body=f"{rs(amount)} added · {ref}", href="/customer/wallet")
-        log_event(tx, "ok", f"Wallet top-up {rs(amount)} settled for {user['name']} ({ref})")
-    return jsonify(ok=True, amount=money(amount), ref=ref, balance=money(balance))
+        pay = payments.create(tx, ref=ref, purpose="topup", user_id=user["id"], amount=amount)
+        if pay["status"] == "paid":
+            balance = _credit_topup(tx, user, pay, method)
+        else:
+            balance = float(lock_wallet(tx, user["id"])["balance"])
+            checkout = payments.checkout(pay, user, items=f"J Eats wallet top-up {ref}", return_path="/customer/wallet")
+            log_event(tx, "info", f"Wallet top-up {rs(amount)} for {user['name']} waiting for the card payment ({ref})")
+    out = dict(ok=True, amount=money(amount), ref=ref, balance=money(balance))
+    if pay["status"] == "pending":
+        out.update(pending=True, checkout=checkout)
+    return jsonify(out)
+
+
+def _credit_topup(tx, user: dict, pay: dict, method: str) -> float:
+    amount = float(pay["amount"])
+    external = method if pay["provider"] == "simulated" else "PayHere"
+    balance = finance.wallet(tx, user["id"], "credit", amount, label=f"Top-up · {external}", kind="topup",
+                             ref=pay["ref"], external=True, method="card", ledger_type="topup", party=user["name"])
+    notify(tx, user_id=user["id"], title="Wallet topped up", body=f"{rs(amount)} added · {pay['ref']}",
+           href="/customer/wallet")
+    log_event(tx, "ok", f"Wallet top-up {rs(amount)} settled for {user['name']} ({pay['ref']})")
+    return balance
+
+
+@bp.get("/payments/<ref>")
+@require_auth
+def get_payment(ref: str):
+    row = query_one("SELECT * FROM payments WHERE ref = %s", (ref,))
+    user = current_user()
+    if not row or (row["user_id"] != user["id"] and user["role"] != "admin"):
+        return error(404, "Payment not found.")
+    return jsonify(payments.payment_json(row))
+
+
+@bp.post("/payments/payhere/notify")
+def payhere_notify():
+    """PayHere calls this (form-encoded) after every payment attempt. No sign-in: the md5sig is the proof."""
+    form = request.form
+    if not payments.is_live() or not payments.verify_notify(form):
+        return error(400, "Invalid payment notification.")
+    status = payments.PAYHERE_STATUS.get(str(form.get("status_code")), "failed")
+    with transaction() as tx:
+        # Orders first, then the payment: the same order as a cancel, so the two can't deadlock.
+        tx.query("SELECT id FROM orders WHERE payment_ref = %s ORDER BY id FOR UPDATE", (form.get("order_id"),))
+        pay = tx.query_one("SELECT * FROM payments WHERE ref = %s FOR UPDATE", (form.get("order_id"),))
+        if not pay:
+            return error(404, "Payment not found.")
+        if (form.get("payhere_currency") != pay["currency"]
+                or finance.dec(form.get("payhere_amount")) != finance.dec(pay["amount"])):
+            log_event(tx, "warn", f"PayHere notification for {pay['ref']} with the wrong amount or currency ignored")
+            return error(400, "Amount or currency does not match.")
+        if pay["status"] != "pending" or status == "pending":
+            return jsonify(ok=True)  # already handled, or nothing new
+        user = tx.query_one("SELECT * FROM users WHERE id = %s", (pay["user_id"],))
+        tx.execute(
+            """UPDATE payments SET status = %s, provider_payment_id = %s, status_message = %s, paid_at = %s
+               WHERE id = %s""",
+            (status if status != "refunded" else "failed", (form.get("payment_id") or "")[:64] or None,
+             (form.get("status_message") or "")[:255] or None, utcnow() if status == "paid" else None, pay["id"]),
+        )
+        if pay["purpose"] == "topup":
+            if status == "paid":
+                _credit_topup(tx, user, pay, "PayHere")
+            else:
+                notify(tx, user_id=user["id"], title="Top-up not completed",
+                       body=f"The card payment for {pay['ref']} did not go through. Nothing was charged.",
+                       href="/customer/wallet")
+        else:
+            _settle_card_order(tx, pay, user, status == "paid")
+    return jsonify(ok=True)
+
+
+def _settle_card_order(tx, pay: dict, user: dict, paid: bool) -> None:
+    from common import notify_vendor
+
+    orders = tx.query("SELECT * FROM orders WHERE payment_ref = %s ORDER BY id FOR UPDATE", (pay["ref"],))
+    ids = ", ".join(o["id"] for o in orders)
+    for order in orders:
+        if order["payment_status"] != "pending":
+            continue
+        if order["status"] == "cancelled":
+            if paid:  # cancelled while the customer was still paying: take the money in and refund it
+                tx.execute("UPDATE orders SET payment_status = 'refunded' WHERE id = %s", (order["id"],))
+                finance.order_paid(tx, order, party=user["name"])
+                finance.refund_order(tx, order)
+            continue
+        if paid:
+            tx.execute("UPDATE orders SET payment_status = 'paid' WHERE id = %s", (order["id"],))
+            finance.order_paid(tx, {**order, "payment_status": "paid"}, party=user["name"])
+            notify_vendor(tx, order["vendor_id"], f"New order {order['id']}",
+                          f"{user['name']} · paid by card · {order['fulfillment']}", "/cafeteria/orders")
+        else:
+            try:
+                change_status(tx, order, "cancelled", SYSTEM, reason="Card payment did not go through",
+                              note="Card payment failed")
+            except FlowError:
+                pass
+    if paid:
+        notify(tx, user_id=user["id"], title="Payment received", body=f"{ids} · {rs(pay['amount'])} · card",
+               href=f"/customer/track?id={orders[0]['id']}" if orders else "/customer/orders")
+        log_event(tx, "ok", f"Card payment {pay['ref']} {rs(pay['amount'])} received for {ids}")
+    else:
+        notify(tx, user_id=user["id"], title="Payment not completed",
+               body=f"The card payment for {ids} did not go through, so the order was cancelled.",
+               href="/customer/orders")
+        log_event(tx, "warn", f"Card payment {pay['ref']} failed; cancelled {ids}")
 
 
 @bp.get("/stalls")
@@ -114,9 +224,11 @@ def support_stall(stall_id: str):
             stall = tx.query_one("SELECT * FROM stalls WHERE id = %s FOR UPDATE", (stall_id,))
             if not stall:
                 return error(404, "Stall not found.")
-            wallet_txn(tx, user["id"], label=f"Stall support · {stall['name']}", amount=amount, type="debit", kind="donation", ref=stall["id"])
-            tx.execute("UPDATE stalls SET raised = raised + %s WHERE id = %s", (amount, stall_id))
-            add_ledger(tx, ref=stall["id"].upper(), party=user["name"], amount=amount, type="donation")
+            link = dict(user_id=user["id"], stall_id=stall["id"], method="wallet")
+            finance.wallet(tx, user["id"], "debit", amount, label=f"Stall support · {stall['name']}", kind="donation",
+                           ref=stall["id"], **link)
+            finance.move(tx, "stall", stall["id"], "credit", amount, kind="donation", ledger_type="donation",
+                         party=user["name"], ref=stall["id"].upper(), label=f"Support from {user['name']}", **link)
             log_event(tx, "ok", f"{user['name']} supported {stall['name']} with {rs(amount)}")
             row = tx.query_one("SELECT * FROM stalls WHERE id = %s", (stall_id,))
     except InsufficientFunds:

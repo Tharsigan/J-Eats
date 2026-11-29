@@ -227,6 +227,21 @@ PROTECTED = [
     ("POST", "/api/courier/status", {"courier"}),
     ("GET", "/api/courier/stats", {"courier"}),
     ("POST", "/api/courier/withdraw", {"courier"}),
+    ("GET", "/api/courier/payouts", {"courier"}),
+    ("GET", "/api/admin/finance/summary", {"admin"}),
+    ("GET", "/api/admin/finance/reconcile", {"admin"}),
+    ("GET", "/api/admin/finance/transactions", {"admin"}),
+    ("GET", "/api/admin/payouts", {"admin"}),
+    ("POST", "/api/admin/payouts/x/approve", {"admin"}),
+    ("POST", "/api/admin/payouts/x/reject", {"admin"}),
+    ("GET", "/api/admin/vendors/finance", {"admin"}),
+    ("PATCH", "/api/admin/vendors/x/commission", {"admin"}),
+    ("POST", "/api/admin/vendors/x/settlements", {"admin"}),
+    ("GET", "/api/admin/settlements", {"admin"}),
+    ("GET", "/api/admin/promos", {"admin"}),
+    ("POST", "/api/admin/promos", {"admin"}),
+    ("PATCH", "/api/admin/promos/x", {"admin"}),
+    ("GET", "/api/cafeteria/finance", {"cafeteria"}),
     ("POST", "/api/promos/check", {"customer"}),
     ("POST", "/api/orders", {"customer"}),
     ("GET", "/api/orders/mine", {"customer"}),
@@ -244,6 +259,7 @@ PROTECTED = [
     ("POST", "/api/notifications/x/read", None),
     ("POST", "/api/notifications/read-all", None),
     ("GET", "/api/wallet", None),
+    ("GET", "/api/payments/x", None),
     ("POST", "/api/wallet/topup", None),
     ("POST", "/api/favourites/x", None),
     ("GET", "/api/orders/x", None),
@@ -280,6 +296,7 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("GET", "/stalls"), ("GET", "/media/menu/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
         ("POST", "/auth/forgot-password"), ("POST", "/auth/register"),
         ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),
+        ("POST", "/payments/payhere/notify"),  # PayHere's server calls it; checked by its md5sig
         ("GET", "/static/<p>"),  # Flask's built-in static folder (unused)
     }
     unlisted = _flask_paths(app) - covered - public

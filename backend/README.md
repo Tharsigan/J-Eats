@@ -19,12 +19,15 @@ backend/
 ├── inventory.py      # stock changes, sold out / low-stock alerts, movement log
 ├── kitchen_queue.py  # live queue length and wait estimate
 ├── background.py     # auto-cancel, reopen rider jobs, pre-order reminders, opening stock
+├── finance.py        # the money ledger: every movement writes financial_transactions; reconcile()
+├── payments.py       # card payments: simulated, or the PayHere gateway
 ├── routes/
 │   ├── __init__.py   # registers every route group under /api
 │   ├── health.py     # GET /api/health and GET /api/health/db
 │   ├── auth.py       # /api/auth/login, /register, /me, /logout
 │   ├── admin.py      # /api/admin/approvals, /api/admin/documents/<id>
 │   ├── locations.py  # /api/locations (campus map pins)
+│   ├── finance.py    # /api/admin/finance/*, payouts, settlements, promo codes, /api/cafeteria/finance
 │   └── ...           # menu, cafeteria, orders, courier, wallet, notifications, admin_ops
 ├── tests/            # pytest, runs against a throwaway database
 ├── uploads/          # uploaded documents (created automatically, gitignored)
@@ -185,18 +188,27 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | GET / PATCH / POST / DELETE | `/api/cafeteria/vendor`, `/menu`, `/inventory/<id>`, `/queue` | cafeteria | my kitchen, menu items, stock (plus `lowStockThreshold`, `dailyOpeningStock`), photos and walk-in queue |
 | GET | `/api/cafeteria/inventory/history?itemId=&limit=` | cafeteria | stock movements, newest first |
 | GET | `/api/media/menu/<file>` | anyone | uploaded food photos |
-| GET | `/api/wallet`, POST `/api/wallet/topup` | signed in | wallet and simulated top-ups (Rs. 100 to 50,000) |
+| GET | `/api/wallet`, POST `/api/wallet/topup` | signed in | wallet and top-ups (Rs. 100 to 50,000); with PayHere the answer is `pending` plus a `checkout` form |
+| GET | `/api/payments/<ref>` | signed in | one of my card payments or top-ups and its status |
+| POST | `/api/payments/payhere/notify` | PayHere | payment notification (form post, checked by its `md5sig`) |
 | GET / POST | `/api/stalls`, `/api/stalls/<id>/support` | anyone / customer | fundraising stalls, paid from the wallet |
-| POST | `/api/promos/check` | customer | preview FIRSTBITE / CAMPUSCREW |
+| POST | `/api/promos/check` | customer | preview a promo code (codes live in `promo_codes`) |
 | POST | `/api/orders` | customer | place an order (one per vendor); prices and stock come from the database |
 | GET | `/api/orders/mine`, `/api/orders/latest`, `/api/orders/<id>` | customer (or its kitchen, rider, admin) | orders and tracking |
 | POST | `/api/orders/<id>/cancel`, `/reschedule`; GET `/receipt` | customer | cancel (refund + restock), new slot, receipt text |
 | GET / POST | `/api/cafeteria/orders`, `/orders/<id>/status`, `/orders/<id>/reject`, GET `/cafeteria/stats` | cafeteria | kitchen tickets; "ready" on a delivery order opens a rider job |
 | GET / POST | `/api/courier/jobs`, `/jobs/active`, `/jobs/<id>/accept \| decline \| pickup \| complete` | rider | delivery jobs; `complete` needs `{code}` (the customer's handover code) and pays the rider's wallet |
-| GET / POST | `/api/courier/status`, `/courier/stats`, `/courier/withdraw` | rider | Online switch, earnings, simulated withdrawal |
+| GET / POST | `/api/courier/status`, `/courier/stats`, `/courier/withdraw`, GET `/courier/payouts` | rider | Online switch, earnings (with `pendingPayout`), payout request `{amount?}` for an admin to approve, my requests |
 | GET / POST | `/api/notifications`, `/notifications/<id>/read`, `/notifications/read-all` | signed in | my notifications and role broadcasts |
 | GET | `/api/admin/ledger`, `/admin/logs`, `/admin/stats`, `/admin/analytics/peak`, `/admin/orders` | admin | dashboards |
 | POST | `/api/admin/orders/<id>/status`, `/api/admin/orders/<id>/cancel` | admin | `{status, note?}` one allowed step; `{reason}` cancel and refund any active order |
+| GET | `/api/admin/finance/summary?range=today\|week\|month\|all` | admin | sales (online, cash), refunds, top-ups, donations, commission, rider earnings, settlements, platform revenue, balances, pending payouts, reconciliation status |
+| GET | `/api/admin/finance/reconcile` | admin | every wallet, cafeteria, platform and stall balance checked against the ledger -> `{ok, checked, problems}` |
+| GET | `/api/admin/finance/transactions?accountType=&accountId=&kind=&orderId=&before=&limit=` | admin | ledger rows, newest first; `nextBefore` pages |
+| GET / POST | `/api/admin/payouts?status=`, `/admin/payouts/<id>/approve \| reject` | admin | rider payout requests; approve `{reference?}` takes the money from the wallet, reject needs `{reason}` |
+| GET / PATCH / POST | `/api/admin/vendors/finance`, `/admin/vendors/<id>/commission`, `/admin/vendors/<id>/settlements`, GET `/admin/settlements` | admin | what each cafeteria is owed; `{rate}` commission percent (0 to 50, new orders only); pay a cafeteria `{amount?, reference?, method?}` |
+| GET / POST / PATCH | `/api/admin/promos`, `/admin/promos/<code>` | admin | promo codes: `percent`, `fixed` or `free_delivery`, with minimum subtotal, first order only, per-customer and total limits, start and end dates, on/off |
+| GET | `/api/cafeteria/finance` | cafeteria | my balance, earnings, commission, cash kept, settlements and ledger rows |
 | GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
 | GET | `/api/locations`, `/api/locations?kind=pickup` | anyone | campus map pins (cafeterias, pickup points) from `campus_locations` |
@@ -273,6 +285,67 @@ the same as the demo did.
 **After migrating an existing database:** the first background pass cancels
 and refunds every order that is still `placed` and older than the timeout,
 including old demo orders such as the seeded pre-order `JE-1043`.
+
+### Money (Phase 3)
+
+- **One ledger.** Every movement of money writes a `financial_transactions`
+  row on one account, with that account's balance after it: a user wallet
+  (`wallets`), a cafeteria (`finance_accounts` `vendor:<id>`, what J Eats owes
+  it), the platform (`finance_accounts` `platform`, J Eats' own money) or a
+  fundraising stall (`stalls.raised`). Rows link the user, vendor, order and
+  stall involved. Money entering or leaving J Eats (card, bank transfer) is
+  marked `external`; every other row has an opposite row on another account.
+  `finance.py` explains each flow.
+- **An order's money.** Paying online moves the total to the platform (wallet
+  orders from the wallet, card orders from the card). On delivery the
+  cafeteria is credited the food subtotal and charged its commission
+  (`vendors.commission_rate`, default 10%, fixed on the order when it is
+  placed), and the rider is paid from the platform. A cash order reaches the
+  ledger on delivery: the cafeteria kept the cash, so its balance goes down by
+  the total. Promo discounts are paid by J Eats, never by the cafeteria.
+  Cancelling a paid order refunds it from the platform.
+- **Cafeteria settlements.** An admin pays a cafeteria what it is owed
+  (`vendor_settlements`). A negative balance means it owes J Eats for cash
+  orders; later online sales pay that off.
+- **Rider payouts.** `POST /courier/withdraw` now creates a request. The money
+  stays in the rider's wallet until an admin approves it, then leaves by bank
+  transfer. One request at a time per rider.
+- **Promo codes** are rows in `promo_codes`. FIRSTBITE and CAMPUSCREW were
+  moved there with the same rules. A checkout split over several cafeterias
+  counts as one use.
+- **Reconciliation.** `/admin/finance/reconcile` checks every balance against
+  the sum of its rows and its last running balance, and that internal rows add
+  up to zero. A balance edited by hand in phpMyAdmin shows up here.
+- **Old data.** Migration 006 gives every wallet and stall an `opening` row
+  for its balance, and copies `ledger_entries` in as `legacy` rows so the
+  Ledger page keeps its history. `ledger_entries` is no longer written.
+
+#### Card payments (PayHere)
+
+`PAYMENT_GATEWAY=simulated` (the default) keeps everything as before: nothing
+is charged and card orders and top-ups are paid at once. They still get a
+`payments` row.
+
+`PAYMENT_GATEWAY=payhere` takes real payments through
+[PayHere](https://www.payhere.lk), which works in LKR with Sri Lankan cards:
+
+1. Create a sandbox account at https://sandbox.payhere.lk, add your domain,
+   and copy the Merchant ID and Merchant Secret into `.env`
+   (`PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET`, `PAYHERE_SANDBOX=true`).
+2. Set `API_PUBLIC_URL` to an address PayHere's servers can reach this API on
+   (for local testing, a tunnel such as ngrok). It sends payment results to
+   `API_PUBLIC_URL/api/payments/payhere/notify`.
+3. Restart the API. A card checkout or top-up now answers with `pending` and a
+   `checkout` form, and the app sends the browser to PayHere. The order (or
+   top-up) is paid when PayHere's notification arrives with a valid signature
+   and the right amount. Until then the kitchen isn't told about the order and
+   can't accept it; if the payment fails, the order is cancelled and restocked;
+   if nobody pays, the usual 20-minute auto-cancel applies.
+4. Refunds of PayHere payments are sent from the PayHere merchant portal: the
+   API records them in the ledger and notifies admins with the amount to send.
+
+Without the merchant settings, card payments answer 503 and nothing is saved.
+Never commit real merchant values.
 
 ## Database migrations
 

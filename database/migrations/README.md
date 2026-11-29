@@ -18,6 +18,7 @@ python migrate.py            # apply pending migrations
 | `003_campus_locations.sql` | Creates `campus_locations` and adds the campus map pins the frontend used to hardcode. |
 | `004_accounts_email_security.sql` | Adds `users.email_verified_at` (existing accounts are marked confirmed) and `users.token_version`, and creates `email_outbox`, `email_verifications`, `password_resets` and `auth_rate_limits`. Only adds; changes no existing values except filling the new column. |
 | `005_orders_inventory_queue.sql` | Adds who made each order status change (`order_status_history.actor_id`, `actor_role`), pickup tokens and handover codes on `orders`, rider job timestamps, low-stock threshold, daily opening stock and `auto_hidden` on `menu_items`, background job timings on `platform_settings`, and creates `inventory_movements`. Only adds. |
+| `006_money_ledger_payments.sql` | Creates the money ledger `financial_transactions` (with opening rows for every wallet and stall balance, and the old `ledger_entries` copied in as legacy rows), `finance_accounts` (cafeteria and platform balances), `vendor_settlements`, `payout_requests`, `promo_codes` (FIRSTBITE and CAMPUSCREW) and `payments`; adds `vendors.commission_rate` (10%) and `orders.commission_rate`, `orders.settled_at`. Only adds. |
 
 Naming: `NNN_short_description.sql` (three digits, lowercase, underscores), next
 free number. Never edit or delete a file once it has been applied; add a new one.
