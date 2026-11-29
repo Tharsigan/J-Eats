@@ -4,23 +4,38 @@ POST  /api/auth/login      {role, identifier, password, customerSubRole?} -> {us
 POST  /api/auth/register   multipart form (see register()) -> {status: "pending"}
 GET   /api/auth/me         -> the signed-in user
 PATCH /api/auth/me         {name?, phone?} -> the updated user
-POST  /api/auth/logout     -> {ok: true}
+POST  /api/auth/logout     -> {ok: true}   (signs this account out everywhere)
+
+Phase 1 (accounts and email):
+POST  /api/auth/verify-email          {token} -> {ok, email, alreadyVerified}
+POST  /api/auth/resend-verification   {email} -> {ok}   (same answer whether or not the account exists)
+POST  /api/auth/forgot-password       {email} -> {ok}   (same answer whether or not the account exists)
+POST  /api/auth/reset-password        {token, password} -> {ok}
+POST  /api/auth/change-password       {currentPassword, newPassword} -> {ok, user, token}
 """
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
+import jwt
 import pymysql
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
+import email_templates
+import mailer
+import security
 import uploads
 from auth import (
+    _bearer_token,
     burn_password_check,
     current_user,
+    decode_token,
     hash_password,
     issue_token,
     require_auth,
+    revoke_tokens,
+    token_is_current,
     verify_password,
 )
 from db import query, query_one, transaction
@@ -68,6 +83,12 @@ def login():
     if len(password) > MAX_PASSWORD:
         return _error(401, "Incorrect email/ID or password.")
 
+    ip = security.client_ip()
+    wait = security.first_blocked(("login_identifier", identifier), ("login_ip", ip))
+    if wait:
+        return security.too_many(wait, f"Too many failed sign-in attempts. Please wait {max(1, (wait + 59) // 60)} "
+                                       "minute(s), or reset your password.")
+
     candidates = query(
         "SELECT * FROM users WHERE email = %s OR id_number = %s OR campus_id = %s",
         (identifier, identifier, identifier),
@@ -77,6 +98,9 @@ def login():
     matching = [u for u in candidates if verify_password(u["password_hash"], password)]
     if not candidates:
         burn_password_check(password)
+    if not matching:
+        security.hit("login_identifier", identifier)
+        security.hit("login_ip", ip)
 
     user = next(
         (
@@ -100,6 +124,12 @@ def login():
     status = "approved" if user["role"] == "admin" else user["verification_status"]
     if status == "rejected":
         return _error(403, "Your verification documents were rejected. Please register again with clearer documents.")
+    if status != "approved" and user["email_verified_at"] is None:
+        return _error(
+            403,
+            "Please confirm your email address first. Open the link we emailed you when you registered, "
+            "or ask for a new one from the Forgot password page.",
+        )
     if status != "approved":
         return _error(
             403,
@@ -114,6 +144,7 @@ def login():
             )
     except pymysql.MySQLError:  # logging must never block a valid sign-in
         log.exception("Could not write the sign-in log entry")
+    security.clear("login_identifier", identifier)
 
     return jsonify(user=user_json(user), token=issue_token(user))
 
@@ -149,25 +180,267 @@ def update_me():
 
 @bp.post("/auth/logout")
 def logout():
-    # Tokens are stateless: the browser deletes its copy and it expires on its own.
+    """Sign out. With a valid token, every token issued to this account stops working
+    (all devices), so a copied or stolen token can't be used after logging out."""
+    token = _bearer_token()
+    if token:
+        try:
+            claims = decode_token(token)
+        except jwt.InvalidTokenError:
+            claims = None
+        if claims:
+            user = query_one("SELECT id, role, token_version FROM users WHERE id = %s", (claims["sub"],))
+            if user and user["role"] == claims["role"] and token_is_current(claims, user):
+                with transaction() as tx:
+                    revoke_tokens(tx, user["id"])
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- email links
+def _link(path: str, token: str) -> str:
+    return f"{current_app.config['FRONTEND_URL']}{path}?token={token}"
+
+
+def _send_verification(tx, user_id: str, name: str, email: str, now: datetime) -> None:
+    """Create a fresh confirmation link (older unused ones stop working) and queue its email."""
+    hours = current_app.config["EMAIL_VERIFY_HOURS"]
+    tx.execute(
+        "UPDATE email_verifications SET expires_at = %s WHERE user_id = %s AND used_at IS NULL AND expires_at > %s",
+        (now, user_id, now),
+    )
+    raw, token_hash = security.new_token()
+    tx.execute(
+        "INSERT INTO email_verifications (user_id, email, token_hash, expires_at, created_at) VALUES (%s, %s, %s, %s, %s)",
+        (user_id, email, token_hash, now + timedelta(hours=hours), now),
+    )
+    subject, text, html = email_templates.verify_email(name, _link("/verify-email", raw), hours)
+    mailer.queue_email(tx, to=email, to_name=name, subject=subject, text=text, html=html,
+                       kind="verify_email", user_id=user_id, sensitive=True)
+
+
+def _notify_admins_of_application(tx, user_id: str, now: datetime) -> None:
+    """The 'New ... application' notice admins get once an applicant's email is confirmed."""
+    row = tx.query_one(
+        """SELECT u.name, u.email, a.role, a.id AS app_id,
+                  (SELECT COUNT(*) FROM verification_documents d WHERE d.application_id = a.id) AS docs
+           FROM verification_applications a JOIN users u ON u.id = a.user_id
+           WHERE a.user_id = %s AND a.verification_status = 'pending'
+           ORDER BY a.submitted_at DESC, a.id DESC LIMIT 1""",
+        (user_id,),
+    )
+    if not row:
+        return
+    label = "rider" if row["role"] == "courier" else row["role"]
+    tx.execute(
+        """INSERT INTO notifications (id, user_id, role, title, body, href, is_read, created_at)
+           VALUES (%s, NULL, 'admin', %s, %s, '/admin#pending-approvals', FALSE, %s)""",
+        (new_id("n"), f"New {label} application", f"{row['name']} · {row['email']} submitted {row['docs']} document(s).", now),
+    )
+
+
+def _mark_email_verified(tx, user: dict, now: datetime) -> None:
+    tx.execute("UPDATE users SET email_verified_at = %s WHERE id = %s AND email_verified_at IS NULL", (now, user["id"]))
+    tx.execute("UPDATE email_verifications SET used_at = %s WHERE user_id = %s AND used_at IS NULL", (now, user["id"]))
+    if user["verification_status"] == "pending" and user["role"] != "admin":
+        _notify_admins_of_application(tx, user["id"], now)
+    tx.execute(
+        "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
+        (new_id("log"), f"Email confirmed: {user['email']}", now),
+    )
+
+
+def _email_from_body() -> str:
+    return str((request.get_json(silent=True) or {}).get("email") or "").strip().lower()[:190]
+
+
+def _token_from_body() -> str:
+    return str((request.get_json(silent=True) or {}).get("token") or "").strip()
+
+
+def _email_request_limit(purpose: str, email: str):
+    """Shared limit for 'send me an email' routes: per address and per IP. None when allowed."""
+    ip = security.client_ip()
+    checks = (("email_address", f"{purpose}:{email}"), ("email_ip", ip))
+    wait = security.first_blocked(*checks)
+    if wait:
+        return security.too_many(wait, "Too many emails requested. Please wait a while before asking again.")
+    for bucket, key in checks:
+        security.hit(bucket, key)
+    return None
+
+
+def _bad_link(message: str):
+    security.hit("token_ip", security.client_ip())
+    return _error(400, message)
+
+
+@bp.post("/auth/verify-email")
+def verify_email():
+    raw = _token_from_body()
+    wait = security.retry_after("token_ip", security.client_ip())
+    if wait:
+        return security.too_many(wait)
+    invalid = "This confirmation link is not valid or has expired. Ask for a new one below."
+    if not security.valid_token_shape(raw):
+        return _bad_link(invalid)
+    now = _utcnow()
+    with transaction() as tx:
+        row = tx.query_one(
+            "SELECT * FROM email_verifications WHERE token_hash = %s FOR UPDATE", (security.hash_token(raw),)
+        )
+        user = row and tx.query_one("SELECT * FROM users WHERE id = %s FOR UPDATE", (row["user_id"],))
+        if not row or not user or row["email"].lower() != user["email"].lower():
+            return _bad_link(invalid)
+        if row["used_at"] is not None or user["email_verified_at"] is not None:
+            # Clicked twice (or a mail app opened it first): already done, nothing to change.
+            if user["email_verified_at"] is not None:
+                return jsonify(ok=True, email=user["email"], alreadyVerified=True)
+            return _bad_link(invalid)
+        if row["expires_at"] <= now:
+            return _bad_link("This confirmation link has expired. Ask for a new one below.")
+        _mark_email_verified(tx, user, now)
+    return jsonify(ok=True, email=user["email"], alreadyVerified=False)
+
+
+@bp.post("/auth/resend-verification")
+def resend_verification():
+    email = _email_from_body()
+    if not EMAIL_RE.match(email):
+        return _error(400, "Enter the email address you registered with.")
+    limited = _email_request_limit("verify", email)
+    if limited:
+        return limited
+    now = _utcnow()
+    with transaction() as tx:
+        user = tx.query_one(
+            """SELECT * FROM users WHERE LOWER(email) = %s AND email_verified_at IS NULL
+                      AND verification_status = 'pending' AND status = 'active' FOR UPDATE""",
+            (email,),
+        )
+        if user:
+            _send_verification(tx, user["id"], user["name"], user["email"], now)
+    mailer.wake()
+    # Same answer either way, so this can't be used to find out who has an account.
     return jsonify(ok=True)
 
 
 @bp.post("/auth/forgot-password")
 def forgot_password():
-    """Demo password reset, like the mock: confirms the account exists. No email is sent."""
-    email = str((request.get_json(silent=True) or {}).get("email") or "").strip().lower()[:190]
+    """Email a one-time reset link. Answers the same whether or not the account exists."""
+    email = _email_from_body()
     if not EMAIL_RE.match(email):
         return _error(400, "Enter the email address you registered with.")
-    user = query_one("SELECT email FROM users WHERE LOWER(email) = %s", (email,))
-    if not user:
-        return _error(404, "No J Eats account uses that email address.")
+    limited = _email_request_limit("reset", email)
+    if limited:
+        return limited
+    now = _utcnow()
+    minutes = current_app.config["PASSWORD_RESET_MINUTES"]
     with transaction() as tx:
+        user = tx.query_one("SELECT * FROM users WHERE LOWER(email) = %s AND status = 'active' FOR UPDATE", (email,))
+        if user:
+            tx.execute(
+                "UPDATE password_resets SET expires_at = %s WHERE user_id = %s AND used_at IS NULL AND expires_at > %s",
+                (now, user["id"], now),
+            )
+            raw, token_hash = security.new_token()
+            tx.execute(
+                "INSERT INTO password_resets (user_id, token_hash, expires_at, created_at) VALUES (%s, %s, %s, %s)",
+                (user["id"], token_hash, now + timedelta(minutes=minutes), now),
+            )
+            subject, text, html = email_templates.password_reset(user["name"], _link("/reset-password", raw), minutes)
+            mailer.queue_email(tx, to=user["email"], to_name=user["name"], subject=subject, text=text, html=html,
+                               kind="password_reset", user_id=user["id"], sensitive=True)
+            tx.execute(
+                "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
+                (new_id("log"), f"Password reset requested for {user['email']}", now),
+            )
+    mailer.wake()
+    return jsonify(ok=True)
+
+
+def _password_problem(password: str) -> str | None:
+    if not (MIN_PASSWORD <= len(password) <= MAX_PASSWORD):
+        return f"Passwords need {MIN_PASSWORD} to {MAX_PASSWORD} characters."
+    return None
+
+
+def _queue_password_changed(tx, user: dict) -> None:
+    subject, text, html = email_templates.password_changed(
+        user["name"], f"{current_app.config['FRONTEND_URL']}/forgot-password"
+    )
+    mailer.queue_email(tx, to=user["email"], to_name=user["name"], subject=subject, text=text, html=html,
+                       kind="password_changed", user_id=user["id"])
+
+
+@bp.post("/auth/reset-password")
+def reset_password():
+    body = request.get_json(silent=True) or {}
+    raw = str(body.get("token") or "").strip()
+    password = str(body.get("password") or "")
+    wait = security.retry_after("token_ip", security.client_ip())
+    if wait:
+        return security.too_many(wait)
+    invalid = "This reset link is not valid, was already used or has expired. Ask for a new one."
+    if not security.valid_token_shape(raw):
+        return _bad_link(invalid)
+    problem = _password_problem(password)
+    if problem:
+        return _error(400, problem)
+    now = _utcnow()
+    with transaction() as tx:
+        row = tx.query_one("SELECT * FROM password_resets WHERE token_hash = %s FOR UPDATE", (security.hash_token(raw),))
+        if not row or row["used_at"] is not None or row["expires_at"] <= now:
+            return _bad_link(invalid)
+        user = tx.query_one("SELECT * FROM users WHERE id = %s FOR UPDATE", (row["user_id"],))
+        if not user or user["status"] != "active":
+            return _bad_link(invalid)
+        tx.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password(password), user["id"]))
+        revoke_tokens(tx, user["id"])  # signed out everywhere
+        tx.execute("UPDATE password_resets SET used_at = %s WHERE user_id = %s AND used_at IS NULL", (now, user["id"]))
+        if user["email_verified_at"] is None:
+            _mark_email_verified(tx, user, now)  # they just proved they read this inbox
+        _queue_password_changed(tx, user)
         tx.execute(
             "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
-            (new_id("log"), f"Password reset requested for {user['email']}", _utcnow()),
+            (new_id("log"), f"Password reset completed for {user['email']}", now),
         )
+    security.clear("login_identifier", user["email"])
+    mailer.wake()
     return jsonify(ok=True)
+
+
+@bp.post("/auth/change-password")
+@require_auth
+def change_password():
+    body = request.get_json(silent=True) or {}
+    current = str(body.get("currentPassword") or "")
+    new = str(body.get("newPassword") or "")
+    user = current_user()
+    wait = security.retry_after("change_password_user", user["id"])
+    if wait:
+        return security.too_many(wait)
+    if not current or len(current) > MAX_PASSWORD or not verify_password(user["password_hash"], current):
+        security.hit("change_password_user", user["id"])
+        return _error(400, "Your current password is not correct.")
+    problem = _password_problem(new)
+    if problem:
+        return _error(400, problem)
+    if new == current:
+        return _error(400, "Choose a password that is different from your current one.")
+    now = _utcnow()
+    with transaction() as tx:
+        tx.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password(new), user["id"]))
+        revoke_tokens(tx, user["id"])  # other devices are signed out ...
+        updated = tx.query_one("SELECT * FROM users WHERE id = %s", (user["id"],))
+        _queue_password_changed(tx, updated)
+        tx.execute(
+            "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
+            (new_id("log"), f"{user['name']} changed their password", now),
+        )
+    security.clear("change_password_user", user["id"])
+    mailer.wake()
+    # ... and this one gets a fresh token so it stays signed in.
+    return jsonify(ok=True, user=user_json(updated), token=issue_token(updated))
 
 
 # ---------------------------------------------------------------- register
@@ -211,6 +484,10 @@ def register():
         sub_role = None
     if extra and len(extra) > 500:
         return _error(400, "Extra details must be 500 characters or fewer.")
+    ip = security.client_ip()
+    wait = security.retry_after("register_ip", ip)
+    if wait:
+        return security.too_many(wait, "Too many new accounts from this network. Please try again later.")
 
     # Check uploads before touching the database or the disk.
     try:
@@ -243,6 +520,12 @@ def register():
             if taken:
                 # A rejected applicant re-applies: reuse their row instead of deleting it.
                 user_id = taken[0]["id"]
+                # Keep the confirmed-email mark only if the address is the same
+                # (assignments run left to right, so this sees the old email).
+                tx.execute(
+                    "UPDATE users SET email_verified_at = IF(email = %s, email_verified_at, NULL) WHERE id = %s",
+                    (email, user_id),
+                )
                 tx.execute(
                     """UPDATE users SET name = %s, email = %s, password_hash = %s, role = %s,
                               customer_sub_role = %s, campus_id = %s, id_number = %s,
@@ -268,17 +551,20 @@ def register():
                 [(app_id, d.display_name, d.kind, path) for d, path in zip(docs, saved_paths)],
             )
             label = "rider" if role == "courier" else role
-            tx.execute(
-                """INSERT INTO notifications (id, user_id, role, title, body, href, is_read, created_at)
-                   VALUES (%s, NULL, 'admin', %s, %s, '/admin#pending-approvals', FALSE, %s)""",
-                (new_id("n"), f"New {label} application", f"{name} · {email} submitted {len(docs)} document(s).", now),
-            )
+            verified = tx.query_one("SELECT email_verified_at FROM users WHERE id = %s", (user_id,))
+            if verified and verified["email_verified_at"]:
+                # Re-application from an address already confirmed: straight to the admins.
+                _notify_admins_of_application(tx, user_id, now)
+            else:
+                # Admins see the application once the email is confirmed.
+                _send_verification(tx, user_id, name, email, now)
             tx.execute(
                 "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
                 (new_id("log"), f"{label.capitalize()} application submitted: {name}", now),
             )
     except _Conflict:
         uploads.remove(saved_paths)
+        security.hit("register_ip", ip)
         return _error(409, "An account with this email or ID already exists. Try logging in instead.")
     except pymysql.err.IntegrityError:
         uploads.remove(saved_paths)
@@ -287,6 +573,8 @@ def register():
         uploads.remove(saved_paths)
         raise
 
+    security.hit("register_ip", ip)
+    mailer.wake()
     return jsonify(status="pending"), 201
 
 

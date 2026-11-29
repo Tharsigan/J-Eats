@@ -48,6 +48,45 @@ class Config:
     # Flask rejects any request body larger than this (two documents + form fields).
     MAX_CONTENT_LENGTH = (2 * MAX_DOCUMENT_MB + 1) * 1024 * 1024
 
+    # Links in emails point here (the Next.js site), e.g. FRONTEND_URL/verify-email?token=...
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "").rstrip("/") or FRONTEND_ORIGINS[0].rstrip("/")
+
+    # Email. With SMTP_HOST empty, emails are written to the Flask console
+    # (log) instead of being sent, so development works without a mail account.
+    #   Gmail: SMTP_HOST=smtp.gmail.com SMTP_PORT=587 SMTP_USER=you@gmail.com
+    #          SMTP_PASSWORD=<16-character App Password>  (not your normal password)
+    SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+    SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER = os.getenv("SMTP_USER", "").strip()
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+    SMTP_SECURITY = os.getenv("SMTP_SECURITY", "starttls").strip().lower()  # starttls | ssl | none
+    SMTP_TIMEOUT = int(os.getenv("SMTP_TIMEOUT", "20"))
+    MAIL_FROM = os.getenv("MAIL_FROM", "").strip() or SMTP_USER or "no-reply@jeats.local"
+    MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "J Eats")
+    # Background sender inside the Flask process. Turn off if you run
+    # `python mailer.py` as its own process instead.
+    EMAIL_WORKER = _bool(os.getenv("EMAIL_WORKER"), default=True)
+    EMAIL_POLL_SECONDS = int(os.getenv("EMAIL_POLL_SECONDS", "15"))
+    EMAIL_MAX_ATTEMPTS = int(os.getenv("EMAIL_MAX_ATTEMPTS", "5"))
+
+    # How long the links in emails stay valid.
+    EMAIL_VERIFY_HOURS = int(os.getenv("EMAIL_VERIFY_HOURS", "24"))
+    PASSWORD_RESET_MINUTES = int(os.getenv("PASSWORD_RESET_MINUTES", "30"))
+
+    # Rate limits: (attempts, window in seconds). Campus Wi-Fi puts many
+    # students behind one IP address, so the per-IP limits are generous and the
+    # per-account limits do most of the work.
+    RATE_LIMITS_ENABLED = _bool(os.getenv("RATE_LIMITS_ENABLED"), default=True)
+    RATE_LIMITS = {
+        "login_identifier": (10, 15 * 60),   # failed sign-ins for one email/ID
+        "login_ip": (100, 15 * 60),          # failed sign-ins from one IP
+        "register_ip": (20, 60 * 60),        # new accounts from one IP
+        "email_address": (3, 60 * 60),       # reset / confirmation emails to one address
+        "email_ip": (20, 60 * 60),           # reset / confirmation emails asked for by one IP
+        "token_ip": (30, 15 * 60),           # wrong or expired email links from one IP
+        "change_password_user": (10, 15 * 60),  # wrong current password for one account
+    }
+
     # Other Phase 2 placeholders
     STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
     STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")

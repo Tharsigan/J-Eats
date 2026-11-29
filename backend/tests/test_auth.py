@@ -116,8 +116,12 @@ def test_production_refuses_to_start_without_a_jwt_secret():
         create_app(Prod)
 
 
-def test_forgot_password_confirms_the_account(client, sql):
+def test_forgot_password_emails_a_link_without_revealing_accounts(client, sql):
     assert client.post("/api/auth/forgot-password", json={"email": "Mira.Demo@example.edu"}).get_json() == {"ok": True}
     assert sql("SELECT COUNT(*) n FROM system_logs WHERE message='Password reset requested for mira.demo@example.edu'")[0]["n"] == 1
-    assert client.post("/api/auth/forgot-password", json={"email": "nobody@example.edu"}).status_code == 404
+    assert sql("SELECT COUNT(*) n FROM email_outbox WHERE to_email='mira.demo@example.edu' AND kind='password_reset'")[0]["n"] == 1
+    # Phase 1: an unknown address gets the same answer (was a 404), and no email.
+    res = client.post("/api/auth/forgot-password", json={"email": "nobody@example.edu"})
+    assert res.status_code == 200 and res.get_json() == {"ok": True}
+    assert sql("SELECT COUNT(*) n FROM email_outbox WHERE to_email='nobody@example.edu'")[0]["n"] == 0
     assert client.post("/api/auth/forgot-password", json={"email": "nope"}).status_code == 400

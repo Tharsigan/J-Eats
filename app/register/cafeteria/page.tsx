@@ -49,7 +49,7 @@ export default function CafeteriaRegisterPage() {
   return (
     <AuthShell>
       {submitted ? (
-        <PendingVerification loginHref="/login/cafeteria" />
+        <PendingVerification loginHref="/login/cafeteria" email={email} />
       ) : (
         <Card className="p-8">
           <h1 className="text-3xl font-bold tracking-tight">Cafeteria registration</h1>

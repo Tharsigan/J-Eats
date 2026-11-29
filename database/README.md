@@ -41,7 +41,7 @@ Emails are the same as the frontend demo, e.g. `mira.demo@example.edu` (customer
 | Feedback | `reviews`, `favourites` |
 | Notifications & logs | `notifications`, `notification_reads`, `system_logs` |
 | Other | `stalls`, `platform_settings` (single row, `id = 1`) |
-| Added by migrations | `schema_migrations` (which migrations ran), `campus_locations` (map pins, 003) |
+| Added by migrations | `schema_migrations` (which migrations ran), `campus_locations` (map pins, 003), `email_outbox`, `email_verifications`, `password_resets`, `auth_rate_limits` (accounts and email, 004) |
 
 ## Notes for the Flask API
 

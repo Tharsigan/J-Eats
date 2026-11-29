@@ -14,7 +14,7 @@ export const ROLE_PREFIX: Record<Role, string> = {
   admin: "/admin",
 };
 
-export const PUBLIC_PATHS = ["/", "/login", "/register", "/forgot-password", "/explore", "/food"];
+export const PUBLIC_PATHS = ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/explore", "/food"];
 
 export function roleFromPath(pathname: string): Role | null {
   if (pathname.startsWith("/customer")) return "customer";

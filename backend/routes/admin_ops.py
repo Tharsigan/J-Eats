@@ -91,7 +91,11 @@ def stats():
 
     customers = [u for u in users if u["role"] == "customer" and u["verification_status"] == "approved"]
     online_col = has_column("users", "is_online")
-    pending = query("SELECT role, COUNT(*) AS n FROM verification_applications WHERE verification_status = 'pending' GROUP BY role")
+    # Same rule as the approvals list: only applicants who confirmed their email.
+    pending = query(
+        """SELECT a.role, COUNT(*) AS n FROM verification_applications a JOIN users u ON u.id = a.user_id
+           WHERE a.verification_status = 'pending' AND u.email_verified_at IS NOT NULL GROUP BY a.role"""
+    )
     pending_by = {p["role"]: p["n"] for p in pending}
     vendors = query("SELECT id, name FROM vendors")
     live = [o for o in orders if o["status"] != "cancelled"]

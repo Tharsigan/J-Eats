@@ -1,0 +1,100 @@
+"""One-time email tokens and rate limits for the sign-in, sign-up and email routes.
+
+Tokens: the raw token only ever goes into the emailed link. The database keeps
+its SHA-256 hash, so someone who can read the database cannot use a link.
+
+Rate limits: each attempt adds a row to `auth_rate_limits` (bucket + hashed key).
+`retry_after()` says how many seconds a caller must wait once a bucket is full.
+Limits are in Config.RATE_LIMITS as (attempts, window seconds).
+"""
+import hashlib
+import secrets
+from datetime import timedelta
+
+from flask import current_app, jsonify, request
+
+from common import utcnow
+from db import execute, query_one
+
+
+# ---------------------------------------------------------------- tokens
+def new_token() -> tuple[str, str]:
+    """(raw token for the link, hash to store)."""
+    raw = secrets.token_urlsafe(32)
+    return raw, hash_token(raw)
+
+
+def hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def valid_token_shape(raw: str) -> bool:
+    return 20 <= len(raw) <= 128 and all(c.isalnum() or c in "-_" for c in raw)
+
+
+# ---------------------------------------------------------------- rate limits
+def client_ip() -> str:
+    # No proxy in front of Flask yet, so the socket address is the client.
+    # (Behind a reverse proxy in production, configure ProxyFix first.)
+    return request.remote_addr or "unknown"
+
+
+def _key(value: str) -> str:
+    return hashlib.sha256(str(value).strip().lower().encode("utf-8")).hexdigest()
+
+
+def _limit(bucket: str) -> tuple[int, int]:
+    return current_app.config["RATE_LIMITS"][bucket]
+
+
+def retry_after(bucket: str, key: str) -> int:
+    """Seconds until another attempt is allowed (0 = allowed now)."""
+    if not current_app.config.get("RATE_LIMITS_ENABLED", True):
+        return 0
+    limit, window = _limit(bucket)
+    since = utcnow() - timedelta(seconds=window)
+    row = query_one(
+        """SELECT COUNT(*) AS n, MIN(created_at) AS oldest FROM (
+               SELECT created_at FROM auth_rate_limits
+               WHERE bucket = %s AND key_hash = %s AND created_at > %s
+               ORDER BY created_at DESC LIMIT %s
+           ) recent""",
+        (bucket, _key(key), since, limit),
+    )
+    if not row or row["n"] < limit:
+        return 0
+    wait = (row["oldest"] + timedelta(seconds=window) - utcnow()).total_seconds()
+    return max(1, int(wait) + 1)
+
+
+def hit(bucket: str, key: str) -> None:
+    """Record one attempt, and forget this key's attempts that are too old to matter."""
+    if not current_app.config.get("RATE_LIMITS_ENABLED", True):
+        return
+    _, window = _limit(bucket)
+    now = utcnow()
+    k = _key(key)
+    execute(
+        "DELETE FROM auth_rate_limits WHERE bucket = %s AND key_hash = %s AND created_at <= %s",
+        (bucket, k, now - timedelta(seconds=window)),
+    )
+    execute("INSERT INTO auth_rate_limits (bucket, key_hash, created_at) VALUES (%s, %s, %s)", (bucket, k, now))
+
+
+def clear(bucket: str, key: str) -> None:
+    if current_app.config.get("RATE_LIMITS_ENABLED", True):
+        execute("DELETE FROM auth_rate_limits WHERE bucket = %s AND key_hash = %s", (bucket, _key(key)))
+
+
+def first_blocked(*checks: tuple[str, str]) -> int:
+    """The longest wait among (bucket, key) pairs, or 0 if none is full."""
+    return max((retry_after(b, k) for b, k in checks), default=0)
+
+
+def too_many(seconds: int, message: str | None = None):
+    minutes = max(1, (seconds + 59) // 60)
+    text = message or f"Too many attempts. Please wait {minutes} minute{'s' if minutes != 1 else ''} and try again."
+    res = jsonify(error=text)
+    res.status_code = 429
+    res.headers["Retry-After"] = str(seconds)
+    return res

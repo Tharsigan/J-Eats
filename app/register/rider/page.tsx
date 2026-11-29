@@ -52,7 +52,7 @@ export default function RiderRegisterPage() {
   return (
     <AuthShell>
       {submitted ? (
-        <PendingVerification loginHref="/login/rider" />
+        <PendingVerification loginHref="/login/rider" email={email} />
       ) : (
         <Card className="p-8">
           <h1 className="text-3xl font-bold tracking-tight">Rider registration</h1>

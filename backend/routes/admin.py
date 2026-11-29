@@ -1,6 +1,6 @@
 """Admin: review customer, rider and cafeteria applications.
 
-GET  /api/admin/approvals              -> every application, pending first
+GET  /api/admin/approvals              -> every application whose applicant confirmed their email, pending first
 POST /api/admin/approvals/<id>         {status: "approved" | "rejected"}
 GET  /api/admin/documents/<doc_id>     -> the uploaded file (admins only)
 GET  /api/admin/users                  -> every account (no password hashes)
@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request, send_file
 
 import uploads
-from auth import current_user, require_role
+from auth import current_user, require_role, revoke_tokens
 from db import query, query_one, transaction
 from serializers import iso, user_json
 
@@ -37,6 +37,8 @@ APPLICATION_SQL = """
     FROM verification_applications a
     JOIN users u ON u.id = a.user_id
 """
+# Applications only reach admins once the applicant has confirmed their email.
+VERIFIED_EMAIL = " u.email_verified_at IS NOT NULL "
 
 
 def _documents(app_ids: list[str]) -> dict[str, list[dict]]:
@@ -85,6 +87,7 @@ def _application_json(row: dict, docs: list[dict]) -> dict:
 def list_approvals():
     rows = query(
         APPLICATION_SQL
+        + " WHERE" + VERIFIED_EMAIL
         + " ORDER BY (a.verification_status = 'pending') DESC, a.submitted_at DESC, a.id"
     )
     docs = _documents([r["id"] for r in rows])
@@ -103,7 +106,7 @@ def review_application(app_id: str):
     # Everything below runs on one connection and commits once, or not at all.
     with transaction() as tx:
         row = tx.query_one(
-            APPLICATION_SQL + " WHERE a.id = %s FOR UPDATE",
+            APPLICATION_SQL + " WHERE a.id = %s AND" + VERIFIED_EMAIL + "FOR UPDATE",
             (app_id,),
         )
         if not row:
@@ -213,6 +216,8 @@ def set_user_status(user_id: str):
             return _error(403, "Administrator accounts cannot be suspended here.")
         if user["status"] != status:
             tx.execute("UPDATE users SET status = %s WHERE id = %s", (status, user_id))
+            if status == "suspended":
+                revoke_tokens(tx, user_id)  # their open sessions end now, and stay ended if reactivated
             verb = "suspended" if status == "suspended" else "reactivated"
             tx.execute(
                 "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, %s, %s, %s)",
