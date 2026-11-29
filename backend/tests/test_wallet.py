@@ -18,7 +18,7 @@ def test_top_up_credits_wallet_ledger_and_notifies(client, customer_headers, sql
     assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cus'")[0]["balance"]) == 3000
     assert sql("SELECT label, kind, type FROM wallet_transactions WHERE ref=%s", (body["ref"],)) == [
         {"label": "Top-up · Card", "kind": "topup", "type": "credit"}]
-    assert sql("SELECT party, type FROM ledger_entries WHERE ref=%s", (body["ref"],)) == [{"party": "Mira Sen", "type": "topup"}]
+    assert sql("SELECT party, ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s", (body["ref"],)) == [{"party": "Mira Sen", "type": "topup"}]
     assert sql("SELECT COUNT(*) n FROM notifications WHERE user_id='u_cus' AND title='Wallet topped up'")[0]["n"] == 1
 
 
@@ -40,7 +40,7 @@ def test_stalls_and_support(client, customer_headers, sql):
     assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cus'")[0]["balance"]) == 2300
     assert sql("SELECT kind, type, ref FROM wallet_transactions WHERE user_id='u_cus' AND kind='donation'") == [
         {"kind": "donation", "type": "debit", "ref": "st1"}]
-    assert sql("SELECT type FROM ledger_entries WHERE ref='ST1'") == [{"type": "donation"}]
+    assert sql("SELECT ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref='ST1'") == [{"type": "donation"}]
 
 
 def test_support_rules_and_insufficient_funds_rolls_back(client, customer_headers, sql):

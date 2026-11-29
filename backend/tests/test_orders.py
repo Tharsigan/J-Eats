@@ -51,7 +51,7 @@ def test_place_wallet_order_writes_everything(client, customer_headers, sql):
     assert balance(sql) == 300
     assert sql("SELECT stock FROM menu_items WHERE id='m_kottu'") == [{"stock": 10}]
     assert sql("SELECT status FROM order_status_history WHERE order_id=%s", (o["id"],)) == [{"status": "placed"}]
-    assert sql("SELECT type FROM ledger_entries WHERE ref=%s", (o["id"],)) == [{"type": "sale"}]
+    assert sql("SELECT ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s", (o["id"],)) == [{"type": "sale"}]
     assert sql("SELECT kind, type FROM wallet_transactions WHERE ref=%s", (body["paymentRef"],)) == [{"kind": "payment", "type": "debit"}]
     assert sql("SELECT COUNT(*) n FROM notifications WHERE user_id='u_cus' AND title='Order confirmed'")[0]["n"] == 1
     assert sql("SELECT COUNT(*) n FROM notifications WHERE title=%s", (f"New order {o['id']}",))[0]["n"] == 1
@@ -135,7 +135,7 @@ def test_cancel_refunds_and_restocks(client, customer_headers, caf, sql):
     assert body["timeline"][-1]["note"] == "Customer: Changed my mind"
     assert balance(sql) == 2500
     assert sql("SELECT stock FROM menu_items WHERE id='m_kottu'") == [{"stock": 12}]
-    assert sql("SELECT type FROM ledger_entries WHERE ref=%s ", (o["id"],)) and sorted(r["type"] for r in sql("SELECT type FROM ledger_entries WHERE ref=%s", (o["id"],))) == ["refund", "sale"]
+    assert sql("SELECT ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s ", (o["id"],)) and sorted(r["type"] for r in sql("SELECT ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s", (o["id"],))) == ["refund", "sale"]
     assert client.post(f"/api/orders/{o['id']}/cancel", json={}, headers=customer_headers).status_code == 409
     # JE-1042 is already being prepared.
     assert client.post("/api/orders/JE-1042/cancel", json={}, headers=customer_headers).status_code == 409
@@ -147,7 +147,7 @@ def test_cancel_refunds_and_restocks(client, customer_headers, caf, sql):
 def test_cancel_cash_order_makes_no_refund(client, customer_headers, sql, no_cutoff):
     o = place(client, customer_headers, [line("m_kottu")], payment="cash").get_json()["orders"][0]
     assert o["paymentStatus"] == "pending" and balance(sql) == 2500
-    assert sql("SELECT COUNT(*) n FROM ledger_entries WHERE ref=%s", (o["id"],))[0]["n"] == 0
+    assert sql("SELECT COUNT(*) n FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s", (o["id"],))[0]["n"] == 0
     body = client.post(f"/api/orders/{o['id']}/cancel", json={}, headers=customer_headers).get_json()
     assert body["paymentStatus"] == "pending" and body["cancelReason"] == "Cancelled by customer"
     assert balance(sql) == 2500

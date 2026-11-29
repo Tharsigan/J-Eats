@@ -75,16 +75,19 @@ def test_full_delivery_pays_the_rider(client, rider, rider2, ready_order, custom
         "out_for_delivery", "delivered"]
     assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cou'")[0]["balance"]) == 150
     assert sql("SELECT kind, type FROM wallet_transactions WHERE user_id='u_cou'") == [{"kind": "earning", "type": "credit"}]
-    assert sql("SELECT party FROM ledger_entries WHERE ref=%s AND type='payout'", (oid,)) == [{"party": "Ari Perera"}]
+    assert sql("SELECT party FROM financial_transactions WHERE ref=%s AND ledger_type='payout'", (oid,)) == [{"party": "Ari Perera"}]
     assert client.get("/api/courier/jobs/active", headers=rider).get_json() is None
 
     stats = client.get("/api/courier/stats", headers=rider).get_json()
     assert stats["today"] == 150 and stats["todayCount"] == 1 and stats["week"] == 150 and stats["balance"] == 150
     assert [j["id"] for j in stats["history"]] == [jid]
 
-    assert client.post("/api/courier/withdraw", headers=rider).get_json() == {"amount": 150}
-    assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cou'")[0]["balance"]) == 0
-    assert client.post("/api/courier/withdraw", headers=rider).status_code == 400
+    # A withdrawal is a request: the money stays until an admin approves it (tests/test_finance.py).
+    req = client.post("/api/courier/withdraw", headers=rider).get_json()
+    assert req["amount"] == 150 and req["status"] == "pending"
+    assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cou'")[0]["balance"]) == 150
+    assert client.post("/api/courier/withdraw", headers=rider).status_code == 409
+    assert client.get("/api/courier/stats", headers=rider).get_json()["pendingPayout"] == 150
 
 
 def test_cash_delivery_is_paid_on_drop_off(client, rider, customer_headers, sql, monkeypatch):

@@ -1,7 +1,7 @@
 """Orders: customers place, track, cancel and reschedule; cafeterias run the kitchen.
 
 POST /api/promos/check                 {code, subtotal, deliveryFees} -> {discount, code?, description}
-POST /api/orders                       place an order (one per vendor) -> {orders, total, paymentRef}
+POST /api/orders                       place an order (one per vendor) -> {orders, total, paymentRef, checkout?}
 GET  /api/orders/mine                  the signed-in customer's orders
 GET  /api/orders                       every order (admins)
 GET  /api/orders/latest                the customer's latest active order
@@ -24,9 +24,10 @@ from datetime import datetime, time, timedelta, timezone
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
+import finance
+import payments
 from common import (
     InsufficientFunds,
-    add_ledger,
     error,
     local_now,
     log_event,
@@ -36,7 +37,6 @@ from common import (
     rs,
     settings,
     utcnow,
-    wallet_txn,
 )
 from db import query, query_one, transaction
 from inventory import move_stock
@@ -47,10 +47,6 @@ from .menu import DEFAULT_IMAGE, SLOT_TIMES
 
 bp = Blueprint("orders", __name__)
 
-PROMOS = {
-    "FIRSTBITE": "20% off your first order, up to Rs. 350",
-    "CAMPUSCREW": "Free delivery on orders over Rs. 1,500",
-}
 SPICES = ("mild", "medium", "hot")
 
 
@@ -163,20 +159,44 @@ def _one(order_id: str, q=query, show_code: bool = False) -> dict:
 
 # ---------------------------------------------------------------- promos
 def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float) -> tuple[float, str | None]:
+    """The discount a promo code gives this checkout (codes live in promo_codes).
+
+    Raises OrderError with a message for the customer when the code does not apply.
+    One checkout counts as one use, however many cafeterias it is split over.
+    """
     c = str(code or "").strip().upper()
     if not c:
         return 0, None
-    if c == "FIRSTBITE":
-        if tx.query_one("SELECT 1 FROM orders WHERE customer_id = %s AND status <> 'cancelled' LIMIT 1", (user_id,)):
-            raise OrderError(400, "FIRSTBITE is only valid on your first order.")
-        return min(350, round(subtotal * 0.2)), c
-    if c == "CAMPUSCREW":
-        if subtotal < 1500:
-            raise OrderError(400, "CAMPUSCREW needs a meal subtotal of Rs. 1,500 or more.")
-        if not delivery_fees:
-            raise OrderError(400, "CAMPUSCREW gives free delivery — choose delivery to use it.")
-        return delivery_fees, c
-    raise OrderError(400, f"Promo code “{c}” is not valid.")
+    promo = tx.query_one("SELECT * FROM promo_codes WHERE code = %s", (c[:20],))
+    now = utcnow()
+    if (not promo or not promo["active"] or (promo["starts_at"] and now < promo["starts_at"])
+            or (promo["ends_at"] and now >= promo["ends_at"])):
+        raise OrderError(400, f"Promo code “{c}” is not valid.")
+    if promo["first_order_only"] and tx.query_one(
+        "SELECT 1 FROM orders WHERE customer_id = %s AND status <> 'cancelled' LIMIT 1", (user_id,)
+    ):
+        raise OrderError(400, f"{c} is only valid on your first order.")
+    if subtotal < float(promo["min_subtotal"]):
+        raise OrderError(400, f"{c} needs a meal subtotal of {rs(promo['min_subtotal'])} or more.")
+    if promo["kind"] == "free_delivery" and not delivery_fees:
+        raise OrderError(400, f"{c} gives free delivery — choose delivery to use it.")
+    used_sql = "SELECT COUNT(DISTINCT payment_ref) AS n FROM orders WHERE promo_code = %s AND status <> 'cancelled'"
+    if promo["max_uses"] is not None and tx.query_one(used_sql, (c,))["n"] >= promo["max_uses"]:
+        raise OrderError(400, f"{c} has been fully used.")
+    if promo["per_user_limit"] is not None and (
+        tx.query_one(used_sql + " AND customer_id = %s", (c, user_id))["n"] >= promo["per_user_limit"]
+    ):
+        raise OrderError(400, f"You have already used {c}.")
+    value = float(promo["value"])
+    if promo["kind"] == "percent":
+        discount = round(subtotal * value / 100)
+    elif promo["kind"] == "fixed":
+        discount = value
+    else:
+        discount = delivery_fees
+    if promo["max_discount"] is not None:
+        discount = min(discount, float(promo["max_discount"]))
+    return round(min(discount, subtotal + delivery_fees), 2), c
 
 
 class _Reader:
@@ -195,9 +215,10 @@ def check_promo():
     except (TypeError, ValueError):
         return error(400, "Check the cart totals and try again.")
     discount, code = promo_discount(_Reader, current_user()["id"], body.get("code"), subtotal, fees)
-    out = {"discount": money(discount), "description": PROMOS.get(code, "") if code else ""}
+    out = {"discount": money(discount), "description": ""}
     if code:
         out["code"] = code
+        out["description"] = query_one("SELECT description FROM promo_codes WHERE code = %s", (code,))["description"]
     return jsonify(out)
 
 
@@ -216,10 +237,17 @@ def _next_pickup_token(tx, vendor_id: str, day) -> int:
 
 
 def _payment_ref(tx, prefix: str) -> str:
+    """A payment ref no order or payment uses yet (PAY-2417, CASH-2051 ...)."""
     row = tx.query_one(
         "SELECT COUNT(*) AS n FROM orders WHERE payment_ref LIKE %s", (f"{prefix}-%",)
     )
-    return f"{prefix}-{2000 + row['n'] + random.randint(1, 999)}"
+    base = 2000 + row["n"]
+    for spread in (999, 9_999, 99_999, 999_999):
+        ref = f"{prefix}-{base + random.randint(1, spread)}"
+        if not (tx.query_one("SELECT 1 FROM orders WHERE payment_ref = %s LIMIT 1", (ref,))
+                or tx.query_one("SELECT 1 FROM payments WHERE ref = %s", (ref,))):
+            return ref
+    raise OrderError(503, "Could not start the payment. Try again.")
 
 
 @bp.post("/orders")
@@ -307,6 +335,11 @@ def place_order():
 
             prefix = "CASH" if payment == "cash" else "PAY"
             payment_ref = _payment_ref(tx, prefix)
+            card = None
+            if payment == "card" and grand_total > 0:
+                card = payments.create(tx, ref=payment_ref, purpose="order", user_id=user["id"], amount=grand_total)
+            awaiting_card = bool(card and card["status"] == "pending")
+            pay_status = "pending" if payment == "cash" or awaiting_card else "paid"
             now = utcnow()
             token_day = local_now().date()
             number = _next_order_number(tx)
@@ -324,12 +357,14 @@ def place_order():
                 tx.execute(
                     """INSERT INTO orders (id, customer_id, vendor_id, status, fulfillment, payment_method, payment_status,
                                            payment_ref, pickup_token, token_date, handover_code, total, delivery_fee,
-                                           discount, promo_code, destination, slot, scheduled_for, pre_order, notes, created_at)
-                       VALUES (%s, %s, %s, 'placed', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (order_id, user["id"], vendor_id, fulfillment, payment, "pending" if payment == "cash" else "paid",
+                                           discount, promo_code, commission_rate, destination, slot, scheduled_for,
+                                           pre_order, notes, created_at)
+                       VALUES (%s, %s, %s, 'placed', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (order_id, user["id"], vendor_id, fulfillment, payment, pay_status,
                      payment_ref, _next_pickup_token(tx, vendor_id, token_day), token_day,
                      new_handover_code() if fulfillment == "delivery" else None, total, fee, discount,
-                     promo if discount else None, dest, slot, scheduled_for, pre_order, notes, now),
+                     promo if discount else None, vendor.get("commission_rate", 0), dest, slot, scheduled_for,
+                     pre_order, notes, now),
                 )
                 tx.executemany(
                     "INSERT INTO order_lines (order_id, item_id, qty, unit_price, spice, notes) VALUES (%s, %s, %s, %s, %s, %s)",
@@ -345,32 +380,44 @@ def place_order():
                        VALUES (%s, 'placed', %s, 'customer', %s)""",
                     (order_id, user["id"], now),
                 )
-                if payment != "cash":
-                    add_ledger(tx, ref=order_id, party=user["name"], amount=total, type="sale")
                 summary = ", ".join(f"{l['qty']}× {l['name']}" for l in vlines)
-                notify_vendor(
-                    tx, vendor_id, f"New {'pre-order' if pre_order else 'order'} {order_id}",
-                    f"{user['name']} · {summary} · {fulfillment}", "/cafeteria/orders",
-                )
+                if not awaiting_card:  # a card order waiting for PayHere reaches the kitchen once paid
+                    notify_vendor(
+                        tx, vendor_id, f"New {'pre-order' if pre_order else 'order'} {order_id}",
+                        f"{user['name']} · {summary} · {fulfillment}", "/cafeteria/orders",
+                    )
                 log_event(tx, "info", f"Order {order_id} placed by {user['name']} at {vendor['name']} ({rs(total)})")
                 created_ids.append(order_id)
 
-            if payment == "wallet":
+            if payment == "wallet" and grand_total > 0:
                 try:
-                    wallet_txn(tx, user["id"], label=f"Order {', '.join(created_ids)}", amount=grand_total,
-                               type="debit", kind="payment", ref=payment_ref)
+                    finance.wallet(tx, user["id"], "debit", grand_total, label=f"Order {', '.join(created_ids)}",
+                                   kind="payment", ref=payment_ref, method="wallet")
                 except InsufficientFunds:
                     bal = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s", (user["id"],))
                     raise OrderError(402, f"Wallet balance {rs(bal['balance'] if bal else 0)} is too low for {rs(grand_total)}. Top up first.")
-            method = "card (simulated)" if payment == "card" else payment
-            notify(tx, user_id=user["id"], title="Order confirmed",
-                   body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}", href=f"/customer/track?id={created_ids[0]}")
             marks = ", ".join(["%s"] * len(created_ids))
-            created = orders_json(tx.query(f"SELECT * FROM orders WHERE id IN ({marks}) ORDER BY id", tuple(created_ids)),
-                                  tx.query, show_code=True)
+            rows = tx.query(f"SELECT * FROM orders WHERE id IN ({marks}) ORDER BY id", tuple(created_ids))
+            if pay_status == "paid":
+                for row in rows:
+                    finance.order_paid(tx, row, party=user["name"])
+            if awaiting_card:
+                notify(tx, user_id=user["id"], title="Finish paying by card",
+                       body=f"{', '.join(created_ids)} · {rs(grand_total)} · complete the card payment to confirm.",
+                       href=f"/customer/track?id={created_ids[0]}")
+            else:
+                method = "card (simulated)" if payment == "card" else payment
+                notify(tx, user_id=user["id"], title="Order confirmed",
+                       body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}", href=f"/customer/track?id={created_ids[0]}")
+            created = orders_json(rows, tx.query, show_code=True)
+            checkout = payments.checkout(card, user, items=f"J Eats {', '.join(created_ids)}",
+                                         return_path=f"/customer/track?id={created_ids[0]}") if awaiting_card else None
     except OrderError as exc:
         return error(exc.status, str(exc))
-    return jsonify(orders=created, total=money(grand_total), paymentRef=payment_ref), 201
+    out = dict(orders=created, total=money(grand_total), paymentRef=payment_ref)
+    if checkout:
+        out["checkout"] = checkout
+    return jsonify(out), 201
 
 
 # ---------------------------------------------------------------- read

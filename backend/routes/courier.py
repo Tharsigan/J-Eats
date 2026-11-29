@@ -1,4 +1,4 @@
-"""Riders: delivery jobs, the Online switch, earnings and (simulated) withdrawals.
+"""Riders: delivery jobs, the Online switch, earnings and payout requests.
 
 GET  /api/courier/jobs                 open jobs I haven't declined (when online) + my own jobs
 GET  /api/courier/jobs/active          my accepted/picked job, or null
@@ -9,8 +9,11 @@ POST /api/courier/jobs/<id>/complete   {code}  order -> delivered, payout to my 
                                        `code` is the 4-digit handover code the customer shows.
 GET  /api/courier/status               true/false
 POST /api/courier/status               {online}
-GET  /api/courier/stats                {today, todayCount, week, weekCount, balance, history}
-POST /api/courier/withdraw             -> {amount}
+GET  /api/courier/stats                {today, todayCount, week, weekCount, balance, pendingPayout, history}
+POST /api/courier/withdraw             {amount?} ask for a payout (default: the whole balance)
+                                       -> {id, amount, status: "pending"}. An admin approves it and the
+                                       money leaves the wallet then (routes/finance.py).
+GET  /api/courier/payouts              my payout requests, newest first
 """
 import secrets
 from datetime import datetime, time, timedelta, timezone
@@ -29,8 +32,8 @@ from common import (
     notify_vendor,
     rs,
     settings,
+    new_id,
     utcnow,
-    wallet_txn,
 )
 from db import query, query_one, transaction
 from order_flow import change_status
@@ -257,6 +260,8 @@ def stats():
     today = [j for j in done if j["completed_at"] and j["completed_at"] >= today_start]
     week = [j for j in done if j["completed_at"] and j["completed_at"] >= week_start]
     wallet = query_one("SELECT balance FROM wallets WHERE user_id = %s", (me,))
+    pending = query_one("SELECT COALESCE(SUM(amount), 0) AS n FROM payout_requests WHERE courier_id = %s AND status = 'pending'",
+                        (me,))["n"]
     history = jobs_json(query(
         """SELECT * FROM courier_jobs j
            WHERE j.courier_id = %s OR EXISTS (SELECT 1 FROM job_declines d WHERE d.job_id = j.id AND d.courier_id = %s)
@@ -269,18 +274,60 @@ def stats():
         week=money(sum(float(j["payout"]) for j in week)),
         weekCount=len(week),
         balance=money(wallet["balance"]) if wallet else 0,
+        pendingPayout=money(pending),
         history=history,
     )
+
+
+def payout_json(row: dict) -> dict:
+    out = {
+        "id": row["id"],
+        "courierId": row["courier_id"],
+        "courierName": row.get("courier_name"),
+        "amount": money(row["amount"]),
+        "status": row["status"],
+        "bankReference": row["bank_reference"],
+        "rejectReason": row["reject_reason"],
+        "requestedAt": iso(row["requested_at"]),
+        "decidedAt": iso(row["decided_at"]),
+    }
+    return {k: v for k, v in out.items() if v is not None}
 
 
 @bp.post("/courier/withdraw")
 @require_role("courier")
 def withdraw():
+    """Ask for a payout. Nothing leaves the wallet until an admin approves it."""
     rider = current_user()
+    body = request.get_json(silent=True) or {}
     with transaction() as tx:
-        amount = float(lock_wallet(tx, rider["id"])["balance"])
-        if amount <= 0:
+        balance = float(lock_wallet(tx, rider["id"])["balance"])  # the lock keeps two requests from racing
+        if tx.query_one("SELECT 1 FROM payout_requests WHERE courier_id = %s AND status = 'pending'", (rider["id"],)):
+            return error(409, "You already have a payout request waiting for approval.")
+        amount = balance
+        if body.get("amount") not in (None, ""):
+            try:
+                amount = round(float(body["amount"]), 2)
+            except (TypeError, ValueError):
+                return error(400, "Enter the amount to withdraw.")
+        if balance <= 0:
             return error(400, "No earnings available to withdraw.")
-        wallet_txn(tx, rider["id"], label="Withdrawal · simulated bank transfer", amount=amount, type="debit", kind="withdrawal")
-        log_event(tx, "ok", f"Rider {rider['name']} withdrew {rs(amount)} (simulated)")
-    return jsonify(amount=money(amount))
+        if not (0 < amount <= balance) or amount != amount:
+            return error(400, f"You can withdraw up to {rs(balance)}.")
+        pid = new_id("po")
+        tx.execute(
+            "INSERT INTO payout_requests (id, courier_id, amount, status, requested_at) VALUES (%s, %s, %s, 'pending', %s)",
+            (pid, rider["id"], amount, utcnow()),
+        )
+        notify(tx, role="admin", title="Rider payout request", body=f"{rider['name']} asked for {rs(amount)}.",
+               href="/admin/ledger")
+        log_event(tx, "info", f"Rider {rider['name']} asked for a payout of {rs(amount)} ({pid})")
+    return jsonify(id=pid, amount=money(amount), status="pending")
+
+
+@bp.get("/courier/payouts")
+@require_role("courier")
+def my_payouts():
+    rows = query("SELECT * FROM payout_requests WHERE courier_id = %s ORDER BY seq DESC",
+                 (current_user()["id"],))
+    return jsonify([payout_json(r) for r in rows])

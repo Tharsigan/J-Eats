@@ -116,11 +116,20 @@ def lock_wallet(tx, user_id: str) -> dict:
     return tx.query_one("SELECT * FROM wallets WHERE user_id = %s FOR UPDATE", (user_id,))
 
 
-def wallet_txn(tx, user_id: str, *, label: str, amount, type: str, kind: str, ref: str | None = None) -> float:
-    """Credit or debit a wallet and record the transaction. Returns the new balance.
+WALLET_TO_LEDGER_KIND = {"earning": "rider_earning", "payout": "withdrawal"}
 
-    Raises InsufficientFunds (nothing written) when a debit is larger than the balance.
+
+def wallet_txn(tx, user_id: str, *, label: str, amount, type: str, kind: str, ref: str | None = None,
+               ledger: dict | None = None) -> float:
+    """Credit or debit a wallet, record the wallet transaction and its ledger row.
+
+    Returns the new balance. `ledger` holds extra columns for the
+    financial_transactions row (kind, external, method, order_id, ledger_type,
+    party ...); see finance.py. Raises InsufficientFunds (nothing written) when
+    a debit is larger than the balance.
     """
+    from finance import record
+
     wallet = lock_wallet(tx, user_id)
     amount = round(float(amount), 2)
     balance = float(wallet["balance"])
@@ -133,14 +142,10 @@ def wallet_txn(tx, user_id: str, *, label: str, amount, type: str, kind: str, re
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
         (new_id("w"), user_id, label[:160], amount, type, kind, ref, utcnow()),
     )
+    row = {"kind": WALLET_TO_LEDGER_KIND.get(kind, kind), "label": label, "ref": ref, **(ledger or {})}
+    row.setdefault("user_id", user_id)
+    record(tx, "wallet", user_id, direction=type, amount=amount, balance_after=new_balance, **row)
     return new_balance
-
-
-def add_ledger(tx, *, ref: str, party: str, amount, type: str) -> None:
-    tx.execute(
-        "INSERT INTO ledger_entries (id, ref, party, amount, type, created_at) VALUES (%s, %s, %s, %s, %s, %s)",
-        (new_id("l"), ref[:40], (party or "")[:120], round(float(amount), 2), type, utcnow()),
-    )
 
 
 def rs(amount) -> str:

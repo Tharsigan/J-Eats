@@ -3,7 +3,9 @@
 `TRANSITIONS` lists every allowed change and who may make it. `change_status`
 checks that list, then updates the order, its payment status and its courier
 job together, moves stock back on a cancel, refunds a paid order, pays the
-rider on delivery, and writes `order_status_history` with who did it.
+rider on delivery, credits the cafeteria (less commission) on delivery, and
+writes `order_status_history` with who did it. Money goes through finance.py,
+so every step lands in the ledger.
 
 Routes keep their own notifications and log lines; this module only does
 what has to stay consistent in the database.
@@ -13,7 +15,8 @@ Actors are dicts with id, role and name. `SYSTEM` is the background jobs.
 import random
 import secrets
 
-from common import add_ledger, new_id, notify, rs, settings, utcnow, wallet_txn
+import finance
+from common import new_id, notify, rs, settings, utcnow
 from inventory import move_stock
 
 SYSTEM = {"id": None, "role": "system", "name": "J Eats"}
@@ -85,6 +88,8 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
     if not allowed(order, target, actor["role"]):
         raise FlowError(409, denied or f"An order that is {order['status'].replace('_', ' ')} can't move to "
                                        f"{target.replace('_', ' ')}.")
+    if (target == "accepted" and order["payment_method"] == "card" and order["payment_status"] == "pending"):
+        raise FlowError(409, "This order is waiting for its card payment. It can be accepted once it is paid.")
     job = tx.query_one("SELECT * FROM courier_jobs WHERE order_id = %s FOR UPDATE", (order["id"],))
     if target == "out_for_delivery" and not (job and job["courier_id"] and job["status"] in ("accepted", "picked")):
         raise FlowError(409, "A rider has to accept this delivery before it can go out.")
@@ -107,6 +112,7 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
             payment_status = "paid"
         if job and job["status"] != "delivered":
             _finish_job(tx, order, job, now)
+        finance.order_delivered(tx, order)
 
     tx.execute(
         "UPDATE orders SET status = %s, payment_status = %s, cancel_reason = %s WHERE id = %s",
@@ -129,11 +135,7 @@ def _release(tx, order: dict, actor: dict) -> str:
         move_stock(tx, item_id, n, "cancel", order_id=order["id"], actor_id=actor["id"])
     if order["payment_status"] != "paid":
         return order["payment_status"]
-    if order["payment_method"] == "wallet":
-        wallet_txn(tx, order["customer_id"], label=f"Refund · {order['id']}", amount=order["total"],
-                   type="credit", kind="refund", ref=order["id"])
-    customer = tx.query_one("SELECT name FROM users WHERE id = %s", (order["customer_id"],))
-    add_ledger(tx, ref=order["id"], party=customer["name"] if customer else "Customer", amount=order["total"], type="refund")
+    finance.refund_order(tx, order)
     return "refunded"
 
 
@@ -158,9 +160,6 @@ def _finish_job(tx, order: dict, job: dict, now) -> None:
         return
     tx.execute("UPDATE courier_jobs SET status = 'delivered', completed_at = %s WHERE id = %s", (now, job["id"]))
     payout = float(job["payout"])
-    rider = tx.query_one("SELECT name FROM users WHERE id = %s", (job["courier_id"],))
-    wallet_txn(tx, job["courier_id"], label=f"Delivery payout · {order['id']}", amount=payout, type="credit",
-               kind="earning", ref=order["id"])
-    add_ledger(tx, ref=order["id"], party=rider["name"] if rider else "Rider", amount=payout, type="payout")
+    finance.pay_rider(tx, order, job["courier_id"], payout)
     notify(tx, user_id=job["courier_id"], title="Payout credited", body=f"{rs(payout)} for {order['id']}.",
            href="/courier/earnings")

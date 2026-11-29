@@ -93,7 +93,16 @@ class Config:
         "change_password_user": (10, 15 * 60),  # wrong current password for one account
     }
 
-    # Other Phase 2 placeholders
-    STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
-    STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+    # Card payments and wallet top-ups (see payments.py).
+    #   simulated  nothing is charged, payments succeed at once (default, for development)
+    #   payhere    real payments through PayHere (https://www.payhere.lk). Needs the
+    #              merchant ID and secret from the PayHere dashboard, and API_PUBLIC_URL:
+    #              the address PayHere can reach this API on, for its payment notifications.
+    PAYMENT_GATEWAY = os.getenv("PAYMENT_GATEWAY", "simulated").strip().lower()
+    PAYHERE_MERCHANT_ID = os.getenv("PAYHERE_MERCHANT_ID", "").strip()
+    PAYHERE_MERCHANT_SECRET = os.getenv("PAYHERE_MERCHANT_SECRET", "")
+    PAYHERE_SANDBOX = _bool(os.getenv("PAYHERE_SANDBOX"), default=True)
+    API_PUBLIC_URL = os.getenv("API_PUBLIC_URL", "").strip().rstrip("/")
+
+    # Other placeholders
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")

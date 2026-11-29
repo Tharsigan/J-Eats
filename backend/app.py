@@ -9,6 +9,7 @@ import auth
 import db
 from config import Config
 from order_flow import FlowError
+from payments import GatewayNotConfigured
 from routes import register_routes
 
 
@@ -32,6 +33,12 @@ def create_app(config_class=Config) -> Flask:
     @app.errorhandler(FlowError)
     def flow_error(exc: FlowError):
         return jsonify(error=str(exc)), exc.status
+
+    # PAYMENT_GATEWAY=payhere without its settings: refuse card payments clearly (nothing is saved).
+    @app.errorhandler(GatewayNotConfigured)
+    def gateway_missing(exc: GatewayNotConfigured):
+        app.logger.error(str(exc))
+        return jsonify(error="Card payments are not available right now. Pay with your wallet or cash."), 503
 
     # Return JSON (not HTML) for unknown routes and server errors.
     @app.errorhandler(404)

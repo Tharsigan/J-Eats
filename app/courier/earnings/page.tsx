@@ -14,6 +14,8 @@ export default function EarningsPage() {
   const { data: wallet } = useApi(getWallet);
   const { busy, error, message, run } = useAction();
   const txns = wallet?.txns ?? [];
+  const pending = stats?.pendingPayout ?? 0;
+  const available = Math.max(0, (wallet?.balance ?? 0) - pending);
 
   return (
     <div className="space-y-6">
@@ -21,14 +23,24 @@ export default function EarningsPage() {
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label="Today" value={formatRs(stats?.today ?? 0)} hint={`${stats?.todayCount ?? 0} completed deliveries`} />
         <StatCard label="This week" value={formatRs(stats?.week ?? 0)} hint={`${stats?.weekCount ?? 0} completed deliveries`} />
-        <StatCard label="Available to withdraw" value={formatRs(wallet?.balance ?? 0)} hint="Weekly settlement · demo" />
+        <StatCard
+          label="Available to withdraw"
+          value={formatRs(available)}
+          hint={pending ? `${formatRs(pending)} waiting for approval` : "Weekly settlement · demo"}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button
-          disabled={busy === "w" || !wallet?.balance}
-          onClick={() => void run("w", withdrawEarnings, (r) => `${formatRs(r.amount)} sent to your bank account (simulated).`)}
+          disabled={busy === "w" || !available || pending > 0}
+          onClick={() =>
+            void run("w", withdrawEarnings, (r) =>
+              r.status === "pending"
+                ? `Payout request for ${formatRs(r.amount)} sent. J Eats will transfer it once an admin approves.`
+                : `${formatRs(r.amount)} sent to your bank account (simulated).`,
+            )
+          }
         >
-          Withdraw {formatRs(wallet?.balance ?? 0)}
+          Withdraw {formatRs(available)}
         </Button>
         {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
         {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
