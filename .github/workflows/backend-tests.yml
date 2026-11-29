@@ -58,15 +58,28 @@ jobs:
         working-directory: backend
         run: pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Install MariaDB client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq mariadb-client
-
+      # Loaded with PyMySQL (already installed) rather than the mariadb CLI: the
+      # runner's newer client insists on TLS, which the service container lacks.
       - name: Create the CI database from schema.sql and seed.sql
         run: |
-          sed 's/\bj_eats\b/j_eats_ci/g' database/schema.sql > /tmp/schema_ci.sql
-          sed 's/\bj_eats\b/j_eats_ci/g' database/seed.sql > /tmp/seed_ci.sql
-          mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" < /tmp/schema_ci.sql
-          mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" < /tmp/seed_ci.sql
+          python - <<'PY'
+          import os, re, pymysql
+          from pymysql.constants import CLIENT
+          conn = pymysql.connect(
+              host=os.environ["DB_HOST"], port=int(os.environ["DB_PORT"]),
+              user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
+              charset="utf8mb4", client_flag=CLIENT.MULTI_STATEMENTS, autocommit=True,
+          )
+          for name in ("schema.sql", "seed.sql"):
+              sql = open(f"database/{name}", encoding="utf-8").read()
+              sql = re.sub(r"\bj_eats\b", os.environ["DB_NAME"], sql)
+              with conn.cursor() as cur:
+                  cur.execute(sql)
+                  while cur.nextset():
+                      pass
+              print(f"loaded {name} into {os.environ['DB_NAME']}")
+          conn.close()
+          PY
 
       - name: Run database migrations
         working-directory: backend
