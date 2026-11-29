@@ -66,6 +66,7 @@ export default function CafeteriaOrdersPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-semibold">
+                  {o.pickupToken ? `#${o.pickupToken} · ` : ""}
                   {o.id} · {o.customerName}
                   {o.preOrder && <span className="ml-2 text-xs font-normal text-brand">Pre-order</span>}
                 </p>

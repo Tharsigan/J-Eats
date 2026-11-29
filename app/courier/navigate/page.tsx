@@ -10,11 +10,13 @@ import { useAction, useApi } from "@/lib/hooks/useApi";
 import { formatRs } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 export default function NavigatePage() {
   const router = useRouter();
   const { data: job, loading } = useApi(getActiveJob);
   const { busy, error, run } = useAction();
+  const [code, setCode] = useState("");
 
   if (loading && job === undefined) return <Card className="text-sm text-muted">Loading active delivery…</Card>;
 
@@ -41,7 +43,7 @@ export default function NavigatePage() {
   const order = job.order;
 
   async function deliver() {
-    const done = await run("deliver", () => completeJob(job!.id));
+    const done = await run("deliver", () => completeJob(job!.id, code));
     if (done) router.push("/courier/earnings?delivered=1");
   }
 
@@ -67,7 +69,7 @@ export default function NavigatePage() {
         <ol className="mt-4 space-y-2 text-sm">
           <li className={picked ? "text-muted line-through" : "font-semibold"}>1. Collect {job.orderId} from the {job.from} counter.</li>
           <li className={picked ? "font-semibold" : "text-muted"}>2. Walk the inner ring road past the admin block.</li>
-          <li className={picked ? "font-semibold" : "text-muted"}>3. Drop at the {job.to} pickup pin and hand over.</li>
+          <li className={picked ? "font-semibold" : "text-muted"}>3. Drop at the {job.to} pickup pin, ask for the 4-digit code and hand over.</li>
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">
           {!picked ? (
@@ -79,9 +81,22 @@ export default function NavigatePage() {
               {busy === "pick" ? "Updating…" : order?.status === "ready" ? "Picked up from counter" : "Waiting for kitchen…"}
             </Button>
           ) : (
-            <Button onClick={() => void deliver()} disabled={busy === "deliver"}>
-              {busy === "deliver" ? "Confirming…" : `Mark delivered · earn ${formatRs(job.payout)}`}
-            </Button>
+            <>
+              <label className="flex items-center gap-2 text-sm">
+                <span className="font-semibold">Customer&apos;s code</span>
+                <input
+                  className="field w-24 tracking-widest"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="0000"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                />
+              </label>
+              <Button onClick={() => void deliver()} disabled={busy === "deliver" || code.length !== 4}>
+                {busy === "deliver" ? "Confirming…" : `Mark delivered · earn ${formatRs(job.payout)}`}
+              </Button>
+            </>
           )}
         </div>
         {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}

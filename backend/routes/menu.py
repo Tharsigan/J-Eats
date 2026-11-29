@@ -6,8 +6,9 @@ GET  /api/menu/<id>/related        -> up to 3 similar items
 GET  /api/menu/<id>/reviews        -> reviews for one item (newest first)
 POST /api/menu/<id>/reviews        {rating, body, orderId?}  (customers)
 GET  /api/reviews                  -> every review
-GET  /api/vendors                  -> vendors with their queue length
+GET  /api/vendors                  -> vendors with their live queue (walk-in line + orders in the kitchen)
 GET  /api/vendors/<id>             -> one vendor
+GET  /api/vendors/<id>/queue       ?orderId=  -> {queueLength, walkIn, activeOrders, waitMinutes, ordersAhead?, orderWaitMinutes?}
 GET  /api/slots?date=yyyy-mm-dd    -> pickup / delivery slots
 GET  /api/favourites               -> the signed-in user's favourite item ids
 POST /api/favourites/<item_id>     -> toggle a favourite
@@ -19,6 +20,7 @@ from flask import Blueprint, jsonify, request
 from auth import current_user, optional_user, require_auth, require_role
 from common import error, has_column, local_now, log_event, money, new_id, notify_vendor, settings, short_name, utcnow
 from db import query, query_one, transaction
+from kitchen_queue import live_queue, live_queues
 from serializers import iso
 
 bp = Blueprint("menu", __name__)
@@ -190,7 +192,30 @@ def add_review(item_id: str):
 
 @bp.get("/vendors")
 def list_vendors():
-    return jsonify([vendor_json(r, with_queue=True) for r in query("SELECT * FROM vendors ORDER BY name")])
+    rows = query("SELECT * FROM vendors ORDER BY name")
+    live = live_queues(query, rows)
+    out = []
+    for r in rows:
+        v = vendor_json(r, with_queue=True)
+        v["queue"] = live[r["id"]]["queueLength"]
+        v["waitMinutes"] = live[r["id"]]["waitMinutes"]
+        out.append(v)
+    return jsonify(out)
+
+
+@bp.get("/vendors/<vendor_id>/queue")
+def vendor_queue(vendor_id: str):
+    row = query_one("SELECT id, queue_length FROM vendors WHERE id = %s", (vendor_id,))
+    if not row:
+        return error(404, "Vendor not found.")
+    order_id = request.args.get("orderId") or None
+    if order_id:
+        # Where an order sits in the queue is only for the person who placed it.
+        user = optional_user()
+        owner = query_one("SELECT customer_id FROM orders WHERE id = %s AND vendor_id = %s", (order_id, vendor_id))
+        if not (user and owner and (owner["customer_id"] == user["id"] or user["role"] == "admin")):
+            order_id = None
+    return jsonify(live_queue(query, row, order_id))
 
 
 @bp.get("/vendors/<vendor_id>")

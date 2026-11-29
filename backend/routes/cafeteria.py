@@ -5,10 +5,11 @@ PATCH /api/cafeteria/vendor               {openNow?, closesAt?, location?}
 GET   /api/cafeteria/menu                 -> my menu items
 POST  /api/cafeteria/menu                 {name, category, description, price, stock, maxPerOrder, image?, prepMin, prepMax}
 DELETE /api/cafeteria/menu/<id>
-GET   /api/cafeteria/inventory            -> [{id, name, stock, price, available}]
-PATCH /api/cafeteria/inventory/<id>       {price?, stock?, available?, image?, ...}
-GET   /api/cafeteria/queue                -> {queueLength}
-POST  /api/cafeteria/queue                {n}
+GET   /api/cafeteria/inventory            -> [{id, name, stock, price, available, lowStockThreshold, dailyOpeningStock, autoHidden}]
+PATCH /api/cafeteria/inventory/<id>       {price?, stock?, available?, image?, lowStockThreshold?, dailyOpeningStock?, ...}
+GET   /api/cafeteria/inventory/history    ?itemId=&limit=  -> stock movements, newest first
+GET   /api/cafeteria/queue                -> {queueLength (walk-in line), walkIn, activeOrders, liveQueueLength, waitMinutes}
+POST  /api/cafeteria/queue                {n}  set the walk-in line
 GET   /api/media/menu/<file>              -> an uploaded food photo (public)
 
 Orders and stats for the cafeteria live in routes/orders.py.
@@ -19,8 +20,10 @@ from flask import Blueprint, jsonify, request, send_file
 
 import uploads
 from auth import current_user, require_role
-from common import error, has_column, log_event, new_id, notify, settings
+from common import error, has_column, local_now, log_event, new_id, notify, settings
 from db import query, query_one, transaction
+from inventory import move_stock, movement_json, set_stock
+from kitchen_queue import live_queue
 from .menu import menu_item_json, vendor_json
 
 bp = Blueprint("cafeteria", __name__)
@@ -36,7 +39,9 @@ def _no_vendor():
 
 def _inventory_row(m: dict) -> dict:
     j = menu_item_json(m, 0)
-    return {"id": j["id"], "name": j["name"], "stock": j["stock"], "price": j["price"], "available": j["available"]}
+    return {"id": j["id"], "name": j["name"], "stock": j["stock"], "price": j["price"], "available": j["available"],
+            "lowStockThreshold": m["low_stock_threshold"], "dailyOpeningStock": m["daily_opening_stock"],
+            "autoHidden": bool(m["auto_hidden"])}
 
 
 def _int(value, name: str, minimum: int = 0) -> int:
@@ -150,7 +155,7 @@ def create_item():
                 "review_count", "prep_min", "prep_max", "stock", "max_per_order", "allergens", "available"]
         vals = [item_id, vid, name, slug, (str(body.get("category") or "").strip() or "Snacks")[:60],
                 str(body.get("description") or "").strip() or "Freshly prepared on campus.", round(price), image_url,
-                0, 0, prep_min, prep_max, stock, max_per, "Contact the vendor for specific dietary needs.", True]
+                0, 0, prep_min, prep_max, 0, max_per, "Contact the vendor for specific dietary needs.", True]
         if has_column("menu_items", "tag"):
             cols.append("tag")
             vals.append("New")
@@ -158,12 +163,15 @@ def create_item():
             f"INSERT INTO menu_items ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})",
             tuple(vals),
         )
+        if stock:
+            move_stock(tx, item_id, stock, "restock", actor_id=current_user()["id"], note="Opening stock for a new item")
         log_event(tx, "ok", f"{vendor['name'] if vendor else 'Cafeteria'} added {name} (Rs. {round(price):,})")
         row = tx.query_one("SELECT * FROM menu_items WHERE id = %s", (item_id,))
     return jsonify(menu_item_json(row, settings()["delivery_fee"])), 201
 
 
-EDITABLE = {"name", "category", "description", "price", "stock", "maxPerOrder", "available", "image", "allergens", "prepMinutes"}
+EDITABLE = {"name", "category", "description", "price", "stock", "maxPerOrder", "available", "image", "allergens", "prepMinutes",
+            "lowStockThreshold", "dailyOpeningStock"}
 
 
 @bp.patch("/cafeteria/inventory/<item_id>")
@@ -180,12 +188,19 @@ def patch_item(item_id: str):
             if not price > 0:
                 raise ValueError("Price must be greater than zero.")
             sets["price"] = round(price, 2)
-        if "stock" in body:
-            sets["stock"] = _int(body["stock"], "Stock")
+        stock = _int(body["stock"], "Stock") if "stock" in body else None
+        if "lowStockThreshold" in body:
+            sets["low_stock_threshold"] = min(_int(body["lowStockThreshold"], "Low-stock alert"), 9999)
+        if "dailyOpeningStock" in body:
+            opening = body["dailyOpeningStock"]
+            sets["daily_opening_stock"] = None if opening in (None, "") else min(_int(opening, "Daily opening stock"), 99999)
+            # Applies from tomorrow; today's stock stays as it is.
+            sets["opening_stock_date"] = local_now().date() if sets["daily_opening_stock"] is not None else None
         if "maxPerOrder" in body:
             sets["max_per_order"] = _int(body["maxPerOrder"], "Max per order", 1)
         if "available" in body:
             sets["available"] = bool(body["available"])
+            sets["auto_hidden"] = False  # a choice made by hand
         if "name" in body:
             name = str(body["name"] or "").strip()
             if not name or len(name) > 120:
@@ -212,12 +227,39 @@ def patch_item(item_id: str):
         if sets:
             assignments = ", ".join(f"{col} = %s" for col in sets)
             tx.execute(f"UPDATE menu_items SET {assignments} WHERE id = %s", (*sets.values(), item_id))
+        if stock is not None and stock != item["stock"]:
+            set_stock(tx, item_id, stock, actor_id=current_user()["id"])
+            if "available" in sets:  # an explicit show/hide in the same edit wins over the automatic one
+                tx.execute("UPDATE menu_items SET available = %s, auto_hidden = FALSE WHERE id = %s",
+                           (sets["available"], item_id))
         if "available" in sets and bool(sets["available"]) != bool(item["available"]):
             log_event(tx, "info", f"{item['name']} {'shown on' if sets['available'] else 'hidden from'} the menu")
-        if "stock" in sets and sets["stock"] <= 3:
-            log_event(tx, "warn", f"Stock low: {item['name']} ({sets['stock']})")
         row = tx.query_one("SELECT * FROM menu_items WHERE id = %s", (item_id,))
     return jsonify(_inventory_row(row))
+
+
+@bp.get("/cafeteria/inventory/history")
+@require_role("cafeteria")
+def inventory_history():
+    vid = my_vendor_id()
+    if not vid:
+        return _no_vendor()
+    try:
+        limit = max(1, min(500, int(request.args.get("limit", 100))))
+    except ValueError:
+        limit = 100
+    item_id = request.args.get("itemId")
+    where, params = "mv.vendor_id = %s", [vid]
+    if item_id:
+        where += " AND mv.item_id = %s"
+        params.append(item_id)
+    rows = query(
+        f"""SELECT mv.*, m.name AS item_name, u.name AS actor_name FROM inventory_movements mv
+            JOIN menu_items m ON m.id = mv.item_id LEFT JOIN users u ON u.id = mv.actor_id
+            WHERE {where} ORDER BY mv.created_at DESC, mv.id DESC LIMIT %s""",
+        (*params, limit),
+    )
+    return jsonify([movement_json(r) for r in rows])
 
 
 @bp.delete("/cafeteria/menu/<item_id>")
@@ -245,8 +287,13 @@ def get_queue():
     vid = my_vendor_id()
     if not vid:
         return _no_vendor()
-    row = query_one("SELECT queue_length FROM vendors WHERE id = %s", (vid,))
-    return jsonify(queueLength=row["queue_length"] if row else 0)
+    row = query_one("SELECT id, queue_length FROM vendors WHERE id = %s", (vid,))
+    if not row:
+        return jsonify(queueLength=0)
+    live = live_queue(query, row)
+    # queueLength stays the walk-in number the slider sets.
+    return jsonify(queueLength=row["queue_length"], walkIn=live["walkIn"], activeOrders=live["activeOrders"],
+                   liveQueueLength=live["queueLength"], waitMinutes=live["waitMinutes"])
 
 
 @bp.post("/cafeteria/queue")

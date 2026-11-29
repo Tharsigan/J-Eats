@@ -118,8 +118,8 @@ export async function pickUpJob(id: string): Promise<CourierJob> {
   return apiFetch(`/courier/jobs/${id}/pickup`, { method: "POST" });
 }
 
-/** Drop-off confirmed → order delivered and the rider is paid the job payout. */
-export async function completeJob(id: string): Promise<CourierJob> {
+/** Drop-off confirmed with the customer's handover code → order delivered and the rider is paid the job payout. */
+export async function completeJob(id: string, code = ""): Promise<CourierJob> {
   if (!isLive("courier")) {
     await delay(250);
     return writeDb((db) => {
@@ -152,7 +152,7 @@ export async function completeJob(id: string): Promise<CourierJob> {
       return { ...job };
     });
   }
-  return apiFetch(`/courier/jobs/${id}/complete`, { method: "POST" });
+  return apiFetch(`/courier/jobs/${id}/complete`, { method: "POST", body: JSON.stringify({ code }) });
 }
 
 export async function getOnline(): Promise<boolean> {

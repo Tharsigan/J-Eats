@@ -67,7 +67,8 @@ def test_full_delivery_pays_the_rider(client, rider, rider2, ready_order, custom
     caf = headers(client, "cafeteria", "canteen@sjp.ac.lk")
     assert client.post(f"/api/cafeteria/orders/{oid}/reject", json={}, headers=caf).status_code == 409
 
-    done = client.post(f"/api/courier/jobs/{jid}/complete", headers=rider).get_json()
+    code = sql("SELECT handover_code FROM orders WHERE id=%s", (oid,))[0]["handover_code"]
+    done = client.post(f"/api/courier/jobs/{jid}/complete", json={"code": code}, headers=rider).get_json()
     assert done["status"] == "delivered" and done["completedAt"]
     assert sql("SELECT status FROM orders WHERE id=%s", (oid,)) == [{"status": "delivered"}]
     assert [h["status"] for h in client.get(f"/api/orders/{oid}", headers=customer_headers).get_json()["timeline"]][-2:] == [
@@ -96,8 +97,9 @@ def test_cash_delivery_is_paid_on_drop_off(client, rider, customer_headers, sql,
                     headers=customer_headers).get_json()["orders"][0]
     for _ in range(3):
         o = client.post(f"/api/cafeteria/orders/{o['id']}/status", json={}, headers=caf).get_json()
+    code = sql("SELECT handover_code FROM orders WHERE id=%s", (o["id"],))[0]["handover_code"]
     for step in ("accept", "pickup", "complete"):
-        assert client.post(f"/api/courier/jobs/{o['jobId']}/{step}", headers=rider).status_code == 200
+        assert client.post(f"/api/courier/jobs/{o['jobId']}/{step}", json={"code": code}, headers=rider).status_code == 200
     assert sql("SELECT payment_status FROM orders WHERE id=%s", (o["id"],)) == [{"payment_status": "paid"}]
 
 

@@ -76,6 +76,18 @@ export type Vendor = {
   closesAt: string;
 };
 
+/** GET /vendors/:id/queue: walk-in line + online orders in the kitchen. */
+export type VendorQueue = {
+  vendorId: string;
+  walkIn: number;
+  activeOrders: number;
+  queueLength: number;
+  waitMinutes: number;
+  /** Only for the customer who placed `orderId`. */
+  ordersAhead?: number;
+  orderWaitMinutes?: number;
+};
+
 export type Review = {
   id: string;
   itemId: string;
@@ -146,8 +158,12 @@ export type Order = {
   paymentRef?: string;
   paymentStatus?: "paid" | "pending" | "refunded";
   createdAt?: string;
-  timeline?: { status: OrderStatus; at: string; note?: string }[];
+  timeline?: { status: OrderStatus; at: string; note?: string; by?: string }[];
   reviewed?: boolean;
+  /** Number the counter calls out (per cafeteria per day). */
+  pickupToken?: number;
+  /** Delivery orders: 4-digit code the customer gives the rider. Only sent to the customer and admins. */
+  handoverCode?: string;
   discount?: number;
   promoCode?: string;
 };

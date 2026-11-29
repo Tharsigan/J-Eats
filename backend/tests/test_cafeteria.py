@@ -43,12 +43,12 @@ def test_my_menu_and_inventory_only_show_my_items(client, caf):
     ids = {m["id"] for m in client.get("/api/cafeteria/menu", headers=caf).get_json()}
     assert ids == {"m_rice_curry", "m_kottu", "m_stringhop"}
     inv = {r["id"]: r for r in client.get("/api/cafeteria/inventory", headers=caf).get_json()}
-    assert inv["m_kottu"] == {"id": "m_kottu", "name": "Cheesy Chicken Kottu", "stock": 12, "price": 1100, "available": True}
+    assert inv["m_kottu"] == {"id": "m_kottu", "name": "Cheesy Chicken Kottu", "stock": 12, "price": 1100, "available": True, "lowStockThreshold": 3, "dailyOpeningStock": None, "autoHidden": False}
 
 
 def test_patch_inventory_updates_the_database(client, caf, sql):
     res = client.patch("/api/cafeteria/inventory/m_kottu", json={"stock": 2, "price": 1150, "available": False}, headers=caf)
-    assert res.status_code == 200 and res.get_json() == {"id": "m_kottu", "name": "Cheesy Chicken Kottu", "stock": 2, "price": 1150, "available": False}
+    assert res.status_code == 200 and res.get_json() == {"id": "m_kottu", "name": "Cheesy Chicken Kottu", "stock": 2, "price": 1150, "available": False, "lowStockThreshold": 3, "dailyOpeningStock": None, "autoHidden": False}
     [row] = sql("SELECT stock, price, available FROM menu_items WHERE id='m_kottu'")
     assert row["stock"] == 2 and float(row["price"]) == 1150 and row["available"] == 0
     assert sql("SELECT COUNT(*) n FROM system_logs WHERE message='Stock low: Cheesy Chicken Kottu (2)'")[0]["n"] == 1
@@ -105,12 +105,14 @@ def test_delete_menu_item(client, caf, sql):
 
 
 def test_queue_broadcast(client, caf, sql):
-    assert client.get("/api/cafeteria/queue", headers=caf).get_json() == {"queueLength": 14}
+    # queueLength is still the walk-in line the slider sets; the live total adds orders in the kitchen.
+    q = client.get("/api/cafeteria/queue", headers=caf).get_json()
+    assert q["queueLength"] == 14 and q["walkIn"] == 14 and q["liveQueueLength"] == 14 + q["activeOrders"]
     assert client.post("/api/cafeteria/queue", json={"n": 7}, headers=caf).get_json() == {"queueLength": 7}
     assert sql("SELECT queue_length FROM vendors WHERE id='v_cc'") == [{"queue_length": 7}]
     assert sql("SELECT COUNT(*) n FROM notifications WHERE role='customer' AND title='Central Canteen queue update'")[0]["n"] == 1
     vendors = {v["id"]: v for v in client.get("/api/vendors").get_json()}
-    assert vendors["v_cc"]["queue"] == 7
+    assert vendors["v_cc"]["queue"] == 7 + q["activeOrders"]
 
 
 def test_create_works_without_the_tag_column(client, caf, sql):

@@ -5,19 +5,20 @@ GET  /api/courier/jobs/active          my accepted/picked job, or null
 POST /api/courier/jobs/<id>/accept
 POST /api/courier/jobs/<id>/decline
 POST /api/courier/jobs/<id>/pickup     order -> out_for_delivery
-POST /api/courier/jobs/<id>/complete   order -> delivered, payout to my wallet
+POST /api/courier/jobs/<id>/complete   {code}  order -> delivered, payout to my wallet.
+                                       `code` is the 4-digit handover code the customer shows.
 GET  /api/courier/status               true/false
 POST /api/courier/status               {online}
 GET  /api/courier/stats                {today, todayCount, week, weekCount, balance, history}
 POST /api/courier/withdraw             -> {amount}
 """
+import secrets
 from datetime import datetime, time, timedelta, timezone
 
 from flask import jsonify, request, Blueprint
 
 from auth import current_user, require_role
 from common import (
-    add_ledger,
     error,
     has_column,
     local_now,
@@ -32,13 +33,15 @@ from common import (
     wallet_txn,
 )
 from db import query, query_one, transaction
+from order_flow import change_status
 from serializers import iso
 
-from .orders import orders_json
+from .orders import actor_of, orders_json
 
 bp = Blueprint("courier", __name__)
 
 ACTIVE_JOB = ("accepted", "picked")
+MAX_HANDOVER_ATTEMPTS = 5
 
 
 def jobs_json(rows: list[dict], q=query) -> list[dict]:
@@ -131,7 +134,8 @@ def accept_job(job_id: str):
         job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s FOR UPDATE", (job_id,))
         if not job or job["status"] != "open":
             return error(409, "This job was already taken by another rider.")
-        tx.execute("UPDATE courier_jobs SET status = 'accepted', courier_id = %s WHERE id = %s", (rider["id"], job_id))
+        tx.execute("UPDATE courier_jobs SET status = 'accepted', courier_id = %s, accepted_at = %s WHERE id = %s",
+                   (rider["id"], utcnow(), job_id))
         order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
         if order:
             tx.execute("UPDATE orders SET courier_id = %s WHERE id = %s", (rider["id"], order["id"]))
@@ -164,12 +168,10 @@ def pick_up(job_id: str):
         job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s AND courier_id = %s FOR UPDATE", (job_id, rider["id"]))
         if not job or job["status"] != "accepted":
             return error(409, "Accept the job before picking it up.")
-        tx.execute("UPDATE courier_jobs SET status = 'picked' WHERE id = %s", (job_id,))
         order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
         if order:
-            tx.execute("UPDATE orders SET status = 'out_for_delivery' WHERE id = %s", (order["id"],))
-            tx.execute("INSERT INTO order_status_history (order_id, status, at) VALUES (%s, 'out_for_delivery', %s)",
-                       (order["id"], utcnow()))
+            change_status(tx, order, "out_for_delivery", actor_of(rider),
+                          denied="Wait for the kitchen to mark the order ready.")
             notify(tx, user_id=order["customer_id"], title=f"On the way · {order['id']}",
                    body=f"{rider['name']} collected your food from {job['pickup_from']}.", href=f"/customer/track?id={order['id']}")
         log_event(tx, "info", f"Order {job['order_id']} collected by {rider['name']}")
@@ -177,32 +179,47 @@ def pick_up(job_id: str):
     return jsonify(out)
 
 
+def _check_handover(tx, job: dict, order: dict, code: str, rider: dict):
+    """None when the code matches, else (status, message). Wrong codes are counted."""
+    if job["handover_attempts"] >= MAX_HANDOVER_ATTEMPTS:
+        return 429, "Too many wrong codes. Contact J Eats support to finish this delivery."
+    if not code:
+        return 400, "Enter the 4-digit handover code the customer shows you."
+    if secrets.compare_digest(code, order["handover_code"]):
+        return None
+    tx.execute("UPDATE courier_jobs SET handover_attempts = handover_attempts + 1 WHERE id = %s", (job["id"],))
+    log_event(tx, "warn", f"Wrong handover code for {order['id']} from {rider['name']}")
+    left = MAX_HANDOVER_ATTEMPTS - job["handover_attempts"] - 1
+    if left <= 0:
+        notify(tx, role="admin", title=f"Handover locked · {order['id']}",
+               body=f"{rider['name']} entered {MAX_HANDOVER_ATTEMPTS} wrong codes. Check with the customer.",
+               href="/admin")
+        return 429, "Too many wrong codes. Contact J Eats support to finish this delivery."
+    return 400, f"That handover code is wrong. {left} {'try' if left == 1 else 'tries'} left."
+
+
 @bp.post("/courier/jobs/<job_id>/complete")
 @require_role("courier")
 def complete(job_id: str):
     rider = current_user()
+    code = str((request.get_json(silent=True) or {}).get("code") or "").strip()
     with transaction() as tx:
         job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s AND courier_id = %s FOR UPDATE", (job_id, rider["id"]))
         if not job or job["status"] != "picked":
             return error(409, "Pick up the order before marking it delivered.")
-        now = utcnow()
-        tx.execute("UPDATE courier_jobs SET status = 'delivered', completed_at = %s WHERE id = %s", (now, job_id))
         order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
-        if order:
-            paid = "paid" if order["payment_method"] == "cash" else order["payment_status"]
-            tx.execute("UPDATE orders SET status = 'delivered', payment_status = %s WHERE id = %s", (paid, order["id"]))
-            tx.execute("INSERT INTO order_status_history (order_id, status, at) VALUES (%s, 'delivered', %s)", (order["id"], now))
+        refusal = _check_handover(tx, job, order, code, rider) if order and order["handover_code"] else None
+        if refusal is None and order:
+            change_status(tx, order, "delivered", actor_of(rider))
             notify(tx, user_id=order["customer_id"], title=f"Delivered · {order['id']}",
                    body="Enjoy your meal! Tap to rate your food.", href="/customer/profile")
             notify_vendor(tx, order["vendor_id"], f"Delivered · {order['id']}", f"{rider['name']} completed the drop-off.",
                           "/cafeteria/orders")
-        payout = float(job["payout"])
-        wallet_txn(tx, rider["id"], label=f"Delivery payout · {job['order_id']}", amount=payout, type="credit",
-                   kind="earning", ref=job["order_id"])
-        add_ledger(tx, ref=job["order_id"], party=rider["name"], amount=payout, type="payout")
-        notify(tx, user_id=rider["id"], title="Payout credited", body=f"{rs(payout)} for {job['order_id']}.", href="/courier/earnings")
-        log_event(tx, "ok", f"Order {job['order_id']} delivered by {rider['name']} · payout {rs(payout)}")
-        out = _job_out(tx, job_id)
+            log_event(tx, "ok", f"Order {job['order_id']} delivered by {rider['name']} · payout {rs(job['payout'])}")
+        out = _job_out(tx, job_id) if refusal is None else None
+    # A wrong code is refused only after the transaction commits, so the attempt is counted.
+    if refusal is not None:
+        return error(*refusal)
     return jsonify(out)
 
 

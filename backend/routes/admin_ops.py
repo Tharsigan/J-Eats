@@ -4,24 +4,32 @@ GET  /api/admin/ledger?type=sale|payout|topup|refund|donation
 GET  /api/admin/logs
 GET  /api/admin/analytics/peak?range=today|week|month
 GET  /api/admin/orders
+POST /api/admin/orders/<id>/status  {status, note?}   override: one allowed step (see order_flow.TRANSITIONS)
+POST /api/admin/orders/<id>/cancel  {reason}          cancel any active order, refund if paid
 GET  /api/admin/stats?range=today|week|month
 GET  /api/admin/settings   (any signed-in user: checkout needs the fee and cash cutoff)
-PUT  /api/admin/settings   {deliveryFee, riderPayout, cashCutoffHour, orderingOpen, maxActiveJobsPerRider}
+PUT  /api/admin/settings   {deliveryFee, riderPayout, cashCutoffHour, orderingOpen, maxActiveJobsPerRider,
+                            acceptTimeoutMinutes?, jobAbandonMinutes?, preorderReminderMinutes?}
 POST /api/admin/reset      refused: the browser demo reset never touches MariaDB
 """
 from flask import Blueprint, jsonify, request
 
-from auth import require_auth, require_role
-from common import error, has_column, log_event, money, notify, rs, settings
+from auth import current_user, require_auth, require_role
+from common import error, has_column, log_event, money, notify, notify_vendor, rs, settings
 from db import query, transaction
+from order_flow import ACTIVE, STATUSES, change_status
 from serializers import iso
 
-from .orders import ACTIVE, hour_buckets, orders_json, range_start_utc
+from .orders import actor_of, hour_buckets, orders_json, range_start_utc
 
 bp = Blueprint("admin_ops", __name__)
 
 LEDGER_TYPES = ("sale", "payout", "topup", "refund", "donation")
-STATUSES = ("placed", "accepted", "preparing", "ready", "out_for_delivery", "delivered", "cancelled")
+TIMINGS = {  # JSON name -> (column, default, lowest, highest) in minutes
+    "acceptTimeoutMinutes": ("accept_timeout_minutes", 20, 5, 240),
+    "jobAbandonMinutes": ("job_abandon_minutes", 15, 5, 240),
+    "preorderReminderMinutes": ("preorder_reminder_minutes", 30, 5, 240),
+}
 
 
 def _range() -> str:
@@ -36,6 +44,7 @@ def settings_json(row: dict) -> dict:
         "cashCutoffHour": int(row["cash_cutoff_hour"]),
         "orderingOpen": bool(row["ordering_open"]),
         "maxActiveJobsPerRider": int(row["max_active_jobs_per_rider"]),
+        **{name: int(row.get(col, default)) for name, (col, default, _lo, _hi) in TIMINGS.items()},
     }
 
 
@@ -75,7 +84,64 @@ def peak_hours():
 @bp.get("/admin/orders")
 @require_role("admin")
 def all_orders():
-    return jsonify(orders_json(query("SELECT * FROM orders ORDER BY created_at DESC, id DESC")))
+    return jsonify(orders_json(query("SELECT * FROM orders ORDER BY created_at DESC, id DESC"), show_code=True))
+
+
+STATUS_COPY = {
+    "accepted": "was accepted",
+    "preparing": "is being prepared",
+    "ready": "is ready",
+    "out_for_delivery": "is on the way",
+    "delivered": "was marked delivered",
+}
+
+
+@bp.post("/admin/orders/<order_id>/status")
+@require_role("admin")
+def override_status(order_id: str):
+    body = request.get_json(silent=True) or {}
+    target = str(body.get("status") or "")
+    note = str(body.get("note") or "").strip()[:200] or None
+    if target not in STATUSES:
+        return error(400, "Choose a valid order status.")
+    if target == "cancelled":
+        return error(400, "Use the cancel action to cancel an order, so a reason is recorded.")
+    admin = current_user()
+    with transaction() as tx:
+        order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (order_id,))
+        if not order:
+            return error(404, "Order not found.")
+        change_status(tx, order, target, actor_of(admin), note=f"Admin: {note}" if note else "Admin override")
+        notify(tx, user_id=order["customer_id"], title=f"Order {order_id}",
+               body=f"Your order {STATUS_COPY[target]} (updated by J Eats support).", href=f"/customer/track?id={order_id}")
+        notify_vendor(tx, order["vendor_id"], f"Order {order_id} updated",
+                      f"J Eats support moved it to {target.replace('_', ' ')}.", "/cafeteria/orders")
+        log_event(tx, "warn", f"Admin {admin['name']} moved {order_id} {order['status']} → {target}"
+                              f"{': ' + note if note else ''}")
+        out = orders_json(tx.query("SELECT * FROM orders WHERE id = %s", (order_id,)), tx.query, show_code=True)[0]
+    return jsonify(out)
+
+
+@bp.post("/admin/orders/<order_id>/cancel")
+@require_role("admin")
+def admin_cancel(order_id: str):
+    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:200]
+    if not reason:
+        return error(400, "Give a reason for cancelling the order.")
+    admin = current_user()
+    with transaction() as tx:
+        order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (order_id,))
+        if not order:
+            return error(404, "Order not found.")
+        updated = change_status(tx, order, "cancelled", actor_of(admin), reason=reason, note=f"Admin: {reason}",
+                                denied="Only active orders can be cancelled.")
+        refund = f" {rs(order['total'])} refunded to your {order['payment_method']}." if updated["payment_status"] == "refunded" else ""
+        notify(tx, user_id=order["customer_id"], title=f"Order {order_id} cancelled",
+               body=f"J Eats support cancelled it: {reason}.{refund}", href="/customer/orders")
+        notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"J Eats support: {reason}", "/cafeteria/orders")
+        log_event(tx, "warn", f"Admin {admin['name']} cancelled {order_id}: {reason}")
+        out = orders_json(tx.query("SELECT * FROM orders WHERE id = %s", (order_id,)), tx.query, show_code=True)[0]
+    return jsonify(out)
 
 
 @bp.get("/admin/stats")
@@ -166,6 +232,17 @@ def save_settings():
     if not 0 <= cutoff <= 23:
         return error(400, "Cash cutoff must be an hour between 0 and 23.")
     open_now = bool(body.get("orderingOpen"))
+    timings = {}
+    for name, (col, _default, lo, hi) in TIMINGS.items():
+        if body.get(name) is None:
+            continue
+        try:
+            minutes = int(body[name])
+        except (TypeError, ValueError):
+            return error(400, "Timings must be whole minutes.")
+        if not lo <= minutes <= hi:
+            return error(400, f"Timings must be between {lo} and {hi} minutes.")
+        timings[col] = minutes
     with transaction() as tx:
         before = tx.query_one("SELECT * FROM platform_settings WHERE id = 1 FOR UPDATE")
         tx.execute(
@@ -176,6 +253,9 @@ def save_settings():
                  max_active_jobs_per_rider = VALUES(max_active_jobs_per_rider)""",
             (fee, payout, cutoff, open_now, max_jobs),
         )
+        if timings:
+            tx.execute(f"UPDATE platform_settings SET {', '.join(f'{c} = %s' for c in timings)} WHERE id = 1",
+                       tuple(timings.values()))
         was_open = bool(before["ordering_open"]) if before else True
         if was_open != open_now:
             notify(tx, role="customer", title="Ordering is open" if open_now else "Ordering paused",

@@ -8,6 +8,7 @@ from flask_cors import CORS
 import auth
 import db
 from config import Config
+from order_flow import FlowError
 from routes import register_routes
 
 
@@ -26,6 +27,11 @@ def create_app(config_class=Config) -> Flask:
     auth.init_app(app)
     db.init_app(app)
     register_routes(app)
+
+    # A status change that order_flow.TRANSITIONS doesn't allow (the transaction rolls back).
+    @app.errorhandler(FlowError)
+    def flow_error(exc: FlowError):
+        return jsonify(error=str(exc)), exc.status
 
     # Return JSON (not HTML) for unknown routes and server errors.
     @app.errorhandler(404)
@@ -52,10 +58,13 @@ app = create_app()
 if __name__ == "__main__":
     import os
 
+    import background
     import mailer
 
     # The email sender runs beside the dev server. With the debug reloader,
     # only start it in the process that actually serves requests.
     if app.config["EMAIL_WORKER"] and (not app.config["DEBUG"] or os.environ.get("WERKZEUG_RUN_MAIN") == "true"):
         mailer.start_worker(app)
+    if app.config["BACKGROUND_JOBS"] and (not app.config["DEBUG"] or os.environ.get("WERKZEUG_RUN_MAIN") == "true"):
+        background.start_worker(app)
     app.run(host="127.0.0.1", port=app.config["PORT"], debug=app.config["DEBUG"])
