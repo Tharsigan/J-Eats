@@ -144,9 +144,9 @@ def accept_job(job_id: str):
         if order:
             tx.execute("UPDATE orders SET courier_id = %s WHERE id = %s", (rider["id"], order["id"]))
             notify(tx, user_id=order["customer_id"], title=f"Rider assigned · {order['id']}",
-                   body=f"{rider['name']} is heading to {job['pickup_from']}.", href=f"/customer/track?id={order['id']}")
+                   body=f"{rider['name']} is heading to {job['pickup_from']}.", href=f"/customer/track?id={order['id']}", type="rider_assigned")
             notify_vendor(tx, order["vendor_id"], f"Rider for {order['id']}",
-                          f"{rider['name']} accepted the delivery and is on the way.", "/cafeteria/orders")
+                          f"{rider['name']} accepted the delivery and is on the way.", "/cafeteria/orders", type="kitchen_rider")
         log_event(tx, "info", f"Rider {rider['name']} accepted {job_id} ({job['order_id']})")
         out = _job_out(tx, job_id)
     return jsonify(out)
@@ -177,7 +177,7 @@ def pick_up(job_id: str):
             change_status(tx, order, "out_for_delivery", actor_of(rider),
                           denied="Wait for the kitchen to mark the order ready.")
             notify(tx, user_id=order["customer_id"], title=f"On the way · {order['id']}",
-                   body=f"{rider['name']} collected your food from {job['pickup_from']}.", href=f"/customer/track?id={order['id']}")
+                   body=f"{rider['name']} collected your food from {job['pickup_from']}.", href=f"/customer/track?id={order['id']}", type="order_on_the_way")
         log_event(tx, "info", f"Order {job['order_id']} collected by {rider['name']}")
         out = _job_out(tx, job_id)
     return jsonify(out)
@@ -197,7 +197,7 @@ def _check_handover(tx, job: dict, order: dict, code: str, rider: dict):
     if left <= 0:
         notify(tx, role="admin", title=f"Handover locked · {order['id']}",
                body=f"{rider['name']} entered {MAX_HANDOVER_ATTEMPTS} wrong codes. Check with the customer.",
-               href="/admin")
+               href="/admin", type="handover_locked")
         return 429, "Too many wrong codes. Contact J Eats support to finish this delivery."
     return 400, f"That handover code is wrong. {left} {'try' if left == 1 else 'tries'} left."
 
@@ -216,9 +216,9 @@ def complete(job_id: str):
         if refusal is None and order:
             change_status(tx, order, "delivered", actor_of(rider))
             notify(tx, user_id=order["customer_id"], title=f"Delivered · {order['id']}",
-                   body="Enjoy your meal! Tap to rate your food.", href="/customer/profile")
+                   body="Enjoy your meal! Tap to rate your food.", href="/customer/profile", type="order_delivered")
             notify_vendor(tx, order["vendor_id"], f"Delivered · {order['id']}", f"{rider['name']} completed the drop-off.",
-                          "/cafeteria/orders")
+                          "/cafeteria/orders", type="kitchen_delivered")
             log_event(tx, "ok", f"Order {job['order_id']} delivered by {rider['name']} · payout {rs(job['payout'])}")
         out = _job_out(tx, job_id) if refusal is None else None
     # A wrong code is refused only after the transaction commits, so the attempt is counted.
@@ -322,7 +322,7 @@ def withdraw():
             (pid, rider["id"], amount, utcnow()),
         )
         notify(tx, role="admin", title="Rider payout request", body=f"{rider['name']} asked for {rs(amount)}.",
-               href="/admin/ledger")
+               href="/admin/ledger", type="payout_request")
         log_event(tx, "info", f"Rider {rider['name']} asked for a payout of {rs(amount)} ({pid})")
     return jsonify(id=pid, amount=money(amount), status="pending")
 

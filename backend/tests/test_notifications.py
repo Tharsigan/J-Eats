@@ -7,7 +7,7 @@ def test_signed_in_users_see_their_own_and_role_broadcasts(client, customer_head
     assert [n["id"] for n in mine] == ["n1"]
     assert mine[0] == {"id": "n1", "title": "Order JE-1042", "body": "Central Canteen started preparing your rice & curry.",
                        "at": "2026-11-16T12:14:00.000Z", "read": False, "userId": "u_cus",
-                       "href": "/customer/track?id=JE-1042", "createdAt": "2026-11-16T12:14:00.000Z"}
+                       "href": "/customer/track?id=JE-1042", "category": "orders", "createdAt": "2026-11-16T12:14:00.000Z"}
     admin = client.get("/api/notifications", headers=admin_headers).get_json()
     assert [n["id"] for n in admin] == ["n4"] and admin[0]["role"] == "admin" and admin[0]["read"] is False
 

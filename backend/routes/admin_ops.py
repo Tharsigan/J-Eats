@@ -119,9 +119,9 @@ def override_status(order_id: str):
             return error(404, "Order not found.")
         change_status(tx, order, target, actor_of(admin), note=f"Admin: {note}" if note else "Admin override")
         notify(tx, user_id=order["customer_id"], title=f"Order {order_id}",
-               body=f"Your order {STATUS_COPY[target]} (updated by J Eats support).", href=f"/customer/track?id={order_id}")
+               body=f"Your order {STATUS_COPY[target]} (updated by J Eats support).", href=f"/customer/track?id={order_id}", type="order_update")
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} updated",
-                      f"J Eats support moved it to {target.replace('_', ' ')}.", "/cafeteria/orders")
+                      f"J Eats support moved it to {target.replace('_', ' ')}.", "/cafeteria/orders", type="kitchen_order_updated")
         log_event(tx, "warn", f"Admin {admin['name']} moved {order_id} {order['status']} → {target}"
                               f"{': ' + note if note else ''}")
         out = orders_json(tx.query("SELECT * FROM orders WHERE id = %s", (order_id,)), tx.query, show_code=True)[0]
@@ -143,8 +143,8 @@ def admin_cancel(order_id: str):
                                 denied="Only active orders can be cancelled.")
         refund = f" {rs(order['total'])} refunded to your {order['payment_method']}." if updated["payment_status"] == "refunded" else ""
         notify(tx, user_id=order["customer_id"], title=f"Order {order_id} cancelled",
-               body=f"J Eats support cancelled it: {reason}.{refund}", href="/customer/orders")
-        notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"J Eats support: {reason}", "/cafeteria/orders")
+               body=f"J Eats support cancelled it: {reason}.{refund}", href="/customer/orders", type="order_cancelled")
+        notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"J Eats support: {reason}", "/cafeteria/orders", type="kitchen_order_cancelled")
         log_event(tx, "warn", f"Admin {admin['name']} cancelled {order_id}: {reason}")
         out = orders_json(tx.query("SELECT * FROM orders WHERE id = %s", (order_id,)), tx.query, show_code=True)[0]
     return jsonify(out)
@@ -265,7 +265,7 @@ def save_settings():
         was_open = bool(before["ordering_open"]) if before else True
         if was_open != open_now:
             notify(tx, role="customer", title="Ordering is open" if open_now else "Ordering paused",
-                   body="Campus kitchens are taking orders again." if open_now else "New orders are paused by campus operations.")
+                   body="Campus kitchens are taking orders again." if open_now else "New orders are paused by campus operations.", type="ordering_status")
         log_event(tx, "ok", f"Settings saved · delivery {rs(fee)} · rider payout {rs(payout)} · cash until {cutoff}:00 · "
                             f"ordering {'open' if open_now else 'paused'}")
         row = tx.query_one("SELECT * FROM platform_settings WHERE id = 1")

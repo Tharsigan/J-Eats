@@ -274,6 +274,25 @@ export type Notification = {
   createdAt?: string;
   /** For role-wide broadcasts: users who have read it. */
   readBy?: string[];
+  /** For role-wide broadcasts: users who removed it from their list (mock database only). */
+  dismissedBy?: string[];
+  /** The event, e.g. order_update or payout_approved. */
+  type?: string;
+  /** The group a user can switch off: orders, payments, payouts, ... */
+  category?: string;
+};
+
+/** One on/off row under Notifications on a profile. */
+export type NotificationPreference = {
+  category: string;
+  label: string;
+  description: string;
+  inApp: boolean;
+  email: boolean;
+  /** False when J Eats sends no emails for this category. */
+  emailAvailable: boolean;
+  /** Always on (account decisions). */
+  locked: boolean;
 };
 
 export type MapPoint = {

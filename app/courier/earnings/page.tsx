@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -57,6 +58,7 @@ export default function EarningsPage() {
           </span>
         </Card>
       ))}
+      <NotificationPreferencesCard />
     </div>
   );
 }

@@ -11,8 +11,10 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request, send_file
 
+import notifier
 import uploads
 from auth import current_user, require_role, revoke_tokens
+from common import notify
 from db import query, query_one, transaction
 from serializers import iso, user_json
 
@@ -139,19 +141,13 @@ def review_application(app_id: str):
                 )
                 tx.execute("UPDATE users SET vendor_id = %s WHERE id = %s", (vendor_id, user["id"]))
 
-        tx.execute(
-            """INSERT INTO notifications (id, user_id, role, title, body, href, is_read, created_at)
-               VALUES (%s, %s, NULL, %s, %s, NULL, FALSE, %s)""",
-            (
-                _id("n"),
-                user["id"],
-                "Account approved" if status == "approved" else "Verification rejected",
-                "Welcome to J Eats! You can now sign in."
-                if status == "approved"
-                else "Your documents could not be verified.",
-                now,
-            ),
+        approved = status == "approved"
+        notify(
+            tx, user_id=user["id"], type="account_approved" if approved else "account_rejected",
+            title="Account approved" if approved else "Verification rejected",
+            body="Welcome to J Eats! You can now sign in." if approved else "Your documents could not be verified.",
         )
+        notifier.email_account_decision(tx, user, approved)
         label = "rider" if row["role"] == "courier" else row["role"]
         tx.execute(
             "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, %s, %s, %s)",

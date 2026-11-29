@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StarRating } from "@/components/ui/StarRating";
 import { PreferencesCard } from "@/components/customer/PreferencesCard";
+import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { changePassword, updateProfile } from "@/lib/api/auth";
 import { rateOrder } from "@/lib/api/customer";
 import { addReview, listMenu, listReviews } from "@/lib/api/menu";
@@ -275,6 +276,7 @@ export function ProfileView() {
         </Card>
       </div>
       <PreferencesCard />
+      <NotificationPreferencesCard />
       {myReviews.length > 0 && (
         <>
           <h2 className="mt-6 text-lg font-bold">Your reviews</h2>

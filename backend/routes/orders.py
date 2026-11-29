@@ -398,7 +398,7 @@ def place_order():
                 if not awaiting_card:  # a card order waiting for PayHere reaches the kitchen once paid
                     notify_vendor(
                         tx, vendor_id, f"New {'pre-order' if pre_order else 'order'} {order_id}",
-                        f"{user['name']} · {summary} · {fulfillment}", "/cafeteria/orders",
+                        f"{user['name']} · {summary} · {fulfillment}", "/cafeteria/orders", type="kitchen_order"
                     )
                 log_event(tx, "info", f"Order {order_id} placed by {user['name']} at {vendor['name']} ({rs(total)})")
                 created_ids.append(order_id)
@@ -418,11 +418,11 @@ def place_order():
             if awaiting_card:
                 notify(tx, user_id=user["id"], title="Finish paying by card",
                        body=f"{', '.join(created_ids)} · {rs(grand_total)} · complete the card payment to confirm.",
-                       href=f"/customer/track?id={created_ids[0]}")
+                       href=f"/customer/track?id={created_ids[0]}", type="payment_pending")
             else:
                 method = "card (simulated)" if payment == "card" else payment
                 notify(tx, user_id=user["id"], title="Order confirmed",
-                       body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}", href=f"/customer/track?id={created_ids[0]}")
+                       body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}", href=f"/customer/track?id={created_ids[0]}", type="order_confirmed")
             created = orders_json(rows, tx.query, show_code=True)
             warnings = diet.clashes(tx.query, user["id"], list(items.values()))
             checkout = payments.checkout(card, user, items=f"J Eats {', '.join(created_ids)}",
@@ -495,11 +495,11 @@ def cancel_order(order_id: str):
             return error(404, "Order not found.")
         updated = change_status(tx, order, "cancelled", actor_of(user), reason=reason, note=f"Customer: {reason}",
                                 denied="This order is already being prepared and can no longer be cancelled.")
-        notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"{user['name']}: {reason}", "/cafeteria/orders")
+        notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"{user['name']}: {reason}", "/cafeteria/orders", type="kitchen_order_cancelled")
         notify(
             tx, user_id=user["id"], title=f"Order {order_id} cancelled",
             body=f"{rs(order['total'])} refunded to your {order['payment_method']}." if updated["payment_status"] == "refunded" else "No charge was made.",
-            href="/customer/orders",
+            href="/customer/orders", type="order_cancelled"
         )
         log_event(tx, "info", f"Order {order_id} cancelled by customer")
         out = _one(order_id, tx.query, show_code=True)
@@ -530,7 +530,7 @@ def reschedule_order(order_id: str):
             "UPDATE orders SET slot = %s, scheduled_for = COALESCE(%s, scheduled_for) WHERE id = %s",
             (slot, scheduled_for, order_id),
         )
-        notify_vendor(tx, order["vendor_id"], f"Order {order_id} rescheduled", f"{user['name']} moved pickup to {slot}.", "/cafeteria/orders")
+        notify_vendor(tx, order["vendor_id"], f"Order {order_id} rescheduled", f"{user['name']} moved pickup to {slot}.", "/cafeteria/orders", type="kitchen_order_updated")
         log_event(tx, "info", f"Order {order_id} rescheduled to {slot}")
         out = _one(order_id, tx.query, show_code=True)
     return jsonify(out)
@@ -617,7 +617,7 @@ def advance_order(order_id: str):
         if copy:
             extra = " A rider is being assigned." if target == "ready" and order["fulfillment"] == "delivery" else ""
             notify(tx, user_id=order["customer_id"], title=f"Order {order_id}", body=f"{vendor['name']} {copy}.{extra}",
-                   href=f"/customer/track?id={order_id}")
+                   href=f"/customer/track?id={order_id}", type="order_update")
         log_event(tx, "ok" if target == "delivered" else "info", f"{vendor['name']}: {order_id} → {target.replace('_', ' ')}")
         out = _one(order_id, tx.query)
     return jsonify(out)
@@ -637,7 +637,7 @@ def reject_order(order_id: str):
                                 note=f"{vendor['name']}: {reason}", denied="This order can no longer be rejected.")
         refund = f" {rs(order['total'])} refunded." if updated["payment_status"] == "refunded" else ""
         notify(tx, user_id=order["customer_id"], title=f"Order {order_id} declined",
-               body=f"{vendor['name']}: {reason}.{refund}", href="/customer/orders")
+               body=f"{vendor['name']}: {reason}.{refund}", href="/customer/orders", type="order_declined")
         log_event(tx, "warn", f"{vendor['name']} rejected {order_id}: {reason}")
         out = _one(order_id, tx.query)
     return jsonify(out)

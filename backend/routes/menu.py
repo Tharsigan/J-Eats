@@ -234,7 +234,7 @@ def add_review(item_id: str):
         )
         if order_id:
             tx.execute("UPDATE orders SET reviewed = TRUE WHERE id = %s", (order_id,))
-        notify_vendor(tx, item["vendor_id"], f"New {rating}★ review", f"{author} on {item['name']}: “{text[:60]}”", "/cafeteria")
+        notify_vendor(tx, item["vendor_id"], f"New {rating}★ review", f"{author} on {item['name']}: “{text[:60]}”", "/cafeteria", type="review_new")
         log_event(tx, "info", f"{author} rated {item['name']} {rating}/5")
         row = tx.query_one("SELECT * FROM reviews WHERE id = %s", (review_id,))
     return jsonify(review_json(row)), 201

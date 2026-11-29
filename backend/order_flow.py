@@ -16,6 +16,7 @@ import random
 import secrets
 
 import finance
+import notifier
 from common import new_id, notify, rs, settings, utcnow
 from inventory import move_stock
 
@@ -110,6 +111,7 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
     elif target == "delivered":
         if order["payment_method"] == "cash":
             payment_status = "paid"
+            notifier.email_receipt(tx, {**order, "status": target, "payment_status": "paid"})
         if job and job["status"] != "delivered":
             _finish_job(tx, order, job, now)
         finance.order_delivered(tx, order)
@@ -150,7 +152,7 @@ def _open_job(tx, order: dict, now) -> None:
         (new_id("job"), order["id"], vendor["name"], drop, cfg["rider_payout"], random.randint(350, 1049), int(items), now),
     )
     notify(tx, role="courier", title="New delivery job",
-           body=f"{vendor['name']} → {drop} · earn {rs(cfg['rider_payout'])}", href="/courier/jobs")
+           body=f"{vendor['name']} → {drop} · earn {rs(cfg['rider_payout'])}", href="/courier/jobs", type="job_new")
 
 
 def _finish_job(tx, order: dict, job: dict, now) -> None:
@@ -162,4 +164,4 @@ def _finish_job(tx, order: dict, job: dict, now) -> None:
     payout = float(job["payout"])
     finance.pay_rider(tx, order, job["courier_id"], payout)
     notify(tx, user_id=job["courier_id"], title="Payout credited", body=f"{rs(payout)} for {order['id']}.",
-           href="/courier/earnings")
+           href="/courier/earnings", type="delivery_earning")

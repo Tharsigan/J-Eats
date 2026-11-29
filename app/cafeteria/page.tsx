@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -175,6 +176,7 @@ export default function CafeteriaHome() {
           ))}
         </Card>
       </div>
+      <NotificationPreferencesCard />
     </div>
   );
 }

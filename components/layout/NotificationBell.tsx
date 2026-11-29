@@ -1,19 +1,39 @@
 "use client";
 
-import { listNotifications, markAllNotificationsRead, markNotificationRead } from "@/lib/api/notifications";
+import {
+  deleteNotification,
+  getUnreadCount,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  subscribeToNotifications,
+} from "@/lib/api/notifications";
 import { useApi } from "@/lib/hooks/useApi";
 import { cn, timeAgo } from "@/lib/utils";
-import { Bell } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 export function NotificationBell({ className }: { className?: string }) {
   const router = useRouter();
-  const { data } = useApi(listNotifications);
+  const { data, reload } = useApi(listNotifications);
+  const { data: count, setData: setCount } = useApi(getUnreadCount);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const items = data ?? [];
-  const unread = items.filter((n) => !n.read).length;
+  // The server's count covers more than the newest 40 shown here.
+  const unread = count ?? items.filter((n) => !n.read).length;
+
+  // Live updates (Server-Sent Events) on top of the 15 s polling in useApi.
+  useEffect(
+    () =>
+      subscribeToNotifications((n) => {
+        setCount(n);
+        void reload();
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -61,10 +81,10 @@ export function NotificationBell({ className }: { className?: string }) {
           <ul className="max-h-96 overflow-y-auto">
             {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">You&apos;re all caught up.</li>}
             {items.map((n) => (
-              <li key={n.id} className="border-b border-border last:border-0">
+              <li key={n.id} className="group relative border-b border-border last:border-0">
                 <button
                   type="button"
-                  className={cn("flex w-full gap-3 px-4 py-3 text-left hover:bg-surface-2", !n.read && "bg-surface-2/60")}
+                  className={cn("flex w-full gap-3 py-3 pl-4 pr-9 text-left hover:bg-surface-2", !n.read && "bg-surface-2/60")}
                   onClick={() => {
                     void markNotificationRead(n.id);
                     setOpen(false);
@@ -77,6 +97,14 @@ export function NotificationBell({ className }: { className?: string }) {
                     <span className="block text-xs text-muted">{n.body}</span>
                     <span className="mt-1 block text-[10px] text-muted">{timeAgo(n.createdAt ?? n.at)}</span>
                   </span>
+                </button>
+                <button
+                  type="button"
+                  className="absolute right-2 top-2 rounded-full p-1 text-muted opacity-60 hover:bg-surface-2 hover:opacity-100"
+                  aria-label={`Remove notification: ${n.title}`}
+                  onClick={() => void deleteNotification(n.id)}
+                >
+                  <X className="h-3 w-3" />
                 </button>
               </li>
             ))}

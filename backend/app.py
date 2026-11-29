@@ -23,6 +23,7 @@ def create_app(config_class=Config) -> Flask:
         resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGINS"]}},
         allow_headers=["Content-Type", "Authorization"],
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        expose_headers=["X-Next-Before"],  # paging cursor on GET /api/notifications
     )
 
     auth.init_app(app)
