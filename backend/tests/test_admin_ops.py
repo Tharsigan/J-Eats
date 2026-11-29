@@ -29,11 +29,11 @@ def test_logs(client, admin_headers):
 def test_settings_round_trip(client, admin_headers, sql):
     assert client.get("/api/admin/settings", headers=admin_headers).get_json() == {
         "deliveryFee": 100, "riderPayout": 150, "cashCutoffHour": 11, "orderingOpen": True, "maxActiveJobsPerRider": 1,
-        "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30}
+        "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30, "deliveryTargetMinutes": 30}
     new = {"deliveryFee": 120, "riderPayout": 175.5, "cashCutoffHour": 14, "orderingOpen": False, "maxActiveJobsPerRider": 2}
     # The timings are optional in a save, so the current settings page keeps working.
     assert client.put("/api/admin/settings", json=new, headers=admin_headers).get_json() == {
-        **new, "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30}
+        **new, "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30, "deliveryTargetMinutes": 30}
     [row] = sql("SELECT * FROM platform_settings")
     assert float(row["delivery_fee"]) == 120 and row["cash_cutoff_hour"] == 14 and row["ordering_open"] == 0
     assert sql("SELECT COUNT(*) n FROM notifications WHERE role='customer' AND title='Ordering paused'")[0]["n"] == 1

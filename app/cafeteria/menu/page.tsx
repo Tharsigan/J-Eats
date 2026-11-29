@@ -46,7 +46,7 @@ function Row({ item, onError }: { item: MenuItem; onError: (msg: string) => void
     if (error) onError(error);
   }, [error, onError]);
 
-  const set = (patch: Partial<MenuItem>, key: string) => void run(key, () => patchInventory(item.id, patch));
+  const set = (patch: Partial<MenuItem> & { stockReason?: "waste" }, key: string) => void run(key, () => patchInventory(item.id, patch));
 
   return (
     <Card className="flex flex-wrap items-center justify-between gap-3">
@@ -85,6 +85,15 @@ function Row({ item, onError }: { item: MenuItem; onError: (msg: string) => void
         </Button>
         <Button variant="outline" size="sm" disabled={!!busy} onClick={() => set({ stock: item.stock + 10 }, "stock")}>
           +10
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!!busy || item.stock === 0}
+          title="One portion thrown away (counted as waste in your analytics)"
+          onClick={() => set({ stock: item.stock - 1, stockReason: "waste" }, "stock")}
+        >
+          Waste 1
         </Button>
         <input
           ref={photo}

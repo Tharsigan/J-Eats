@@ -2,14 +2,14 @@
 
 GET   /api/admin/finance/summary?range=today|week|month|all
 GET   /api/admin/finance/reconcile                   every balance checked against the ledger
-GET   /api/admin/finance/transactions?accountType=&accountId=&kind=&orderId=&before=&limit=
-GET   /api/admin/payouts?status=pending|approved|rejected
+GET   /api/admin/finance/transactions?accountType=&accountId=&kind=&orderId=&before=&limit=&from=&to=&format=csv
+GET   /api/admin/payouts?status=pending|approved|rejected   (+ date filters, ?limit=&offset=, ?format=csv)
 POST  /api/admin/payouts/<id>/approve                {reference?}  money leaves the rider's wallet
 POST  /api/admin/payouts/<id>/reject                 {reason}
 GET   /api/admin/vendors/finance                     each cafeteria's balance, earnings, commission
 PATCH /api/admin/vendors/<id>/commission             {rate}  percent, for orders placed from now on
 POST  /api/admin/vendors/<id>/settlements            {amount?, reference?, method?, note?}  pay a cafeteria
-GET   /api/admin/settlements?vendorId=
+GET   /api/admin/settlements?vendorId=           (+ date filters, ?limit=&offset=, ?format=csv)
 GET   /api/admin/promos
 POST  /api/admin/promos                              {code, description, kind, value, ...}
 PATCH /api/admin/promos/<code>                       {active?, description?, value?, ...}
@@ -27,6 +27,7 @@ import notifier
 from auth import current_user, require_role
 from common import error, log_event, money, new_id, notify, notify_vendor, rs, utcnow
 from db import query, query_one, transaction
+from listing import CSV_MAX, csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
 from serializers import iso
 
 from .courier import payout_json
@@ -165,6 +166,13 @@ def transactions():
     if args.get("before", "").isdigit():
         where.append("id < %s")
         params.append(int(args["before"]))
+    when, when_params = period("all").where("created_at")
+    where.append(when)
+    params.extend(when_params)
+    if wants_csv():
+        rows = query(f"SELECT * FROM financial_transactions WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT %s",
+                     (*params, CSV_MAX))
+        return csv_response([{**txn_json(r), "time": local_text(r["created_at"])} for r in rows], TXN_CSV, "transactions")
     try:
         limit = max(1, min(int(args.get("limit", 100)), 500))
     except ValueError:
@@ -177,6 +185,12 @@ def transactions():
                    nextBefore=rows[-1]["id"] if len(rows) == limit else None)
 
 
+TXN_CSV = [("id", "Id"), ("time", "Time (campus)"), ("accountType", "Account type"), ("accountId", "Account"),
+           ("kind", "Kind"), ("direction", "Direction"), ("amount", "Amount (Rs)"), ("balanceAfter", "Balance after (Rs)"),
+           ("method", "Method"), ("external", "External"), ("orderId", "Order"), ("userId", "User"), ("vendorId", "Cafeteria"),
+           ("party", "Party"), ("label", "Label")]
+
+
 # ------------------------------------------------------------ payouts
 @bp.get("/admin/payouts")
 @require_role("admin")
@@ -184,11 +198,25 @@ def list_payouts():
     status = request.args.get("status")
     sql = """SELECT p.*, u.name AS courier_name, COALESCE(w.balance, 0) AS balance FROM payout_requests p
              JOIN users u ON u.id = p.courier_id LEFT JOIN wallets w ON w.user_id = p.courier_id"""
+    cond, params = period("all").where("p.requested_at")
     if status in ("pending", "approved", "rejected"):
-        rows = query(sql + " WHERE p.status = %s ORDER BY p.seq", (status,))
-    else:
-        rows = query(sql + " ORDER BY p.seq DESC LIMIT 500")
-    return jsonify([{**payout_json(r), "walletBalance": money(r["balance"])} for r in rows])
+        cond += " AND p.status = %s"
+        params += (status,)
+    # One status: oldest first, all of them (as before Phase 6). Every status: newest first, 500 by default.
+    limit, offset = paging(None if status in ("pending", "approved", "rejected") else 500)
+    total = query_one(f"SELECT COUNT(*) AS n FROM payout_requests p WHERE {cond}", params)["n"]
+    page, page_params = limit_sql(limit, offset)
+    order = "p.seq" if status in ("pending", "approved", "rejected") else "p.seq DESC"
+    rows = query(f"{sql} WHERE {cond} ORDER BY {order}{page}", (*params, *page_params))
+    items = [{**payout_json(r), "walletBalance": money(r["balance"])} for r in rows]
+    return list_response(items, total, limit, offset, filename="payouts", columns=PAYOUT_CSV,
+                         csv_rows=[{**i, "requested": local_text(r["requested_at"]), "decided": local_text(r["decided_at"])}
+                                   for i, r in zip(items, rows)])
+
+
+PAYOUT_CSV = [("id", "Request"), ("requested", "Requested (campus time)"), ("courierName", "Rider"), ("amount", "Amount (Rs)"),
+              ("status", "Status"), ("decided", "Decided (campus time)"), ("bankReference", "Bank reference"),
+              ("rejectReason", "Reason not approved")]
 
 
 def _locked_request(tx, payout_id: str):
@@ -364,9 +392,19 @@ def settle_vendor(vendor_id: str):
 def list_settlements():
     vendor_id = request.args.get("vendorId")
     sql = "SELECT s.*, v.name AS vendor_name FROM vendor_settlements s JOIN vendors v ON v.id = s.vendor_id"
-    rows = (query(sql + " WHERE s.vendor_id = %s ORDER BY s.seq DESC", (vendor_id,)) if vendor_id
-            else query(sql + " ORDER BY s.seq DESC LIMIT 500"))
-    return jsonify([settlement_json(r) for r in rows])
+    cond, params = period("all").where("s.created_at")
+    if vendor_id:
+        cond += " AND s.vendor_id = %s"
+        params += (vendor_id,)
+    limit, offset = paging(None if vendor_id else 500)
+    total = query_one(f"SELECT COUNT(*) AS n FROM vendor_settlements s WHERE {cond}", params)["n"]
+    page, page_params = limit_sql(limit, offset)
+    rows = query(f"{sql} WHERE {cond} ORDER BY s.seq DESC{page}", (*params, *page_params))
+    items = [settlement_json(r) for r in rows]
+    return list_response(items, total, limit, offset, filename="settlements",
+                         columns=[("paid", "Paid (campus time)"), ("vendorName", "Cafeteria"), ("amount", "Amount (Rs)"),
+                                  ("method", "Method"), ("reference", "Reference"), ("note", "Note")],
+                         csv_rows=[{**i, "paid": local_text(r["created_at"])} for i, r in zip(items, rows)])
 
 
 @bp.get("/cafeteria/finance")

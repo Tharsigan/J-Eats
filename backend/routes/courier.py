@@ -14,6 +14,9 @@ POST /api/courier/withdraw             {amount?} ask for a payout (default: the 
                                        -> {id, amount, status: "pending"}. An admin approves it and the
                                        money leaves the wallet then (routes/finance.py).
 GET  /api/courier/payouts              my payout requests, newest first
+
+Accepting, declining and losing a job (background.py) each write a job_offers row,
+which GET /api/courier/performance (routes/analytics.py) turns into an acceptance rate.
 """
 import secrets
 from datetime import datetime, time, timedelta, timezone
@@ -138,8 +141,11 @@ def accept_job(job_id: str):
         job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s FOR UPDATE", (job_id,))
         if not job or job["status"] != "open":
             return error(409, "This job was already taken by another rider.")
+        now = utcnow()
         tx.execute("UPDATE courier_jobs SET status = 'accepted', courier_id = %s, accepted_at = %s WHERE id = %s",
-                   (rider["id"], utcnow(), job_id))
+                   (rider["id"], now, job_id))
+        tx.execute("INSERT INTO job_offers (job_id, courier_id, response, created_at) VALUES (%s, %s, 'accepted', %s)",
+                   (job_id, rider["id"], now))
         order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
         if order:
             tx.execute("UPDATE orders SET courier_id = %s WHERE id = %s", (rider["id"], order["id"]))
@@ -159,7 +165,12 @@ def decline_job(job_id: str):
     with transaction() as tx:
         if not tx.query_one("SELECT id FROM courier_jobs WHERE id = %s", (job_id,)):
             return error(404, "Job not found.")
+        first = not tx.query_one("SELECT 1 FROM job_declines WHERE job_id = %s AND courier_id = %s FOR UPDATE",
+                                 (job_id, rider["id"]))
         tx.execute("INSERT IGNORE INTO job_declines (job_id, courier_id) VALUES (%s, %s)", (job_id, rider["id"]))
+        if first:  # declining the same job twice counts once
+            tx.execute("INSERT INTO job_offers (job_id, courier_id, response, created_at) VALUES (%s, %s, 'declined', %s)",
+                       (job_id, rider["id"], utcnow()))
         log_event(tx, "info", f"Rider {rider['name']} declined {job_id}")
     return jsonify(ok=True)
 
@@ -256,10 +267,14 @@ def _local_midnight_utc(days_back: int = 0) -> datetime:
 @require_role("courier")
 def stats():
     me = current_user()["id"]
-    done = query("SELECT payout, completed_at FROM courier_jobs WHERE courier_id = %s AND status = 'delivered'", (me,))
     today_start, week_start = _local_midnight_utc(), _local_midnight_utc(6)
-    today = [j for j in done if j["completed_at"] and j["completed_at"] >= today_start]
-    week = [j for j in done if j["completed_at"] and j["completed_at"] >= week_start]
+    done = query_one(
+        """SELECT COALESCE(SUM(CASE WHEN completed_at >= %s THEN payout END), 0) AS today,
+                  COUNT(CASE WHEN completed_at >= %s THEN 1 END) AS today_n,
+                  COALESCE(SUM(payout), 0) AS week, COUNT(*) AS week_n
+           FROM courier_jobs WHERE courier_id = %s AND status = 'delivered' AND completed_at >= %s""",
+        (today_start, today_start, me, week_start),
+    )
     wallet = query_one("SELECT balance FROM wallets WHERE user_id = %s", (me,))
     pending = query_one("SELECT COALESCE(SUM(amount), 0) AS n FROM payout_requests WHERE courier_id = %s AND status = 'pending'",
                         (me,))["n"]
@@ -270,10 +285,10 @@ def stats():
         (me, me),
     ))
     return jsonify(
-        today=money(sum(float(j["payout"]) for j in today)),
-        todayCount=len(today),
-        week=money(sum(float(j["payout"]) for j in week)),
-        weekCount=len(week),
+        today=money(done["today"]),
+        todayCount=int(done["today_n"]),
+        week=money(done["week"]),
+        weekCount=int(done["week_n"]),
         balance=money(wallet["balance"]) if wallet else 0,
         pendingPayout=money(pending),
         **courier_rating(query, me),

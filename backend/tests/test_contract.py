@@ -137,6 +137,7 @@ LIST_SHAPES = [
     ("admin", "/api/admin/approvals", "VerificationApplication"),
     ("admin", "/api/admin/ledger", "LedgerEntry"),
     ("admin", "/api/admin/logs", "SystemLog"),
+    ("admin", "/api/admin/couriers/performance", "CourierPerformanceRow"),
 ]
 
 OBJECT_SHAPES = [
@@ -148,6 +149,9 @@ OBJECT_SHAPES = [
     ("customer", "/api/admin/settings", "PlatformSettings"),
     ("cafeteria", "/api/cafeteria/vendor", "Vendor"),
     ("cafeteria", "/api/cafeteria/stats?range=week", "VendorStats"),
+    ("cafeteria", "/api/cafeteria/analytics?range=week", "CafeteriaAnalytics"),
+    ("courier", "/api/courier/performance", "CourierPerformance"),
+    ("admin", "/api/admin/analytics?range=all", "PlatformAnalytics"),
     ("courier", "/api/courier/stats", "RiderStats"),
     ("customer", "/api/me/preferences", "DietPreferences"),
     ("admin", "/api/admin/stats?range=week", "PlatformStats"),
@@ -198,6 +202,10 @@ PROTECTED = [
     ("GET", "/api/admin/ledger", {"admin"}),
     ("GET", "/api/admin/logs", {"admin"}),
     ("GET", "/api/admin/analytics/peak", {"admin"}),
+    ("GET", "/api/admin/analytics", {"admin"}),
+    ("GET", "/api/admin/couriers/performance", {"admin"}),
+    ("GET", "/api/cafeteria/analytics", {"cafeteria"}),
+    ("GET", "/api/courier/performance", {"courier"}),
     ("GET", "/api/admin/orders", {"admin"}),
     ("POST", "/api/admin/orders/x/status", {"admin"}),
     ("POST", "/api/admin/orders/x/cancel", {"admin"}),

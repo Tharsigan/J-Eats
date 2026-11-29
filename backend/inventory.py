@@ -6,11 +6,12 @@ by hand), and tells the cafeteria when stock drops to its low-stock threshold.
 
 Reasons: sale (order placed), cancel (order cancelled or rejected, stock goes
 back), restock / adjustment (the cafeteria edited the number), opening (the
-daily opening stock was applied by the background job).
+daily opening stock was applied by the background job), waste (the cafeteria
+threw food away; counted apart from corrections in the analytics).
 """
 from common import log_event, notify_vendor, utcnow
 
-REASONS = ("sale", "cancel", "restock", "adjustment", "opening")
+REASONS = ("sale", "cancel", "restock", "adjustment", "opening", "waste")
 
 
 def move_stock(tx, item_id: str, change: int, reason: str, *, order_id: str | None = None,

@@ -20,11 +20,12 @@ Every status change goes through order_flow.change_status.
 """
 import random
 import re
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
+import analytics
 import diet
 import finance
 import payments
@@ -42,6 +43,7 @@ from common import (
 )
 from db import query, query_one, transaction
 from inventory import move_stock
+from listing import Period, period
 from order_flow import ACTIVE, change_status, new_handover_code
 from serializers import iso
 
@@ -644,9 +646,6 @@ def reject_order(order_id: str):
 
 
 # ---------------------------------------------------------------- stats
-HOURS = ["08", "09", "10", "11", "12", "13", "14", "15", "16", "17"]
-
-
 def range_start_utc(rng: str) -> datetime:
     """Local midnight today (minus 6 or 29 days), as naive UTC for comparing with created_at."""
     now = local_now()
@@ -658,68 +657,45 @@ def range_start_utc(rng: str) -> datetime:
     return start.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def to_local(dt: datetime) -> datetime:
-    return dt.replace(tzinfo=timezone.utc).astimezone(local_now().tzinfo)
-
-
-def hour_buckets(rows: list[dict]) -> list[dict]:
-    counts = {h: 0 for h in HOURS}
-    for r in rows:
-        h = f"{to_local(r['created_at']).hour:02d}"
-        if h in counts:
-            counts[h] += 1
-    return [{"hour": h, "value": counts[h]} for h in HOURS]
-
-
 @bp.get("/cafeteria/stats")
 @require_role("cafeteria")
 def vendor_stats():
+    """The cafeteria Dashboard cards. Counted in MariaDB (Phase 6); same shape as before.
+
+    /cafeteria/analytics (routes/analytics.py) has prep times, stock turnover, waste and ratings.
+    """
     vid = _vendor_or_404()
-    rng = request.args.get("range", "today")
-    if rng not in ("today", "week", "month"):
-        rng = "today"
-    start = range_start_utc(rng)
-    all_orders = query("SELECT * FROM orders WHERE vendor_id = %s", (vid,))
-    in_range = [o for o in all_orders if o["created_at"] >= start]
-    live = [o for o in in_range if o["status"] != "cancelled"]
-    qty: dict[str, int] = {}
-    if live:
-        marks = ", ".join(["%s"] * len(live))
-        for l in query(f"SELECT item_id, qty FROM order_lines WHERE order_id IN ({marks})", tuple(o["id"] for o in live)):
-            qty[l["item_id"]] = qty.get(l["item_id"], 0) + l["qty"]
-    menu = {m["id"]: m for m in query("SELECT * FROM menu_items")}
-    best = sorted(qty.items(), key=lambda kv: -kv[1])[:3]
-    reviews = query(
-        "SELECT r.rating FROM reviews r JOIN menu_items m ON m.id = r.item_id WHERE m.vendor_id = %s", (vid,)
-    )
-    today = local_now().date()
-    days = []
-    for i in range(7):
-        d = today - timedelta(days=6 - i)
-        v = sum(
-            float(o["total"]) for o in all_orders if o["status"] != "cancelled" and to_local(o["created_at"]).date() == d
-        )
-        days.append({"d": d.strftime("%a"), "v": money(v)})
+    p = period("today")
+    t = analytics.totals(query, p, vid)
+    active = query_one("SELECT COUNT(*) AS n FROM orders WHERE vendor_id = %s AND status IN (%s, %s, %s, %s, %s)",
+                       (vid, *ACTIVE))["n"]
+    best = analytics.top_items(query, p, vid, limit=3)
+    menu = {m["id"]: m for m in query(
+        "SELECT id, image_url, price, stock FROM menu_items WHERE id IN (" + ", ".join(["%s"] * len(best)) + ")",
+        tuple(b["itemId"] for b in best))} if best else {}
+    reviews = query_one("""SELECT AVG(r.rating) AS avg, COUNT(*) AS n FROM reviews r JOIN menu_items m ON m.id = r.item_id
+                           WHERE m.vendor_id = %s""", (vid,))
+    week = analytics.trend(query, Period(None, None, local_now().date() - timedelta(days=6), local_now().date()), vid)
     return jsonify(
-        sales=money(sum(float(o["total"]) for o in live)),
-        completed=sum(1 for o in in_range if o["status"] == "delivered"),
-        active=sum(1 for o in all_orders if o["status"] in ACTIVE),
-        cancelled=sum(1 for o in in_range if o["status"] == "cancelled"),
-        total=len(in_range),
-        rating=(sum(r["rating"] for r in reviews) / len(reviews)) if reviews else 0,
-        reviewCount=len(reviews),
+        sales=t["revenue"],
+        completed=t["delivered"],
+        active=active,
+        cancelled=t["cancelled"],
+        total=t["orders"],
+        rating=float(reviews["avg"]) if reviews["n"] else 0,
+        reviewCount=int(reviews["n"]),
         **service_averages(query, [vid])[vid],
         bestsellers=[
             {
-                "itemId": i,
-                "name": menu[i]["name"] if i in menu else i,
-                "qty": q,
-                "image": (menu[i]["image_url"] if i in menu else None) or DEFAULT_IMAGE,
-                "price": money(menu[i]["price"]) if i in menu else 0,
-                "stock": menu[i]["stock"] if i in menu else 0,
+                "itemId": b["itemId"],
+                "name": b["name"],
+                "qty": b["qty"],
+                "image": (menu.get(b["itemId"], {}).get("image_url")) or DEFAULT_IMAGE,
+                "price": money(menu[b["itemId"]]["price"]) if b["itemId"] in menu else 0,
+                "stock": menu[b["itemId"]]["stock"] if b["itemId"] in menu else 0,
             }
-            for i, q in best
+            for b in best
         ],
-        byHour=hour_buckets(in_range),
-        byDay=days,
+        byHour=analytics.by_hour(query, p, vid),
+        byDay=[{"d": date.fromisoformat(d["date"]).strftime("%a"), "v": d["revenue"]} for d in week],
     )

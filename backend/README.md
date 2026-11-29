@@ -23,6 +23,8 @@ backend/
 ├── payments.py       # card payments: simulated, or the PayHere gateway
 ├── diet.py           # dietary labels on menu items and customer preferences
 ├── notifier.py       # notification types and categories, preferences, event emails, live-update signal
+├── analytics.py      # dashboard numbers added up in SQL (definitions at the top of the file)
+├── listing.py        # date filters, paging and CSV export for admin lists
 ├── routes/
 │   ├── __init__.py   # registers every route group under /api
 │   ├── health.py     # GET /api/health and GET /api/health/db
@@ -32,6 +34,7 @@ backend/
 │   ├── finance.py    # /api/admin/finance/*, payouts, settlements, promo codes, /api/cafeteria/finance
 │   ├── customer.py   # /api/me/preferences, /api/me/addresses, POST /api/orders/<id>/rating
 │   ├── stalls_admin.py # /api/admin/stalls (fundraising stalls)
+│   ├── analytics.py  # /api/admin/analytics, /api/cafeteria/analytics, courier performance
 │   └── ...           # menu, cafeteria, orders, courier, wallet, notifications, admin_ops
 ├── tests/            # pytest, runs against a throwaway database
 ├── uploads/          # uploaded documents (created automatically, gitignored)
@@ -130,7 +133,7 @@ Then open these in your browser:
 | URL | What you should see |
 | --- | --- |
 | http://localhost:5000/api/health | `{"status": "ok", ...}` - Flask is running |
-| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 39` (20 from schema.sql + 19 added by migrations, including `schema_migrations`), and row counts like `"users": 15` - MySQL is connected |
+| http://localhost:5000/api/health/db | `"status": "ok"`, `"table_count": 40` (20 from schema.sql + 20 added by migrations, including `schema_migrations`), and row counts like `"users": 15` - MySQL is connected |
 
 If `/api/health/db` shows `"status": "error"`, read the `message`:
 
@@ -214,7 +217,11 @@ their real password, `demo123` (the quick demo buttons do this for you).
 | DELETE | `/api/notifications/<id>`, `/api/notifications?read=true` | signed in | remove one, or every read one (without `?read=true`: all), from my list |
 | GET / PUT | `/api/notifications/preferences` | signed in | my in-app and email switches per category; PUT `{preferences: [{category, inApp?, email?}]}` |
 | POST / GET | `/api/notifications/stream-ticket`, `/api/notifications/stream?ticket=` | signed in / ticket | live updates by Server-Sent Events (see Phase 5) |
-| GET | `/api/admin/ledger`, `/admin/logs`, `/admin/stats`, `/admin/analytics/peak`, `/admin/orders` | admin | dashboards |
+| GET | `/api/admin/ledger`, `/admin/logs`, `/admin/stats`, `/admin/analytics/peak`, `/admin/orders` | admin | dashboards; the lists take date filters, `?limit=&offset=` and `?format=csv` (see Phase 6) |
+| GET | `/api/admin/analytics?range=\|from=&to=` | admin | totals, commission, daily trend, top items and categories, cancellations, prep and delivery times, ratings by cafeteria, new vs returning customers; `?format=csv` downloads the daily trend |
+| GET | `/api/cafeteria/analytics?range=` | cafeteria | my totals, prep times, stock sold / wasted / sell-through per item, ratings with star counts, busiest hours and days |
+| GET | `/api/courier/performance?range=` | rider | my deliveries, earnings, accept-to-deliver and trip times, on-time and acceptance rates, delivery rating |
+| GET | `/api/admin/couriers/performance?range=&sort=` | admin | every approved rider ranked (`deliveries`, `onTime`, `speed`, `rating`, `acceptance`, `earnings`); `?format=csv` |
 | POST | `/api/admin/orders/<id>/status`, `/api/admin/orders/<id>/cancel` | admin | `{status, note?}` one allowed step; `{reason}` cancel and refund any active order |
 | GET | `/api/admin/finance/summary?range=today\|week\|month\|all` | admin | sales (online, cash), refunds, top-ups, donations, commission, rider earnings, settlements, platform revenue, balances, pending payouts, reconciliation status |
 | GET | `/api/admin/finance/reconcile` | admin | every wallet, cafeteria, platform and stall balance checked against the ledger -> `{ok, checked, problems}` |
@@ -405,6 +412,46 @@ including old demo orders such as the seeded pre-order `JE-1043`.
   example `python background.py`) within `NOTIFY_STREAM_POLL_SECONDS`
   (default 3). Each open stream holds one server thread: `python app.py`
   handles that, and a production server must run with threads (Phase 7).
+
+### Analytics and courier performance (Phase 6)
+
+- **Counted in MariaDB.** `/admin/stats`, `/cafeteria/stats`, `/courier/stats`
+  and the new analytics endpoints add up with `GROUP BY`, `SUM` and `AVG`
+  instead of loading every order into Python. Migration 009 adds the indexes
+  they use. The older endpoints answer exactly the same shape as before.
+- **Definitions** are at the top of `analytics.py`. In short: revenue is the
+  total of orders that weren't cancelled; commission is what the ledger
+  booked for those orders; prep time is accepted to ready; delivery time is
+  the rider accepting to delivering; a delivery is **on time** within
+  `deliveryTargetMinutes` (admin setting, default 30) of accepting; a **new
+  customer** placed their first ever order in the period. Orders count in the
+  period they were placed. Days and hours are campus time.
+- **Acceptance rate** comes from `job_offers`: one row each time a rider
+  accepts, declines or loses a job (not collected in time). Rate =
+  accepted / (accepted + declined). Older jobs were copied in by migration 009.
+- **Waste.** On the Menu page, "Waste 1" takes one portion off and records it
+  as `waste` (API: `PATCH /cafeteria/inventory/<id>` with
+  `{stock, stockReason: "waste"}`). Waste is counted apart from corrections.
+  Sell-through is units sold / (stock at the start of the period + stock added).
+- **Date filters** on every analytics endpoint and admin list:
+  `?range=today|week|month|all` or `?from=2026-11-01&to=2026-11-30` (campus
+  dates, both included). A bad date answers 400.
+- **Paging** on `/admin/orders`, `/admin/users`, `/admin/logs`,
+  `/admin/ledger`, `/admin/payouts` and `/admin/settlements`: `?limit=&offset=`.
+  The answer is still a plain list; headers `X-Total-Count` and
+  `X-Next-Offset` say how many match and where the next page starts. Without
+  `limit` they return what they always did. Filters: orders `status`,
+  `vendorId`, `courierId`, `customerId`; users `role`, `status`,
+  `verification`; logs `level`.
+- **CSV.** Add `?format=csv` to those lists, `/admin/finance/transactions`,
+  `/admin/analytics` and `/admin/couriers/performance` for a spreadsheet of
+  every matching row (up to 50,000), times in campus time. Cells that start
+  like a formula are written as text. The Reports page has download buttons.
+- **Where it shows:** Admin Reports (totals, trend, top items, times,
+  cancellations, ratings by cafeteria, rider leaderboard, CSV), the cafeteria
+  Dashboard (kitchen performance card, cleanliness and delivery ratings) and
+  the rider Earnings page (performance card). In the browser demo (mock mode)
+  these extra cards are hidden.
 
 #### Card payments (PayHere)
 

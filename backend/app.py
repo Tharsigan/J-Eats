@@ -8,6 +8,7 @@ from flask_cors import CORS
 import auth
 import db
 from config import Config
+from listing import BadFilter
 from order_flow import FlowError
 from payments import GatewayNotConfigured
 from routes import register_routes
@@ -23,7 +24,7 @@ def create_app(config_class=Config) -> Flask:
         resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGINS"]}},
         allow_headers=["Content-Type", "Authorization"],
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        expose_headers=["X-Next-Before"],  # paging cursor on GET /api/notifications
+        expose_headers=["X-Next-Before", "X-Total-Count", "X-Next-Offset", "Content-Disposition"],  # paging and CSV downloads
     )
 
     auth.init_app(app)
@@ -34,6 +35,11 @@ def create_app(config_class=Config) -> Flask:
     @app.errorhandler(FlowError)
     def flow_error(exc: FlowError):
         return jsonify(error=str(exc)), exc.status
+
+    # A date filter, page size or other list option the caller got wrong (listing.py).
+    @app.errorhandler(BadFilter)
+    def bad_filter(exc: BadFilter):
+        return jsonify(error=str(exc)), 400
 
     # PAYMENT_GATEWAY=payhere without its settings: refuse card payments clearly (nothing is saved).
     @app.errorhandler(GatewayNotConfigured)
