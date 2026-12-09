@@ -33,33 +33,12 @@ from db import query, query_one, transaction
 from .stalls_admin import stall_open
 from order_flow import SYSTEM, FlowError, change_status
 from serializers import iso
+from wallet_views import txn_json, wallet_json
 
 bp = Blueprint("wallet", __name__)
 
 TOPUP_MIN = 100
 TOPUP_MAX = 50_000
-
-
-def txn_json(row: dict) -> dict:
-    out = {
-        "id": row["id"],
-        "label": row["label"],
-        "amount": money(row["amount"]),
-        "type": row["type"],
-        "at": iso(row["created_at"]),
-        "kind": row["kind"],
-        "ref": row["ref"],
-        "createdAt": iso(row["created_at"]),
-    }
-    return {k: v for k, v in out.items() if v is not None}
-
-
-def wallet_json(user_id: str) -> dict:
-    wallet = query_one("SELECT balance FROM wallets WHERE user_id = %s", (user_id,))
-    txns = query(
-        "SELECT * FROM wallet_transactions WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT 200", (user_id,)
-    )
-    return {"userId": user_id, "balance": money(wallet["balance"]) if wallet else 0, "txns": [txn_json(t) for t in txns]}
 
 
 def stall_json(row: dict) -> dict:

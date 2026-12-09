@@ -30,7 +30,8 @@ from db import query, query_one, transaction
 from listing import CSV_MAX, csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
 from serializers import iso
 
-from .courier import payout_json
+from courier_views import payout_json
+
 from .orders import range_start_utc
 
 bp = Blueprint("finance", __name__)

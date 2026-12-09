@@ -42,47 +42,15 @@ from db import query, query_one, transaction
 from order_flow import change_status
 from serializers import iso
 
-from .customer import courier_rating
-from .orders import actor_of, orders_json
+from courier_views import courier_stats, jobs_json, payout_json
+from order_views import courier_rating
+
+from .orders import actor_of
 
 bp = Blueprint("courier", __name__)
 
 ACTIVE_JOB = ("accepted", "picked")
 MAX_HANDOVER_ATTEMPTS = 5
-
-
-def jobs_json(rows: list[dict], q=query) -> list[dict]:
-    if not rows:
-        return []
-    ids = [r["id"] for r in rows]
-    marks = ", ".join(["%s"] * len(ids))
-    declined: dict[str, list[str]] = {}
-    for d in q(f"SELECT job_id, courier_id FROM job_declines WHERE job_id IN ({marks})", tuple(ids)):
-        declined.setdefault(d["job_id"], []).append(d["courier_id"])
-    order_ids = tuple({r["order_id"] for r in rows})
-    omarks = ", ".join(["%s"] * len(order_ids))
-    orders = {o["id"]: o for o in orders_json(q(f"SELECT * FROM orders WHERE id IN ({omarks})", order_ids), q)}
-    out = []
-    for r in rows:
-        order = orders.get(r["order_id"])
-        job = {
-            "id": r["id"],
-            "from": r["pickup_from"],
-            "to": r["drop_to"],
-            "payout": money(r["payout"]),
-            "distanceM": r["distance_m"],
-            "items": r["items"],
-            "status": r["status"],
-            "orderId": r["order_id"],
-            "courierId": r["courier_id"],
-            "declinedBy": declined.get(r["id"], []),
-            "createdAt": iso(r["created_at"]),
-            "completedAt": iso(r["completed_at"]),
-            "customerName": order["customerName"] if order else None,
-            "order": order,
-        }
-        out.append({k: v for k, v in job.items() if v is not None})
-    return out
 
 
 def _is_online(user_id: str, q=query_one) -> bool:
@@ -257,58 +225,17 @@ def set_status():
     return jsonify(online)
 
 
-def _local_midnight_utc(days_back: int = 0) -> datetime:
-    now = local_now()
-    start = datetime.combine(now.date(), time.min, tzinfo=now.tzinfo) - timedelta(days=days_back)
-    return start.astimezone(timezone.utc).replace(tzinfo=None)
-
-
 @bp.get("/courier/stats")
 @require_role("courier")
 def stats():
     me = current_user()["id"]
-    today_start, week_start = _local_midnight_utc(), _local_midnight_utc(6)
-    done = query_one(
-        """SELECT COALESCE(SUM(CASE WHEN completed_at >= %s THEN payout END), 0) AS today,
-                  COUNT(CASE WHEN completed_at >= %s THEN 1 END) AS today_n,
-                  COALESCE(SUM(payout), 0) AS week, COUNT(*) AS week_n
-           FROM courier_jobs WHERE courier_id = %s AND status = 'delivered' AND completed_at >= %s""",
-        (today_start, today_start, me, week_start),
-    )
-    wallet = query_one("SELECT balance FROM wallets WHERE user_id = %s", (me,))
-    pending = query_one("SELECT COALESCE(SUM(amount), 0) AS n FROM payout_requests WHERE courier_id = %s AND status = 'pending'",
-                        (me,))["n"]
     history = jobs_json(query(
         """SELECT * FROM courier_jobs j
            WHERE j.courier_id = %s OR EXISTS (SELECT 1 FROM job_declines d WHERE d.job_id = j.id AND d.courier_id = %s)
            ORDER BY COALESCE(j.completed_at, j.created_at) DESC, j.id DESC""",
         (me, me),
     ))
-    return jsonify(
-        today=money(done["today"]),
-        todayCount=int(done["today_n"]),
-        week=money(done["week"]),
-        weekCount=int(done["week_n"]),
-        balance=money(wallet["balance"]) if wallet else 0,
-        pendingPayout=money(pending),
-        **courier_rating(query, me),
-        history=history,
-    )
-
-
-def payout_json(row: dict) -> dict:
-    out = {
-        "id": row["id"],
-        "courierId": row["courier_id"],
-        "courierName": row.get("courier_name"),
-        "amount": money(row["amount"]),
-        "status": row["status"],
-        "bankReference": row["bank_reference"],
-        "rejectReason": row["reject_reason"],
-        "requestedAt": iso(row["requested_at"]),
-        "decidedAt": iso(row["decided_at"]),
-    }
-    return {k: v for k, v in out.items() if v is not None}
+    return jsonify(**courier_stats(me), **courier_rating(query, me), history=history)
 
 
 @bp.post("/courier/withdraw")

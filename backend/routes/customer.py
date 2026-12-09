@@ -19,6 +19,7 @@ import diet
 from auth import current_user, require_role
 from common import error, log_event, new_id, notify, notify_vendor, short_name, utcnow
 from db import query, transaction
+from order_views import courier_rating, service_rating_json
 from serializers import iso
 
 bp = Blueprint("customer", __name__)
@@ -218,16 +219,6 @@ def address_for_checkout(tx, user_id: str, address_id) -> dict | None:
 
 
 # ---------------------------------------------------------------- service ratings
-def service_rating_json(row: dict) -> dict:
-    out = {
-        "deliveryRating": row["delivery_rating"],
-        "cleanlinessRating": row["cleanliness_rating"],
-        "comment": row["comment"] or "",
-        "createdAt": iso(row["created_at"]),
-    }
-    return {k: v for k, v in out.items() if v is not None}
-
-
 def _stars(body: dict, key: str, label: str) -> int | None:
     value = body.get(key)
     if value in (None, "", 0):
@@ -285,12 +276,6 @@ def rate_order(order_id: str):
                   + (f" · delivery {delivery}/5" if delivery else "") + (f" · cleanliness {cleanliness}/5" if cleanliness else ""))
         row = tx.query_one("SELECT * FROM service_ratings WHERE order_id = %s", (order_id,))
     return jsonify(service_rating_json(row)), 201
-
-
-def courier_rating(q, courier_id: str) -> dict:
-    row = q("""SELECT AVG(delivery_rating) AS avg, COUNT(delivery_rating) AS n FROM service_ratings
-               WHERE courier_id = %s AND delivery_rating IS NOT NULL""", (courier_id,))[0]
-    return {"deliveryRating": round(float(row["avg"]), 1) if row["n"] else None, "deliveryRatingCount": int(row["n"])}
 
 
 __all__ = ["bp", "address_for_checkout", "address_json", "courier_rating", "service_rating_json"]
