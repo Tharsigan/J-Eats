@@ -2,12 +2,25 @@
 
 import { DocumentUploadField } from "@/components/auth/DocumentUploadField";
 import { PendingVerification } from "@/components/auth/PendingVerification";
+import { TextField } from "@/components/auth/TextField";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { registerWithDocuments } from "@/lib/api/auth";
+import { useFieldErrors } from "@/lib/hooks/useFieldErrors";
 import type { CustomerSubRole } from "@/lib/types";
+import {
+  checkDocument,
+  checkEmail,
+  checkIdNumber,
+  checkName,
+  checkPassword,
+  checkRequired,
+  collectErrors,
+  MIN_PASSWORD,
+  summarize,
+} from "@/lib/validation/registration";
 import { useState } from "react";
 
 const COPY: Record<
@@ -45,26 +58,33 @@ export default function CustomerRegisterPage() {
   const [extra, setExtra] = useState("");
   const [doc, setDoc] = useState<File | null>(null);
   const [error, setError] = useState("");
+  const fields = useFieldErrors();
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   async function submit() {
     setError("");
-    if (!name || !email || password.length < 6 || !idNumber || !doc || (copy.extraLabel && !extra)) {
-      setError("Complete all required fields and attach a verification document.");
-      return;
-    }
+    const errors = collectErrors({
+      name: checkName(name),
+      email: checkEmail(email),
+      password: checkPassword(password),
+      idNumber: checkIdNumber(idNumber, copy.idLabel),
+      extra: copy.extraLabel ? checkRequired(extra, copy.extraLabel) : undefined,
+      doc: checkDocument(doc, copy.docLabel),
+    });
+    fields.setErrors(errors);
+    if (Object.keys(errors).length) return;
     setBusy(true);
     try {
       const form = new FormData();
       form.set("role", "customer");
-      form.set("name", name);
-      form.set("email", email);
+      form.set("name", name.trim());
+      form.set("email", email.trim());
       form.set("password", password);
-      form.set("idNumber", idNumber);
+      form.set("idNumber", idNumber.trim());
       form.set("customerSubRole", subRole);
-      if (extra) form.set("extra", extra);
-      form.set("verificationDoc", doc);
+      if (extra.trim()) form.set("extra", extra.trim());
+      form.set("verificationDoc", doc!);
       form.set("verificationDocKind", copy.docLabel);
       await registerWithDocuments(form);
       setSubmitted(true);
@@ -78,13 +98,14 @@ export default function CustomerRegisterPage() {
   return (
     <AuthShell>
       {submitted ? (
-        <PendingVerification loginHref="/login/customer" email={email} />
+        <PendingVerification loginHref="/login/customer" email={email.trim()} />
       ) : (
         <Card className="p-8">
           <h1 className="text-3xl font-bold tracking-tight">Customer registration</h1>
           <p className="mt-2 text-sm text-muted">Campus ID verification is required before you can order.</p>
           <form
             className="mt-6 space-y-4"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
@@ -93,9 +114,12 @@ export default function CustomerRegisterPage() {
             <SegmentedControl
               value={subRole}
               onChange={(value) => {
+                // Clicking the type that is already selected must not drop the uploaded document.
+                if (value === subRole) return;
                 setSubRole(value);
                 setExtra("");
                 setDoc(null);
+                fields.setErrors({});
               }}
               options={[
                 { value: "student", label: "Student" },
@@ -103,35 +127,82 @@ export default function CustomerRegisterPage() {
                 { value: "non-academic", label: "Non-Academic Staff" },
               ]}
             />
-            <label className="block text-sm font-semibold">
-              Full name
-              <input className="field mt-1" value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label className="block text-sm font-semibold">
-              Email
-              <input className="field mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <label className="block text-sm font-semibold">
-              Password
-              <input className="field mt-1" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            </label>
-            <label className="block text-sm font-semibold">
-              {copy.idLabel}
-              <input className="field mt-1" value={idNumber} onChange={(e) => setIdNumber(e.target.value)} />
-            </label>
+            <TextField
+              id="name"
+              label="Full name"
+              autoComplete="name"
+              value={name}
+              error={fields.errors.name}
+              onValueChange={(v) => {
+                setName(v);
+                fields.clear("name");
+              }}
+            />
+            <TextField
+              id="email"
+              label="Email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              error={fields.errors.email}
+              onValueChange={(v) => {
+                setEmail(v);
+                fields.clear("email");
+              }}
+            />
+            <TextField
+              id="password"
+              label="Password"
+              hint={`At least ${MIN_PASSWORD} characters`}
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              error={fields.errors.password}
+              onValueChange={(v) => {
+                setPassword(v);
+                fields.clear("password");
+              }}
+            />
+            <TextField
+              id="idNumber"
+              label={copy.idLabel}
+              value={idNumber}
+              error={fields.errors.idNumber}
+              onValueChange={(v) => {
+                setIdNumber(v);
+                fields.clear("idNumber");
+              }}
+            />
             {copy.extraLabel && (
-              <label className="block text-sm font-semibold">
-                {copy.extraLabel}
-                <input
-                  className="field mt-1"
-                  placeholder={copy.extraHint}
-                  value={extra}
-                  onChange={(e) => setExtra(e.target.value)}
-                />
-              </label>
+              <TextField
+                id="extra"
+                label={copy.extraLabel}
+                placeholder={copy.extraHint}
+                value={extra}
+                error={fields.errors.extra}
+                onValueChange={(v) => {
+                  setExtra(v);
+                  fields.clear("extra");
+                }}
+              />
             )}
-            <DocumentUploadField label={copy.docLabel} hint={copy.docHint} file={doc} onChange={setDoc} />
-            {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
+            <DocumentUploadField
+              key={subRole}
+              label={copy.docLabel}
+              hint={copy.docHint}
+              file={doc}
+              error={fields.errors.doc}
+              onChange={(file) => {
+                setDoc(file);
+                fields.clear("doc");
+              }}
+            />
+            {fields.hasErrors && (
+              <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">
+                {summarize(fields.errors)}
+              </p>
+            )}
+            {error && <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
             <Button type="submit" disabled={busy}>
               {busy ? "Submitting…" : "Submit for verification"}
             </Button>

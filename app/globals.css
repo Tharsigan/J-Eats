@@ -98,6 +98,22 @@ body {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
 }
 
+.field[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+
+.field[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+}
+
+.field-error {
+  color: #b91c1c;
+}
+
+.dark .field-error {
+  color: #fda4af;
+}
+
 .note-ok {
   background: #e8f6ec;
   color: #146c34;
