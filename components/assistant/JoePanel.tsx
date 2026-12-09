@@ -1,0 +1,338 @@
+"use client";
+
+import { JoeActions, JoeCard } from "./JoeCards";
+import { JoePrivacyNotice } from "./JoePrivacyNotice";
+import { JoeText } from "./JoeText";
+import { Button } from "@/components/ui/Button";
+import { sendAssistantFeedback } from "@/lib/api/assistant";
+import { useJoeStore } from "@/lib/stores/assistant";
+import type { AssistantMessage } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { History, MessageSquarePlus, Send, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+function time(iso: string) {
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+function Feedback({ message }: { message: AssistantMessage }) {
+  const setFeedback = useJoeStore((s) => s.setFeedback);
+  if (message.id.startsWith("local-") || message.status !== "ok") return null;
+  const rate = (rating: "up" | "down") => {
+    setFeedback(message.id, rating);
+    void sendAssistantFeedback(message.id, rating).catch(() => {});
+  };
+  return (
+    <div className="flex items-center gap-1 text-muted">
+      <button
+        type="button"
+        aria-label="Helpful"
+        aria-pressed={message.feedback === "up"}
+        onClick={() => rate("up")}
+        className={cn("rounded-full p-1 hover:text-brand", message.feedback === "up" && "text-brand")}
+      >
+        <ThumbsUp className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label="Not helpful"
+        aria-pressed={message.feedback === "down"}
+        onClick={() => rate("down")}
+        className={cn("rounded-full p-1 hover:text-rose-600", message.feedback === "down" && "text-rose-600")}
+      >
+        <ThumbsDown className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function Bubble({ message, last, onAsk, onNavigate }: {
+  message: AssistantMessage;
+  last: boolean;
+  onAsk: (text: string) => void;
+  onNavigate: () => void;
+}) {
+  if (message.role === "user") {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <div
+          title={time(message.createdAt)}
+          className={cn(
+            "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-brand px-3.5 py-2 text-sm text-white",
+            message.status === "error" && "opacity-60",
+          )}
+        >
+          {message.text}
+        </div>
+        {message.redacted && (
+          <span className="text-[11px] text-muted">Personal details were removed from your message.</span>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <div title={time(message.createdAt)} className="max-w-[92%] rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-2.5 text-sm">
+        <JoeText text={message.text} />
+      </div>
+      {!!message.cards?.length && (
+        <div className="flex w-full flex-col gap-2">
+          {message.cards.map((c) => (
+            <JoeCard key={`${c.kind}-${c.id}`} card={c} onNavigate={onNavigate} />
+          ))}
+        </div>
+      )}
+      {!!message.actions?.length && <JoeActions actions={message.actions} onNavigate={onNavigate} />}
+      {!!message.sources?.length && (
+        <p className="text-[11px] text-muted">From J-Eats help: {message.sources.map((s) => s.section).join(" · ")}</p>
+      )}
+      <Feedback message={message} />
+      {last && !!message.suggestions?.length && (
+        <div className="flex flex-wrap gap-2">
+          {message.suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onAsk(s)}
+              className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:border-brand/40 hover:text-brand"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Typing() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="flex items-center gap-2" role="status" aria-live="polite">
+      <span className="flex gap-1 rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-3">
+        {[0, 150, 300].map((d) => (
+          <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />
+        ))}
+      </span>
+      <span className="text-xs text-muted">{slow ? "Still checking…" : "Joe is thinking"}</span>
+    </div>
+  );
+}
+
+export function JoePanel({ onClose }: { onClose: () => void }) {
+  const pathname = usePathname();
+  const s = useJoeStore();
+  const [text, setText] = useState("");
+  const [menu, setMenu] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const max = s.status?.maxMessageChars ?? 1000;
+  const accepted = !!s.status?.noticeAccepted;
+  const { loadStarters, loadRecent } = s;
+
+  useEffect(() => {
+    if (!accepted) return;
+    void loadStarters();
+    void loadRecent();
+  }, [accepted, loadStarters, loadRecent]);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, [accepted]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [s.messages.length, s.sending, s.failure]);
+
+  const ask = (value: string) => {
+    if (!value.trim() || s.sending || value.length > max) return;
+    setText("");
+    void s.send(value, pathname);
+  };
+
+  const confirmDelete = async (all: boolean) => {
+    setMenu(false);
+    const msg = all ? "Delete all your chats with Joe? This can't be undone." : "Delete this chat? This can't be undone.";
+    if (!window.confirm(msg)) return;
+    await (all ? s.deleteAll() : s.deleteCurrent());
+  };
+
+  return (
+    <section
+      role="dialog"
+      aria-label="Joe, the J-Eats assistant"
+      className="fixed inset-0 z-50 flex flex-col bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-8rem)] sm:w-[380px] sm:rounded-[1.4rem] sm:border sm:border-border sm:shadow-[var(--shadow)]"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      <header className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">J</span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block text-sm font-bold">Joe</span>
+          <span className="block text-xs text-muted">J-Eats assistant</span>
+        </span>
+        {accepted && (
+          <>
+            <button type="button" aria-label="New chat" title="New chat" onClick={s.newChat} className="rounded-full p-2 hover:bg-surface-2">
+              <MessageSquarePlus className="h-4 w-4" />
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Recent chats"
+                aria-expanded={menu}
+                title="Recent chats"
+                onClick={() => setMenu((v) => !v)}
+                className="rounded-full p-2 hover:bg-surface-2"
+              >
+                <History className="h-4 w-4" />
+              </button>
+              {menu && (
+                <div className="absolute right-0 top-10 z-10 w-64 rounded-2xl border border-border bg-surface p-2 text-sm shadow-[var(--shadow)]">
+                  <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Recent chats</p>
+                  {s.recent.length === 0 && <p className="px-2 py-1 text-xs text-muted">No chats yet.</p>}
+                  <div className="max-h-56 overflow-y-auto">
+                    {s.recent.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setMenu(false);
+                          void s.openConversation(c.id);
+                        }}
+                        className={cn(
+                          "block w-full truncate rounded-xl px-2 py-1.5 text-left hover:bg-surface-2",
+                          c.id === s.conversationId && "text-brand",
+                        )}
+                      >
+                        {c.title}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-1 border-t border-border pt-1">
+                    {s.conversationId && (
+                      <button type="button" onClick={() => void confirmDelete(false)} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-rose-600 hover:bg-surface-2">
+                        <Trash2 className="h-3.5 w-3.5" /> Delete this chat
+                      </button>
+                    )}
+                    <button type="button" onClick={() => void confirmDelete(true)} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-rose-600 hover:bg-surface-2">
+                      <Trash2 className="h-3.5 w-3.5" /> Delete all my chats
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-2 hover:bg-surface-2">
+          <X className="h-4 w-4" />
+        </button>
+      </header>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {!accepted ? (
+          <JoePrivacyNotice onAccept={s.acceptNotice} />
+        ) : (
+          <>
+            {s.messages.length === 0 && (
+              <div className="space-y-3">
+                <p className="text-sm">
+                  Hi, I&apos;m Joe. Ask me about food on campus, your orders, payments or how J-Eats works. I answer in
+                  English and Tamil, and Sinhala in beta.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {s.starters.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => ask(q)}
+                      className="rounded-full border border-border bg-surface-2/60 px-3 py-1.5 text-xs hover:border-brand/40 hover:text-brand"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {s.messages.map((m, i) => (
+              <Bubble
+                key={m.id}
+                message={m}
+                last={i === s.messages.length - 1 && !s.sending}
+                onAsk={ask}
+                onNavigate={onClose}
+              />
+            ))}
+            {s.sending && <Typing />}
+            {s.failure && (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                <p>{s.failure.message}</p>
+                {s.failure.canRetry && (
+                  <button
+                    type="button"
+                    className="mt-1 font-semibold underline"
+                    onClick={() => void s.send(s.failure!.text, pathname, s.failure!.clientMessageId)}
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
+            <div ref={endRef} />
+          </>
+        )}
+      </div>
+
+      {accepted && (
+        <form
+          className="border-t border-border px-3 py-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(text);
+          }}
+        >
+          <div className="flex items-end gap-2">
+            <textarea
+              ref={inputRef}
+              value={text}
+              rows={1}
+              maxLength={max}
+              placeholder="Ask Joe…"
+              aria-label="Message Joe"
+              onChange={(e) => {
+                setText(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  ask(text);
+                }
+              }}
+              className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-brand"
+            />
+            <Button type="submit" size="sm" aria-label="Send" disabled={s.sending || !text.trim()} className="h-10 w-10 px-0">
+              <Send className="h-4 w-4" />
+            </Button>
+          </div>
+          {text.length > max - 100 && (
+            <p className="mt-1 text-right text-[11px] text-muted">
+              {text.length} / {max}
+            </p>
+          )}
+        </form>
+      )}
+    </section>
+  );
+}

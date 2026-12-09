@@ -20,7 +20,8 @@ export type LiveFeature =
   | "orders"
   | "courier"
   | "notifications"
-  | "admin";
+  | "admin"
+  | "assistant";
 const LIVE_FEATURES = new Set(
   (process.env.NEXT_PUBLIC_LIVE_FEATURES ?? "")
     .split(",")
@@ -42,6 +43,10 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** The API's short error code, when it sends one (e.g. "privacy_notice_required"). */
+    public code?: string,
+    /** Seconds to wait, from a 429's Retry-After header. */
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -72,23 +77,27 @@ async function send(path: string, init: RequestInit = {}) {
   if (!res.ok) {
     const text = await res.text();
     let message = text || res.statusText;
+    let code: string | undefined;
     try {
-      const body = JSON.parse(text) as { error?: string; message?: string };
+      const body = JSON.parse(text) as { error?: string; message?: string; code?: string };
       message = body.error || body.message || message;
+      code = body.code;
     } catch {
       // not JSON: keep the raw text
     }
-    throw new ApiError(res.status, message);
+    const retry = Number(res.headers.get("Retry-After"));
+    throw new ApiError(res.status, message, code, Number.isFinite(retry) && retry > 0 ? retry : undefined);
   }
   return res;
 }
 
 /** Flask-ready fetch wrapper. Swap USE_MOCKS off to hit the real REST API. */
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}, opts: { quiet?: boolean } = {}): Promise<T> {
   const res = await send(path, init);
   const data = (await res.json()) as T;
   // Like the mock database's change event: a successful write refreshes every view that uses useApi().
-  if ((init.method ?? "GET").toUpperCase() !== "GET" && typeof window !== "undefined") {
+  // `quiet` writes (Joe's chat) change nothing other views show, so they skip it.
+  if (!opts.quiet && (init.method ?? "GET").toUpperCase() !== "GET" && typeof window !== "undefined") {
     window.dispatchEvent(new Event(DB_EVENT));
   }
   return data;

@@ -321,3 +321,27 @@ def test_message_text_never_reaches_logs(client, customer_headers, fake_gemini, 
         ask(client, customer_headers, conv, f"question {marker}")
     assert caplog.records, "expected Joe to log the request"
     assert all(marker not in r.getMessage() for r in caplog.records)
+
+
+# ---------------------------------------------------------------- contract with lib/types.ts
+def test_reply_and_conversation_match_frontend_types(client, customer_headers, fake_gemini):
+    from test_contract import assert_shape
+
+    conv = joe_ready(client, customer_headers)
+    fake_gemini.script([call("search_menu", max_price=500), call("get_my_order", order_id="JE-1042"),
+                        call("get_my_wallet"), call("list_cafeterias")],
+                       answer("Here.", refs=[{"kind": "item", "id": "m_rolls"}, {"kind": "order", "id": "JE-1042"},
+                                             {"kind": "wallet", "id": "w"}, {"kind": "vendor", "id": "v_fc"}]))
+    reply = ask(client, customer_headers, conv, "everything").get_json()
+    assert_shape(reply, "AssistantReply", "reply")
+    names = {"item": "AssistantItemCard", "order": "AssistantOrderCard", "wallet": "AssistantWalletCard",
+             "vendor": "AssistantVendorCard"}
+    assert {c["kind"] for c in reply["cards"]} == set(names)
+    for card in reply["cards"]:
+        assert_shape(card, names[card["kind"]], card["kind"])
+    full = client.get(f"/api/ai/conversations/{conv}", headers=customer_headers).get_json()
+    assert_shape(full, "AssistantConversation", "conversation")
+    for m in full["messages"]:
+        assert_shape(m, "AssistantMessage", m["role"])
+    for c in client.get("/api/ai/conversations", headers=customer_headers).get_json():
+        assert_shape(c, "AssistantConversationSummary", "summary")

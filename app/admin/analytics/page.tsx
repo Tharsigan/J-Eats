@@ -1,5 +1,6 @@
 "use client";
 
+import { JoeUsageCard } from "@/components/admin/JoeUsageCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -44,6 +45,7 @@ export default function AnalyticsPage() {
           </Button>
         ))}
       </div>
+      <JoeUsageCard range={range} />
       <Card>
         <p className="mb-6 text-sm text-muted">Orders by hour · {s?.orders.total ?? 0} orders</p>
         <div className="flex h-48 items-end gap-2">

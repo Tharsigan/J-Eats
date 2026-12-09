@@ -160,6 +160,8 @@ OBJECT_SHAPES = [
     ("admin", "/api/admin/finance/summary?range=all", "FinanceSummary"),
     ("admin", "/api/admin/finance/reconcile", "ReconcileResult"),
     ("cafeteria", "/api/cafeteria/finance", "CafeteriaFinance"),
+    ("customer", "/api/ai/status", "AssistantStatus"),
+    ("admin", "/api/admin/ai/usage?range=week", "AssistantUsage"),
 ]
 
 

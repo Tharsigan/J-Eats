@@ -19,6 +19,7 @@ the SDK's own message (which can echo the prompt) is never kept.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 
 from flask import current_app
@@ -29,6 +30,7 @@ log = logging.getLogger("jeats.assistant")
 for _name in ("google_genai", "google.genai", "httpx", "httpcore", "httpx2"):
     logging.getLogger(_name).setLevel(logging.WARNING)
 
+RETRY_DELAY_S = 1.5
 BLOCK_REASONS = {"SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "RECITATION"}
 
 
@@ -125,10 +127,18 @@ class _RealSession:
             max_output_tokens=self.max_tokens,
             temperature=0.2,
         )
-        try:
-            resp = self.client.models.generate_content(model=self.model, contents=self.contents, config=config)
-        except Exception as exc:  # noqa: BLE001 - every failure becomes a GeminiError without its message
-            raise _classify(exc) from None
+        resp = None
+        for attempt in (1, 2):
+            try:
+                resp = self.client.models.generate_content(model=self.model, contents=self.contents, config=config)
+                break
+            except Exception as exc:  # noqa: BLE001 - every failure becomes a GeminiError without its message
+                err = _classify(exc)
+                # Google's "model is busy" 503s are usually gone a moment later: one retry, no more.
+                if attempt == 1 and err.code == "server" and err.status == 503:
+                    time.sleep(RETRY_DELAY_S)
+                    continue
+                raise err from None
         turn = Turn()
         usage = getattr(resp, "usage_metadata", None)
         if usage:
