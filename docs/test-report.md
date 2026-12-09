@@ -1,9 +1,15 @@
 # J Eats test report
 
 **System:** J Eats (Japura Eats) smart campus cafeteria system
-**Build tested:** `main` at commit `866d8a8` (merge of pull request #18)
-**Test date:** 29 November 2026
-**Result:** 401 automated backend tests passed, 0 failed, 0 skipped. Frontend type check, lint and production build passed. 16 manual API checks against a live server gave the expected result.
+**Build tested:** `main` at commit `866d8a8` (merge of pull request #18) on 29 November 2026; backend results in §4 and §4.2 updated for the Joe assistant (pull request #20) on 9 December 2026
+**Test date:** 29 November 2026, updated 9 December 2026
+**Result:** 29 Nov: 401 automated backend tests passed, 0 failed, 0 skipped; frontend type check, lint and production build passed; 16 manual API checks against a live server gave the expected result. 9 Dec (with Joe): 490 automated backend tests passed, 0 failed, 0 skipped.
+
+> **Current testing documentation is in [`docs/testing/`](testing/README.md).**
+> It has the test plan, all test cases (the IDs below are kept), the
+> 9 Dec 2026 execution report for commit `0d34a92`, the bug report and the
+> requirement traceability matrix. This report is kept as the record of the
+> earlier runs.
 
 ---
 
@@ -220,8 +226,10 @@ observed; every case below passed.
 
 ## 6. Manual API checks against a running server
 
-The API was started with `python app.py` against a fresh `j_eats` database
-(schema, seed, 9 migrations) and called with `curl`.
+These checks were run on 29 November 2026 at commit `866d8a8`, before the Joe
+update. The API was started with `python app.py` against a fresh `j_eats`
+database (schema, seed and the 9 migrations that existed then; there are 10
+now) and called with `curl`.
 
 | # | Request | Expected | Actual | Result |
 | --- | --- | --- | --- | --- |
@@ -276,7 +284,8 @@ No test failed in this run, so no new defects were raised. Observations:
 
 The backend meets its specified behaviour for login, ordering, delivery,
 payments, ledger, inventory, notifications and analytics: all 401 tests
-pass on MariaDB 10.11, the migrations apply cleanly and are repeatable, and
+passed on MariaDB 10.11 on 29 November, and all 490 tests (with Joe) on
+9 December, the migrations apply cleanly and are repeatable, and
 the frontend compiles, lints and builds. The remaining risk is in what is
 not yet tested: real payments, real email, deployment and browser-level UI
 tests.

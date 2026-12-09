@@ -15,7 +15,7 @@ accounts, run the money side and read analytics.
 | Backend | Python Flask 3.1 REST API (`backend/`) |
 | Database | MariaDB 10.5+ / MySQL (XAMPP works), 40 tables |
 | Payments | Simulated by default; PayHere optional |
-| Tests | 401 pytest tests on MariaDB, GitHub Actions CI |
+| Tests | 490 pytest tests on MariaDB, GitHub Actions CI ([testing docs](docs/testing/README.md)) |
 
 ![Architecture](docs/images/architecture.png)
 
@@ -155,7 +155,9 @@ TEST_DB_PORT=3307 TEST_DB_USER=root TEST_DB_PASSWORD= pytest
 The suite builds and drops its own `j_eats_test` database and never touches
 `j_eats`. GitHub Actions runs it on every pull request and push to `main`.
 Frontend checks: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
-Results are in the [test report](docs/test-report.md).
+Results are in the [testing documentation](docs/testing/README.md) (test plan,
+test cases, execution report, bug report, traceability matrix) and the
+earlier [test report](docs/test-report.md).
 
 ## Repository layout
 
