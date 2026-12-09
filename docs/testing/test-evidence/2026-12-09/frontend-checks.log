@@ -1,0 +1,82 @@
+$ npx tsc --noEmit
+(exit code 0, no output)
+
+$ npm run lint
+
+> j-eats@0.1.0 lint
+> eslint app components lib proxy.ts
+
+(exit code 0, no problems reported)
+
+$ npm run build
+
+> j-eats@0.1.0 build
+> next build
+
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 44ms
+
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 4.2s
+  Running TypeScript ...
+  Finished TypeScript in 5.0s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/41) ...
+  Generating static pages using 3 workers (10/41) 
+  Generating static pages using 3 workers (20/41) 
+  Generating static pages using 3 workers (30/41) 
+✓ Generating static pages using 3 workers (41/41) in 435ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ○ /admin
+├ ○ /admin/analytics
+├ ○ /admin/finance
+├ ○ /admin/ledger
+├ ○ /admin/logs
+├ ○ /admin/users
+├ ○ /cafeteria
+├ ○ /cafeteria/earnings
+├ ○ /cafeteria/menu
+├ ○ /cafeteria/orders
+├ ○ /cafeteria/queue
+├ ○ /courier
+├ ○ /courier/earnings
+├ ○ /courier/jobs
+├ ○ /courier/navigate
+├ ○ /customer
+├ ƒ /customer/explore
+├ ƒ /customer/food/[id]
+├ ○ /customer/map
+├ ○ /customer/orders
+├ ○ /customer/pre-orders
+├ ○ /customer/profile
+├ ○ /customer/reviews
+├ ○ /customer/stalls
+├ ○ /customer/track
+├ ○ /customer/wallet
+├ ƒ /explore
+├ ƒ /food/[id]
+├ ○ /forgot-password
+├ ○ /login
+├ ○ /login/admin
+├ ○ /login/cafeteria
+├ ○ /login/customer
+├ ○ /login/rider
+├ ○ /register
+├ ○ /register/cafeteria
+├ ○ /register/customer
+├ ○ /register/rider
+├ ○ /reset-password
+└ ○ /verify-email
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+(exit code 0)

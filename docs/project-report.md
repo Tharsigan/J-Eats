@@ -241,14 +241,17 @@ for testing.
 | --- | --- |
 | Frontend (TypeScript/TSX in `app`, `components`, `lib`) | 13,600 lines, 42 pages/routes |
 | Backend (Python, excluding tests) | 8,500 lines, 123 API routes |
-| Backend tests | 4,400 lines, 401 tests |
+| Backend tests | 5,500 lines, 490 tests |
 | Database | 40 tables, 9 migrations |
 
 ## 9. Testing
 
-Testing is reported in full in the [test report](test-report.md). Summary:
+Testing is reported in full in the [testing documentation](testing/README.md)
+(test plan, 183 test cases, execution report, bug report and requirement
+traceability matrix) and the earlier [test report](test-report.md). Summary:
 
-- **401 automated backend tests, all passing** against MariaDB 10.11,
+- **490 automated backend tests, all passing** against MariaDB 10.11
+  (re-run on 9 Dec 2026 at commit `0d34a92`),
   covering login and accounts, ordering, delivery, payments (including
   PayHere signatures), ledger, inventory, queue, notifications, email and
   analytics.
@@ -315,7 +318,7 @@ J Eats delivers a working campus food ordering platform covering the core
 of the proposal: pre-ordering, live availability and queues, ratings,
 peer-to-peer delivery, wallet/card/cash payments with a reconciled ledger,
 cafeteria management, analytics and role-based access. It is backed by a
-real database, 401 passing automated tests and continuous integration. The
+real database, 490 passing automated tests and continuous integration. The
 remaining work is mainly deployment and the advanced features (AI
 assistant, real map and location-based matching), which are documented as
 future work. The system is ready to be deployed and piloted with one
