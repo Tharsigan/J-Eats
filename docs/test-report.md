@@ -68,7 +68,7 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 
 | Check | Result |
 | --- | --- |
-| Backend tests (pytest) | **488 passed**, 0 failed, 0 errors, 0 skipped, 195 s (Joe update, 9 Dec 2026) |
+| Backend tests (pytest) | **490 passed**, 0 failed, 0 errors, 0 skipped, about 200 s (Joe update, 9 Dec 2026) |
 | Migrations on a fresh database | 10 applied; second run: "Nothing to apply" |
 | `GET /api/health/db` after migrating | `status: ok`, `table_count: 40`, `users: 15` |
 | TypeScript type check | passed (0 errors) |
@@ -81,7 +81,7 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 | Test file | Area | Tests | Result |
 | --- | --- | ---: | --- |
 | `test_contract.py` | Frontend/API contract, role matrix, persistence | 159 | Pass |
-| `test_assistant_chat.py` | Joe: answers, placeholders and the value backstop, invented ids, history window, Tamil, invalid input, Gemini failures, retries, redaction, logs, frontend types | 26 | Pass |
+| `test_assistant_chat.py` | Joe: answers, placeholders and the value backstop, invented ids, history window, Tamil, invalid input, Gemini failures, retries, redaction, logs, frontend types | 28 | Pass |
 | `test_assistant_data.py` | Joe: recommendations, sold-out and closed items, payment status, redaction rules, deletion, retention, knowledge base | 24 | Pass |
 | `test_assistant_access.py` | Joe: sign-in, other users' data, role tools, prompt injection, off switches, limits and concurrency, feedback, admin usage | 21 | Pass |
 | `test_accounts_email.py` | Email confirmation, password reset, sign-out everywhere, rate limits, email outbox and SMTP | 30 | Pass |
@@ -105,7 +105,7 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 | `test_locations.py` | Campus map pins | 4 | Pass |
 | `test_notifications.py` | Notification list and read state | 3 | Pass |
 | `test_import_layers.py` | Shared modules never import routes or Joe | 3 | Pass |
-| **Total** | | **488** | **All pass** |
+| **Total** | | **490** | **All pass** |
 
 (Counts are test cases as pytest reports them; parametrised tests count once per case.)
 
