@@ -28,7 +28,7 @@ from common import error, has_column, local_now, log_event, new_id, notify, sett
 from db import query, query_one, transaction
 from inventory import move_stock, movement_json, set_stock
 from kitchen_queue import live_queue
-from .menu import menu_item_json, vendor_json
+from catalog import menu_item_json, vendor_json
 
 bp = Blueprint("cafeteria", __name__)
 

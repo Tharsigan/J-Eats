@@ -160,6 +160,8 @@ OBJECT_SHAPES = [
     ("admin", "/api/admin/finance/summary?range=all", "FinanceSummary"),
     ("admin", "/api/admin/finance/reconcile", "ReconcileResult"),
     ("cafeteria", "/api/cafeteria/finance", "CafeteriaFinance"),
+    ("customer", "/api/ai/status", "AssistantStatus"),
+    ("admin", "/api/admin/ai/usage?range=week", "AssistantUsage"),
 ]
 
 
@@ -299,6 +301,18 @@ PROTECTED = [
     ("POST", "/api/favourites/x", None),
     ("GET", "/api/orders/x", None),
     ("GET", "/api/orders/x/receipt", None),
+    # Joe (any signed-in user; admin-only controls)
+    ("POST", "/api/ai/privacy/accept", None),
+    ("GET", "/api/ai/conversations", None),
+    ("POST", "/api/ai/conversations", None),
+    ("DELETE", "/api/ai/conversations", None),
+    ("GET", "/api/ai/conversations/x", None),
+    ("DELETE", "/api/ai/conversations/x", None),
+    ("POST", "/api/ai/conversations/x/messages", None),
+    ("GET", "/api/ai/suggestions", None),
+    ("POST", "/api/ai/messages/x/feedback", None),
+    ("GET", "/api/admin/ai/usage", {"admin"}),
+    ("PATCH", "/api/admin/ai/settings", {"admin"}),
 ]
 
 
@@ -328,7 +342,7 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("GET", "/health"), ("GET", "/health/db"), ("GET", "/locations"), ("GET", "/menu"),
         ("GET", "/menu/<p>"), ("GET", "/menu/<p>/related"), ("GET", "/menu/<p>/reviews"), ("GET", "/reviews"),
         ("GET", "/vendors"), ("GET", "/vendors/<p>"), ("GET", "/vendors/<p>/queue"), ("GET", "/slots"), ("GET", "/favourites"),
-        ("GET", "/stalls"), ("GET", "/dietary-tags"), ("GET", "/media/menu/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
+        ("GET", "/stalls"), ("GET", "/dietary-tags"), ("GET", "/ai/status"), ("GET", "/media/menu/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
         ("POST", "/auth/forgot-password"), ("POST", "/auth/register"),
         ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),
         ("POST", "/payments/payhere/notify"),  # PayHere's server calls it; checked by its md5sig

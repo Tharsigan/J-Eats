@@ -24,7 +24,7 @@ listed in [section 11](#11-not-built-yet-and-known-limitations).
 | Client state | zustand | 5 | session, cart and notification stores |
 | Icons | lucide-react | 0.544 | |
 | Backend framework | Flask | 3.1 | REST API under `/api` |
-| Language (backend) | Python | 3.10+ (CI uses 3.12) | |
+| Language (backend) | Python | 3.11+ (CI uses 3.12) | |
 | Database driver | PyMySQL | 1.1 | plain SQL with `%s` parameters, no ORM |
 | Authentication | PyJWT (HS256) + Werkzeug PBKDF2 password hashes | 2.10 | |
 | CORS | flask-cors | 6.0 | allows the frontend origin(s) only |
@@ -423,7 +423,9 @@ Backend (`backend/.env`, template in `backend/.env.example`): `DB_HOST`,
 `MAIL_FROM`, `EMAIL_WORKER`, `BACKGROUND_JOBS`, `BACKGROUND_POLL_SECONDS`,
 `NOTIFY_STREAM_SECONDS`, `MAX_DOCUMENT_MB`, `PAYMENT_GATEWAY`,
 `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET`, `PAYHERE_SANDBOX`,
-`API_PUBLIC_URL`, `RATE_LIMITS_ENABLED`. `GEMINI_API_KEY` is present but unused.
+`API_PUBLIC_URL`, `RATE_LIMITS_ENABLED`, and Joe's `GEMINI_API_KEY`,
+`GEMINI_MODEL` and `AI_*` settings (listed in
+[joe-assistant.md](joe-assistant.md#settings-backendenv)).
 
 Frontend (`.env.local`, template in `.env.example`): `NEXT_PUBLIC_API_URL`,
 `NEXT_PUBLIC_USE_MOCKS`, `NEXT_PUBLIC_LIVE_FEATURES`,
@@ -446,7 +448,8 @@ background job timings, on-time delivery target.
 | Payments | PayHere signatures verified, amount checked, merchant secret never sent to the browser |
 | CSV export | cells starting like a formula are written as text |
 | CORS | only `FRONTEND_ORIGINS` |
-| Secrets | `.env` files are gitignored; CI uses a throwaway database password |
+| Secrets | `.env` files are gitignored; CI uses a throwaway database password; the Gemini key is read only by the Flask server and never sent to the browser or logged |
+| AI assistant (Joe) | read-only tools that run as the signed-in user; ids from Gemini re-read from MariaDB with owner checks; values in replies filled from the database; personal details redacted; no message text in logs; atomic per-user and platform limits; admin kill switch ([details](joe-assistant.md)) |
 
 Before any public deployment: change every seeded password (`demo123`),
 set a strong `JWT_SECRET`, run with `FLASK_DEBUG=false` behind a threaded
@@ -455,7 +458,7 @@ production server and HTTPS, and keep `NEXT_PUBLIC_SHOW_DEMO_LOGINS=false`.
 ## 10. Development environment
 
 See the [README](../README.md#getting-started) for setup steps. In short:
-XAMPP (MariaDB + phpMyAdmin) or any MariaDB 10.5+, Python 3.10+ in a
+XAMPP (MariaDB + phpMyAdmin) or any MariaDB 10.5+, Python 3.11+ in a
 virtual environment, Node.js 20+ for Next.js, VS Code, and GitHub for
 version control and CI.
 
@@ -463,7 +466,7 @@ version control and CI.
 
 | Proposal item | Status |
 | --- | --- |
-| Gemini AI assistant chatbot | Not built. `GEMINI_API_KEY` is reserved in `.env.example`. |
+| Gemini AI assistant chatbot | Built as Joe (read-only): answers about food, the user's own orders, wallet and payments, and how J-Eats works, in English and Tamil (Sinhala in beta). It cannot place or cancel orders or move money. See [joe-assistant.md](joe-assistant.md). |
 | Interactive map with live tracking | Partly. A schematic SVG map of campus pins from the database; no real map tiles, no GPS, no live rider position. |
 | Courier matching "based on location and availability" | Partly. Matching uses availability (online, approved, one active job); location is not used. |
 | Mobile application | Not built. The web app is responsive and works in phone browsers; it is not an installable PWA or native app. |

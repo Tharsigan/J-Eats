@@ -274,12 +274,13 @@ Testing is reported in full in the [test report](test-report.md). Summary:
 | O8 Analytics | Met | sales, commission, top items, peak hours, prep and delivery times, rider leaderboard, CSV |
 | O9 Role-based access | Met | four roles, approvals, route guard and per-route role checks |
 | Email verification and password recovery | Met (needs SMTP to send) | confirmation and reset links, rate limits |
-| AI assistant (Gemini) | Not met | not started |
+| AI assistant (Gemini) | Met (read-only) | Joe: food search and recommendations, own orders, wallet and payments, help questions; English and Tamil, Sinhala in beta |
 | Live web application | Not met | not deployed yet |
 
 ## 11. Limitations
 
-- No AI assistant.
+- Joe, the AI assistant, only reads: it cannot place, change or cancel
+  orders. Sinhala answers are in beta until native speakers review them.
 - No real map, GPS or live rider tracking; the map is schematic.
 - Rider matching does not consider location.
 - Card payments are simulated by default; PayHere is implemented and tested
@@ -296,8 +297,9 @@ Testing is reported in full in the [test report](test-report.md). Summary:
 1. **Deployment:** frontend on Vercel, API on Render or AWS with a threaded
    WSGI server, managed MySQL/MariaDB, HTTPS, real secrets, SMTP account,
    PayHere sandbox then live.
-2. **Gemini AI assistant** to answer menu questions, suggest meals that fit
-   dietary preferences and help with orders.
+2. **Actions through Joe** (for example "reorder my usual") with a
+   confirmation step, and Gemini embeddings for help search if the
+   evaluation shows missed answers.
 3. **Real campus map** (for example Leaflet with OpenStreetMap or Google
    Maps) with walking routes and live rider location.
 4. **Location-based rider matching:** offer jobs first to online riders

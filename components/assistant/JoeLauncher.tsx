@@ -1,0 +1,63 @@
+"use client";
+
+import { JoePanel } from "./JoePanel";
+import { joeAvailable } from "@/lib/api/assistant";
+import { useJoeStore } from "@/lib/stores/assistant";
+import { useAuthStore } from "@/lib/stores/auth";
+import { MessageCircle, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+
+/**
+ * The "Ask Joe" button, bottom-right in every signed-in workspace. Hidden when
+ * the app runs on the browser mock (Joe needs the live API) or the server says
+ * Joe is off (no key, switched off by an admin, or the SDK missing).
+ */
+export function JoeLauncher() {
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const open = useJoeStore((s) => s.open);
+  const status = useJoeStore((s) => s.status);
+  const setOpen = useJoeStore((s) => s.setOpen);
+  const reset = useJoeStore((s) => s.reset);
+  const loadStatus = useJoeStore((s) => s.loadStatus);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const owner = useRef<string | null>(null);
+  const available = joeAvailable();
+
+  // A different user (or none) on this browser: forget the last user's chat panel.
+  useEffect(() => {
+    if (owner.current !== userId) {
+      owner.current = userId;
+      reset();
+      if (userId && available) void loadStatus();
+    }
+  }, [userId, available, reset, loadStatus]);
+
+  if (!available || !userId || !status?.enabled) return null;
+
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  return (
+    <>
+      {open && <JoePanel onClose={close} />}
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={open ? "Close Joe" : "Ask Joe"}
+        aria-expanded={open}
+        onClick={() => {
+          if (open) close();
+          else {
+            setOpen(true);
+            void loadStatus();
+          }
+        }}
+        className="fixed bottom-6 right-6 z-50 hidden h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg transition hover:bg-brand-hover sm:flex [&:not([aria-expanded=true])]:flex"
+      >
+        {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
+      </button>
+    </>
+  );
+}

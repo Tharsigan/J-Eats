@@ -1,6 +1,7 @@
 "use client";
 
 import { Logo } from "./Logo";
+import { JoeLauncher } from "@/components/assistant/JoeLauncher";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { logoutRemote } from "@/lib/api/auth";
@@ -140,6 +141,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
         )}
         <main className="min-w-0 flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
+      {mounted && <JoeLauncher />}
     </div>
   );
 }

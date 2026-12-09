@@ -11,6 +11,9 @@ Every minute (BACKGROUND_POLL_SECONDS):
                 the customer and the cafeteria get a reminder.
 * opening stock items with a daily opening stock are reset to it once a day
                 (campus time).
+* extra jobs    jobs other packages add with register_job(), e.g. Joe's
+                retention cleanup (app.py registers it, so this module never
+                imports assistant/).
 
 The timings live in platform_settings (admin settings). The jobs run:
 
@@ -36,6 +39,12 @@ LOCK_NAME = "jeats_background_jobs"
 DEFAULT_SLOT = "12:00"  # a pre-order saved without a slot is treated as due at noon
 _worker: threading.Thread | None = None
 _worker_lock = threading.Lock()
+EXTRA_JOBS: dict = {}  # name -> fn(now) returning a list, added with register_job()
+
+
+def register_job(name: str, fn) -> None:
+    """Run fn(now) in every pass, under the same lock. Registering a name again replaces it."""
+    EXTRA_JOBS[name] = fn
 
 
 def _local_tz():
@@ -191,7 +200,8 @@ def run_once(now: datetime | None = None, today=None) -> dict:
         for name, job in (("cancelled", lambda: cancel_unaccepted(now)),
                           ("reopened", lambda: reopen_abandoned_jobs(now)),
                           ("reminded", lambda: preorder_reminders(now)),
-                          ("openingStock", lambda: apply_opening_stock(today))):
+                          ("openingStock", lambda: apply_opening_stock(today)),
+                          *((n, (lambda f=f: f(now))) for n, f in list(EXTRA_JOBS.items()))):
             try:
                 out[name] = job()
             except Exception:  # noqa: BLE001 - one failing job must not stop the others

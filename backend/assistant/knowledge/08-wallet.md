@@ -1,0 +1,25 @@
+---
+id: wallet
+title: The J-Eats wallet
+roles: customer, courier
+source_files: backend/routes/wallet.py, backend/wallet_views.py, app/customer/wallet/page.tsx, backend/routes/courier.py
+last_verified: 2026-12-09
+---
+
+## What the wallet is
+Every account has a J-Eats wallet in rupees. Customers use it to pay for orders and support fundraising stalls. Riders receive their delivery earnings in it.
+
+## Topping up
+Open Wallet (/customer/wallet), enter an amount between Rs. 100 and Rs. 50,000 and pay by card. The balance updates when the payment succeeds.
+
+## Wallet history
+The wallet page lists every transaction (top-ups, payments, refunds, donations, earnings and withdrawals) with filters for Top-ups, Payments and Refunds.
+
+## Low balance
+A wallet order is refused if the balance is lower than the total. Top up, or pay by card or cash.
+
+## Fundraising stalls
+Faculty fundraising stalls (/customer/stalls) can be supported from the wallet.
+
+## For riders: getting your earnings
+Riders see earnings on Earnings (/courier/earnings) and can ask for a payout of up to their wallet balance. An administrator approves it and sends the money by bank transfer. Only one payout request can wait at a time.

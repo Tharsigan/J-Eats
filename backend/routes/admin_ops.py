@@ -27,7 +27,9 @@ from listing import csv_response, limit_sql, list_response, local_text, paging, 
 from order_flow import ACTIVE, STATUSES, change_status
 from serializers import iso
 
-from .orders import actor_of, orders_json
+from order_views import orders_json
+
+from .orders import actor_of
 
 bp = Blueprint("admin_ops", __name__)
 

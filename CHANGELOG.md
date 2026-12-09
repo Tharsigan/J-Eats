@@ -11,11 +11,25 @@ proposal is documented. Those changes are listed under
 ## [Unreleased]
 
 ### Added
+- Joe, the AI assistant (Google Gemini): a chat panel in every signed-in
+  workspace that answers questions about food available now,
+  recommendations by budget and diet, the user's own orders, payments and
+  wallet, rider jobs, the cafeteria's kitchen, and how J-Eats works, in
+  English and Tamil (Sinhala in beta). Read-only tools run as the signed-in
+  user; every price, status and balance shown is read from MariaDB. Privacy
+  notice, personal-detail redaction, 30-day retention with delete one or all,
+  per-user and platform limits, admin usage card and kill switch, a
+  help knowledge base and a real-model evaluation script. See
+  `docs/joe-assistant.md`. Migration 010.
 - Project documentation in `docs/`: architecture diagram, technical
   document, test report, project report and presentation slides.
 - This change log.
 
 ### Changed
+- Python 3.11 or newer is now required (for the `google-genai` SDK).
+- Shared read helpers moved out of route files into `catalog.py`,
+  `order_views.py`, `wallet_views.py` and `courier_views.py`, so Joe and
+  the routes use the same code; a test enforces the import layering.
 - README rewritten to describe the full system (frontend, Flask API,
   MariaDB), setup, demo accounts, testing and project status.
 
@@ -149,7 +163,7 @@ proposal is documented. Those changes are listed under
 | Customers are students | Customers can be students, academic staff or non-academic staff | the proposal's motivation mentions staff and lecturers |
 | Interactive map with live tracking | Schematic campus map of pins from the database; no GPS | not built yet (future work) |
 | Courier matching by location and availability | Matching by availability (online, approved, one job at a time) | location matching not built yet |
-| Gemini AI assistant | Not built | future work |
+| Gemini AI assistant | Joe, a read-only assistant (Gemini) for food, orders, wallet, payments and help, in English and Tamil (Sinhala beta) | write actions left for later, so the model can never change orders or money |
 | Web and mobile application | Responsive web application | no installable mobile app yet |
 | Deployment in December | Not deployed | scheduled after documentation |
 | Added beyond the proposal | Money ledger with reconciliation, commission and settlements, rider payout approval, promo codes, dietary labels, handover codes, background jobs, email outbox, live notifications, CSV exports, migrations and CI | needed to run a real service safely |

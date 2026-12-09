@@ -332,3 +332,139 @@ export type PlatformSettings = {
 };
 
 export type Wallet = { userId: string; balance: number; txns: WalletTxn[] };
+
+// ---------------------------------------------------------------- Joe, the AI assistant (/api/ai)
+/** GET /api/ai/status. noticeAccepted only when signed in. */
+export type AssistantStatus = {
+  enabled: boolean;
+  languages: string[];
+  betaLanguages: string[];
+  noticeVersion: number;
+  maxMessageChars: number;
+  noticeAccepted?: boolean;
+};
+
+export type AssistantConversationSummary = {
+  id: string;
+  title: string;
+  lastMessageAt: string;
+  language?: string | null;
+};
+
+/** Cards under a Joe answer. Every value is read from the database by the server, never written by the model. */
+export type AssistantItemCard = {
+  kind: "item";
+  id: string;
+  name: string;
+  vendorId: string;
+  vendorName: string;
+  category: string;
+  price: number;
+  image: string;
+  available: boolean;
+  dietTags: string[];
+  allergens: string;
+  rating: number;
+  href: string;
+};
+export type AssistantOrderCard = {
+  kind: "order";
+  id: string;
+  vendorName: string;
+  status: OrderStatus;
+  total: number;
+  fulfillment?: string;
+  paymentStatus?: string;
+  placedAt?: string;
+  href: string;
+};
+export type AssistantVendorCard = {
+  kind: "vendor";
+  id: string;
+  name: string;
+  location?: string;
+  openNow?: boolean;
+  closesAt?: string;
+  queueLength?: number;
+  waitMinutes?: number;
+  href?: string | null;
+};
+export type AssistantWalletCard = { kind: "wallet"; id: string; balance: number; href: string };
+export type AssistantPaymentCard = {
+  kind: "payment";
+  id: string;
+  purpose?: string;
+  amount?: number;
+  status?: string;
+  createdAt?: string;
+};
+export type AssistantCard =
+  | AssistantItemCard
+  | AssistantOrderCard
+  | AssistantVendorCard
+  | AssistantWalletCard
+  | AssistantPaymentCard;
+
+export type AssistantAction = { label: string; href: string };
+export type AssistantSource = { id: string; title: string; section: string };
+
+/** POST /api/ai/conversations/<id>/messages */
+export type AssistantReply = {
+  messageId: string;
+  conversationId: string;
+  reply: string;
+  status: "ok" | "blocked" | "error";
+  language: string;
+  cards: AssistantCard[];
+  actions: AssistantAction[];
+  suggestions: string[];
+  sources: AssistantSource[];
+  redacted: boolean;
+  createdAt: string;
+};
+
+export type AssistantMessage = {
+  id: string;
+  role: "user" | "model";
+  text: string;
+  status: "ok" | "blocked" | "error" | "pending";
+  createdAt: string;
+  clientMessageId?: string | null;
+  replyTo?: string | null;
+  language?: string;
+  cards?: AssistantCard[];
+  actions?: AssistantAction[];
+  suggestions?: string[];
+  sources?: AssistantSource[];
+  redacted?: boolean;
+  feedback?: "up" | "down" | null;
+};
+
+/** GET /api/ai/conversations/<id> */
+export type AssistantConversation = {
+  id: string;
+  title: string;
+  lastMessageAt: string;
+  messages: AssistantMessage[];
+};
+
+/** GET /api/admin/ai/usage */
+export type AssistantUsage = {
+  period: { from: string | null; to: string };
+  enabled: boolean;
+  adminEnabled: boolean;
+  configured: boolean;
+  model: string;
+  messages: number;
+  users: number;
+  byStatus: Record<string, number>;
+  errors: Record<string, number>;
+  byRole: Record<string, number>;
+  byLanguage: Record<string, number>;
+  tokens: { input: number; output: number };
+  costEstimate: { usd: number; priced: boolean };
+  latencyMs: { p50: number; p95: number };
+  tools: Record<string, number>;
+  feedback: { up: number; down: number };
+  today: { messages: number; tokens: number; messageCap: number; tokenCap: number };
+};

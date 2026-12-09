@@ -56,7 +56,7 @@ backend/
 
 ## 2. Install Python packages (first time only)
 
-You need Python 3.10 or newer. In a terminal, from the project folder:
+You need Python 3.11 or newer (Joe's `google-genai` SDK needs it). In a terminal, from the project folder:
 
 ```bash
 cd backend
@@ -485,6 +485,30 @@ is charged and card orders and top-ups are paid at once. They still get a
 
 Without the merchant settings, card payments answer 503 and nothing is saved.
 Never commit real merchant values.
+
+### Joe, the AI assistant
+
+Needs `GEMINI_API_KEY` in `.env` (and migration 010). Without it Joe is off and
+everything else works. Full guide: [docs/joe-assistant.md](../docs/joe-assistant.md).
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /api/ai/status` | anyone | Is Joe on, languages, privacy notice version (and whether I accepted it) |
+| `POST /api/ai/privacy/accept` | signed in | `{noticeVersion}` |
+| `GET /api/ai/conversations` | signed in | My last 20 conversations |
+| `POST /api/ai/conversations` | signed in | A new conversation (after the notice) |
+| `GET /api/ai/conversations/<id>` | owner | Messages, cards rebuilt from the database |
+| `DELETE /api/ai/conversations/<id>` | owner | Delete one (hard delete) |
+| `DELETE /api/ai/conversations` | signed in | Delete all of mine |
+| `POST /api/ai/conversations/<id>/messages` | owner | `{message, clientMessageId, page?}`: ask Joe |
+| `GET /api/ai/suggestions` | signed in | Starter questions for my role |
+| `POST /api/ai/messages/<id>/feedback` | owner | `{rating: up\|down, comment?}` |
+| `GET /api/admin/ai/usage` | admin | Usage, errors, latency, tokens, cost estimate, feedback |
+| `PATCH /api/admin/ai/settings` | admin | `{enabled}`: switch Joe on or off without a restart |
+
+Errors carry a `code`: 428 `privacy_notice_required`, 409 `busy`, 429
+`user_limit` / `platform_cap` (with `Retry-After`), 503 when Joe is off or
+Gemini is failing.
 
 ## Database migrations
 

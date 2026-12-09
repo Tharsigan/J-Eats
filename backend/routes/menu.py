@@ -25,71 +25,14 @@ import diet
 from auth import current_user, optional_user, require_auth, require_role
 from common import error, has_column, local_now, log_event, money, new_id, notify_vendor, settings, short_name, utcnow
 from db import query, query_one, transaction
+from catalog import DEFAULT_IMAGE, menu_item_json, service_averages, vendor_json
 from kitchen_queue import live_queue, live_queues
 from serializers import iso
 
 bp = Blueprint("menu", __name__)
 
-DEFAULT_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80"
 SLOT_TIMES = ["08:30", "10:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"]
 SLOT_CAPACITY = 6
-
-
-def menu_item_json(row: dict, delivery_fee) -> dict:
-    tag = row.get("tag")
-    return {
-        "id": row["id"],
-        "name": row["name"],
-        "slug": row["slug"],
-        "category": row["category"],
-        "description": row["description"] or "",
-        "price": money(row["price"]),
-        "currency": "LKR",
-        "image": row["image_url"] or DEFAULT_IMAGE,
-        "rating": float(row["rating"]),
-        "reviewCount": row["review_count"],
-        "prepMinutes": [row["prep_min"], row["prep_max"]],
-        "deliveryFrom": money(delivery_fee),
-        "stock": row["stock"],
-        "maxPerOrder": row["max_per_order"],
-        # "Campus favourite" badge (menu_items.featured, added by the optional migration).
-        "favourite": bool(row.get("featured", False)),
-        "tags": [tag] if tag else [],
-        "vendorId": row["vendor_id"],
-        "allergens": row["allergens"] or "",
-        "available": bool(row["available"]),
-        # Dietary labels the item meets (menu_item_tags); attach with diet.attach().
-        "dietTags": list(row.get("diet_tags") or []),
-    }
-
-
-def service_averages(q, vendor_ids: list[str]) -> dict[str, dict]:
-    """Average cleanliness rating per vendor from service_ratings."""
-    out = {v: {"cleanlinessRating": None, "cleanlinessCount": 0} for v in vendor_ids}
-    if not vendor_ids:
-        return out
-    marks = ", ".join(["%s"] * len(vendor_ids))
-    for r in q(
-        f"""SELECT vendor_id, AVG(cleanliness_rating) AS avg, COUNT(cleanliness_rating) AS n FROM service_ratings
-            WHERE vendor_id IN ({marks}) AND cleanliness_rating IS NOT NULL GROUP BY vendor_id""",
-        tuple(vendor_ids),
-    ):
-        out[r["vendor_id"]] = {"cleanlinessRating": round(float(r["avg"]), 1), "cleanlinessCount": int(r["n"])}
-    return out
-
-
-def vendor_json(row: dict, with_queue: bool = False) -> dict:
-    out = {
-        "id": row["id"],
-        "name": row["name"],
-        "location": row["location"],
-        "distanceKm": float(row["distance_km"]),
-        "openNow": bool(row["open_now"]),
-        "closesAt": row["closes_at"],
-    }
-    if with_queue:
-        out["queue"] = row["queue_length"]
-    return out
 
 
 def review_json(row: dict) -> dict:

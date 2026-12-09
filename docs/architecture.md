@@ -14,7 +14,7 @@ or not built yet.
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind 4, zustand | Role workspaces, route guard (`proxy.ts`), typed service layer `lib/api/*`, optional browser mock database |
 | Backend | Flask 3.1 (Python), PyJWT, PyMySQL | REST API `/api/*` (123 routes in 15 blueprints), business rules, background jobs, email sender, live notification stream |
 | Database | MariaDB 10.11 (MySQL-compatible) | 40 tables, built from `schema.sql` + `seed.sql` + migrations 001 to 009 |
-| External | PayHere, SMTP server, local file storage, GitHub Actions | Card payments (optional), email (optional), uploaded documents and photos, CI |
+| External | PayHere, SMTP server, Google Gemini API, local file storage, GitHub Actions | Card payments (optional), email (optional), Joe the AI assistant (optional, server-side key), uploaded documents and photos, CI |
 
 ## Component view
 
@@ -42,11 +42,13 @@ flowchart TB
         NO["notifier.py · analytics.py · listing.py"]
         BG["background.py · mailer.py<br/>worker threads"]
         DB["db.py · migrate.py"]
+        JO["assistant/ (Joe)<br/>read-only tools · answer checks"]
     end
 
     MDB[("MariaDB j_eats<br/>40 tables")]
     PH["PayHere gateway<br/>(optional)"]
     SM["SMTP server<br/>(optional)"]
+    GM["Google Gemini API<br/>(optional)"]
     FS[["backend/uploads<br/>documents · photos"]]
 
     CU & RI & CA & AD --> PG
@@ -60,8 +62,27 @@ flowchart TB
     DB --> MDB
     FI <--> PH
     BG --> SM
+    RT --> JO
+    JO --> DB
+    JO <--> GM
     RT --> FS
 ```
+
+## Request flow: asking Joe
+
+1. The chat panel posts the message to `POST /api/ai/conversations/<id>/messages`.
+2. Flask checks the token, that Joe is on, the privacy notice, that the
+   conversation is the user's, the usage limits and the one-at-a-time lease,
+   and removes personal details from the message.
+3. `assistant/service.py` sends the instructions, a short context line and the
+   recent history to Gemini with the tools allowed for the user's role.
+   Gemini asks for tools; Flask runs them as the user (read-only SQL with
+   owner filters) and returns trimmed results, at most 5 calls.
+4. Gemini answers with text, ids and placeholders. `assistant/answer.py` keeps
+   only ids a tool returned, re-reads them from MariaDB, builds the cards and
+   fills every price, status and balance from the database.
+5. Both messages and a metrics row (no text) are saved, and the reply goes
+   back to the panel. Details: [joe-assistant.md](joe-assistant.md).
 
 ## Request flow: placing an order
 
