@@ -5,6 +5,7 @@ import {
   Bike,
   ClipboardCheck,
   ClipboardList,
+  HeartHandshake,
   LayoutGrid,
   MapPin,
   ScrollText,
@@ -27,6 +28,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/customer/pre-orders", label: "Pre-Orders", icon: ShoppingBag },
     { href: "/customer/wallet", label: "Wallet", icon: Wallet },
     { href: "/customer/track", label: "Track Order", icon: MapPin },
+    { href: "/customer/stalls", label: "Fundraising Stalls", icon: HeartHandshake },
     { href: "/customer/profile", label: "Profile", icon: UserRound },
   ],
   courier: [
