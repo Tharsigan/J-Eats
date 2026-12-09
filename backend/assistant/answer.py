@@ -32,11 +32,19 @@ from common import money, rs, settings
 from db import query, query_one
 from kitchen_queue import live_queues
 from order_views import orders_json
+from courier_views import courier_stats
 from wallet_views import wallet_json
 
 CARD_KINDS = ("item", "order", "vendor", "wallet", "payment")
+EARNINGS_FIELDS = ("today", "week", "balance", "pendingPayout")
 MAX_CARDS = 6
 MAX_FOLLOW_UPS = 3
+# When Joe recommended food but suggested no next step, offer these (the plan's "not enough to go on" chips).
+DEFAULT_FOOD_FOLLOW_UPS = {
+    "en": ["Under Rs. 500", "Vegetarian only", "Shortest wait"],
+    "ta": ["500 ரூபாய்க்குள்", "சைவம் மட்டும்", "குறைந்த காத்திருப்பு"],
+    "si": ["රු. 500ට අඩු", "නිර්මාංශ පමණයි", "අඩුම පොරොත්තුව"],
+}
 
 STATUS_LABELS = {
     "placed": "placed", "accepted": "accepted", "preparing": "being prepared", "ready": "ready",
@@ -82,6 +90,7 @@ class Records:
         self.orders: dict[str, dict] = {}
         self.payments: dict[str, dict] = {}
         self.wallet: dict | None = None
+        self.earnings: dict | None = None
 
     def load(self, refs: set[tuple[str, str]]) -> None:
         ids = {k: sorted({i for kind, i in refs if kind == k}) for k in CARD_KINDS}
@@ -109,6 +118,8 @@ class Records:
                 self.payments[p["ref"]] = payments.payment_json(p)
         if ("wallet", self.user["id"]) in refs and self.user["role"] in ("customer", "courier"):
             self.wallet = wallet_json(self.user["id"])
+        if ("earnings", self.user["id"]) in refs and self.user["role"] == "courier":
+            self.earnings = courier_stats(self.user["id"])
 
 
 # ---------------------------------------------------------------- placeholders
@@ -125,6 +136,8 @@ def _fill(name: str, ident: str | None, rec: Records, allowed: set[tuple[str, st
         return f"{rec.vendors[ident]['waitMinutes']} min"
     if name == "fee" and ident in ("delivery_fee", "rider_payout") and ("setting", ident) in allowed:
         return rs(settings()[ident])
+    if name == "earnings" and ident in EARNINGS_FIELDS and rec.earnings is not None:
+        return rs(rec.earnings[ident])
     if name == "name" and ident:
         if ident in rec.items and ("item", ident) in allowed:
             return rec.items[ident]["name"]
@@ -148,6 +161,8 @@ def _placeholder_refs(text: str, user: dict) -> set[tuple[str, str]]:
             need.add(("vendor", ident))
         elif name == "balance":
             need.add(("wallet", user["id"]))
+        elif name == "earnings":
+            need.add(("earnings", user["id"]))
         elif name == "name" and ident:
             need |= {("item", ident), ("vendor", ident), ("order", ident.upper())}
     return need
@@ -188,6 +203,9 @@ def _clean_text(text: str, rec: Records, allowed: set[tuple[str, str]], user_tex
                 events.append("bad_placeholder")
                 continue
             raw = re.sub(f"{SENTINEL}[^{SENTINEL}]*{SENTINEL}", " ", filled)
+            if "{{" in raw or "}}" in raw:  # a placeholder Gemini wrote wrongly
+                events.append("bad_placeholder")
+                continue
             amounts = [_number(a) for a in MONEY.findall(raw)]
             if any(a and a not in user_amounts for a in amounts):
                 events.append("raw_value")
@@ -327,7 +345,9 @@ def build(user: dict, args: dict, *, allowed: set[tuple[str, str]], user_text: s
     return Result(
         reply=text[:4000], language=language, cards=cards, refs=stored,
         actions=_actions(user["role"], {c["kind"] for c in cards}, tools_used),
-        suggestions=_clean_follow_ups(args.get("follow_ups")), sources=sources[:4], events=events,
+        suggestions=_clean_follow_ups(args.get("follow_ups"))
+        or (DEFAULT_FOOD_FOLLOW_UPS[language] if "recommend_food" in tools_used else []),
+        sources=sources[:4], events=events,
     )
 
 

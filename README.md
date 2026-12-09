@@ -28,6 +28,7 @@ accounts, run the money side and read analytics.
 | [Test report](docs/test-report.md) | Test approach, results and key test cases |
 | [Project report](docs/project-report.md) | Academic report: problem, objectives, method, design, results |
 | [Slides](docs/slides/J-Eats-presentation.pptx) | Final presentation |
+| [Joe, the AI assistant](docs/joe-assistant.md) | Setup, how answers are checked, privacy, limits, API, testing |
 | [Change log](CHANGELOG.md) | Every release, and every change from the proposal |
 | [Backend README](backend/README.md) | API setup, full endpoint list, migrations, PayHere, email |
 | [Database README](database/README.md) | Schema, seed data and migrations |
@@ -41,20 +42,22 @@ and card payments; order tracking with handover codes; peer-to-peer
 delivery jobs, rider earnings and payouts; ratings for meals, delivery and
 cleanliness; cafeteria kitchen, menu, stock and earnings; admin approvals,
 users, orders, finance ledger, promo codes, reports with CSV export and
-settings; in-app, live and email notifications; fundraising stalls.
+settings; in-app, live and email notifications; fundraising stalls; Joe,
+an AI assistant (Gemini) that answers questions about food, orders, wallet
+and how J-Eats works in English and Tamil (Sinhala in beta).
 
 **Needs configuration:** real card payments (`PAYMENT_GATEWAY=payhere` and
 PayHere merchant details) and real email (an SMTP server). Without them,
 payments are simulated and emails are printed in the API terminal.
 
-**Not built yet:** Gemini AI assistant, a real map with GPS or live rider
+**Not built yet:** actions through Joe (it only reads), a real map with GPS or live rider
 tracking (the campus map is a schematic of pins), location-based rider
 matching, an installable mobile app / PWA, and a live deployment. See
 [future work](docs/project-report.md#12-future-work).
 
 ## Getting started
 
-You need Node.js 20.9+, Python 3.10+ and MariaDB or MySQL (XAMPP is fine).
+You need Node.js 20.9+, Python 3.11+ (for Joe's Gemini SDK) and MariaDB or MySQL (XAMPP is fine).
 
 ### Option A: quick demo, no server
 
@@ -169,6 +172,29 @@ docs/                architecture, technical document, test report, project repo
 .github/workflows/   CI
 my-react-app/        unused Vite starter, not part of the app
 ```
+
+## Joe, the AI assistant
+
+Joe answers questions in every signed-in workspace (the green button,
+bottom-right): food available now, recommendations within a budget or diet,
+the user's own orders, payments and wallet, and how J-Eats works. It uses
+Google's Gemini API, only from the Flask server.
+
+1. Get a key at [Google AI Studio](https://aistudio.google.com/) and put it in
+   `backend/.env` as `GEMINI_API_KEY=...`. Never commit it or put it in the
+   frontend; production should use a paid key (free-tier prompts may be used
+   by Google to improve its products).
+2. `pip install -r backend/requirements.txt` and `python backend/migrate.py`
+   (migration 010).
+3. Run the frontend against the API (`NEXT_PUBLIC_USE_MOCKS=false`, or add
+   `assistant` to `NEXT_PUBLIC_LIVE_FEATURES`).
+
+Joe only reads data, through fixed tools that run as the signed-in user;
+every price, status and balance it shows is read from MariaDB, not written by
+the model. Admins can switch it off under Admin > Reports. Full details:
+[docs/joe-assistant.md](docs/joe-assistant.md). When you change a feature,
+update its help file in `backend/assistant/knowledge/` in the same pull
+request.
 
 ## Notes for developers
 

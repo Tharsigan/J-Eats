@@ -385,7 +385,7 @@ def _get_my_active_job(user, a):
 
 
 def _get_my_earnings(user, a):
-    return {**courier_stats(user["id"]), "currency": "LKR"}, [("wallet", user["id"])]
+    return {**courier_stats(user["id"]), "currency": "LKR"}, [("wallet", user["id"]), ("earnings", user["id"])]
 
 
 def _get_my_kitchen_summary(user, a):

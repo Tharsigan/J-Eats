@@ -11,7 +11,7 @@
 
 | In scope | Out of scope (not built or not deployed) |
 | --- | --- |
-| Flask REST API and its business rules | Gemini AI assistant |
+| Flask REST API and its business rules | Joe answers from the real Gemini model in CI (run by hand: `backend/evals/run_joe_eval.py`) |
 | MariaDB schema, seed data and all 9 migrations | Real map / GPS tracking |
 | Authentication, roles, approvals, account security | Load and performance testing |
 | Ordering, pre-orders, cancellation, kitchen flow, delivery flow | Real PayHere sandbox transactions from a public URL |
@@ -68,8 +68,8 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 
 | Check | Result |
 | --- | --- |
-| Backend tests (pytest) | **401 passed**, 0 failed, 0 errors, 0 skipped, 350 s |
-| Migrations on a fresh database | 9 applied; second run: "Nothing to apply" |
+| Backend tests (pytest) | **488 passed**, 0 failed, 0 errors, 0 skipped, 195 s (Joe update, 9 Dec 2026) |
+| Migrations on a fresh database | 10 applied; second run: "Nothing to apply" |
 | `GET /api/health/db` after migrating | `status: ok`, `table_count: 40`, `users: 15` |
 | TypeScript type check | passed (0 errors) |
 | ESLint | passed (0 problems) |
@@ -80,7 +80,10 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 
 | Test file | Area | Tests | Result |
 | --- | --- | ---: | --- |
-| `test_contract.py` | Frontend/API contract, role matrix, persistence | 146 | Pass |
+| `test_contract.py` | Frontend/API contract, role matrix, persistence | 159 | Pass |
+| `test_assistant_chat.py` | Joe: answers, placeholders and the value backstop, invented ids, history window, Tamil, invalid input, Gemini failures, retries, redaction, logs, frontend types | 26 | Pass |
+| `test_assistant_data.py` | Joe: recommendations, sold-out and closed items, payment status, redaction rules, deletion, retention, knowledge base | 24 | Pass |
+| `test_assistant_access.py` | Joe: sign-in, other users' data, role tools, prompt injection, off switches, limits and concurrency, feedback, admin usage | 21 | Pass |
 | `test_accounts_email.py` | Email confirmation, password reset, sign-out everywhere, rate limits, email outbox and SMTP | 30 | Pass |
 | `test_notifications_phase5.py` | Notification categories, preferences, event emails, live stream | 30 | Pass |
 | `test_finance.py` | Ledger, commission, settlements, payouts, promo codes, PayHere | 19 | Pass |
@@ -101,7 +104,8 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 | `test_wallet.py` | Wallet, top-ups, stall donations | 6 | Pass |
 | `test_locations.py` | Campus map pins | 4 | Pass |
 | `test_notifications.py` | Notification list and read state | 3 | Pass |
-| **Total** | | **401** | **All pass** |
+| `test_import_layers.py` | Shared modules never import routes or Joe | 3 | Pass |
+| **Total** | | **488** | **All pass** |
 
 (Counts are test cases as pytest reports them; parametrised tests count once per case.)
 

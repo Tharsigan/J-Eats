@@ -345,3 +345,27 @@ def test_reply_and_conversation_match_frontend_types(client, customer_headers, f
         assert_shape(m, "AssistantMessage", m["role"])
     for c in client.get("/api/ai/conversations", headers=customer_headers).get_json():
         assert_shape(c, "AssistantConversationSummary", "summary")
+
+
+def test_recommendations_without_follow_ups_get_default_chips(client, customer_headers, fake_gemini):
+    conv = joe_ready(client, customer_headers)
+    fake_gemini.script(call("recommend_food"), answer("Try {{name:m_rolls}}.", refs=[{"kind": "item", "id": "m_rolls"}]))
+    assert ask(client, customer_headers, conv, "I'm hungry").get_json()["suggestions"] == [
+        "Under Rs. 500", "Vegetarian only", "Shortest wait"]
+    fake_gemini.script(call("recommend_food"), answer("{{name:m_rolls}}", refs=[{"kind": "item", "id": "m_rolls"}],
+                                                      follow_ups=["Something sweet?"]))
+    assert ask(client, customer_headers, conv, "more").get_json()["suggestions"] == ["Something sweet?"]
+
+
+def test_rider_earnings_placeholders_and_malformed_placeholders(client, fake_gemini, sql):
+    from conftest import login
+
+    sql("UPDATE wallets SET balance = 1200 WHERE user_id = 'u_cou'")
+    token = login(client, "courier", "ari@sjp.ac.lk").get_json()["token"]
+    h = {"Authorization": f"Bearer {token}"}
+    conv = joe_ready(client, h)
+    fake_gemini.script(call("get_my_earnings"),
+                       answer("This week you earned {{earnings:week}}. Balance {{earnings:balance}}. "
+                              "Bad {{name: Egg Hopper}} here. Good luck!"))
+    body = ask(client, h, conv, "my earnings").get_json()
+    assert body["reply"] == "This week you earned Rs. 0. Balance Rs. 1,200. Good luck!"
