@@ -41,7 +41,7 @@ Emails are the same as the frontend demo, e.g. `mira.demo@example.edu` (customer
 | Feedback | `reviews`, `favourites` |
 | Notifications & logs | `notifications`, `notification_reads`, `system_logs` |
 | Other | `stalls`, `platform_settings` (single row, `id = 1`) |
-| Added by migrations | `schema_migrations` (which migrations ran), `campus_locations` (map pins, 003), `email_outbox`, `email_verifications`, `password_resets`, `auth_rate_limits` (accounts and email, 004) |
+| Added by migrations | `schema_migrations` (which migrations ran); `campus_locations` (003); `email_outbox`, `email_verifications`, `password_resets`, `auth_rate_limits` (004); `inventory_movements` (005); `financial_transactions`, `finance_accounts`, `vendor_settlements`, `payout_requests`, `promo_codes`, `payments` (006); `dietary_tags`, `menu_item_tags`, `customer_preferences`, `saved_addresses`, `service_ratings` (007); `notification_preferences` (008); `job_offers` (009). 40 tables in total after `python migrate.py`. |
 
 ## Notes for the Flask API
 
@@ -51,5 +51,5 @@ Emails are the same as the frontend demo, e.g. `mira.demo@example.edu` (customer
   to everyone in that role. `notification_reads` records who has read a broadcast.
 - `reviews.author_name` stores the display name shown on the review (e.g. "Nethmi P.").
 - Store prices and totals as `DECIMAL(10,2)`; `order_lines.unit_price` keeps the price at the time of ordering.
-- Placing an order should run in one transaction: insert order + lines, decrement `menu_items.stock`,
-  debit the wallet, and add a `ledger_entries` row.
+- Placing an order runs in one transaction: insert order + lines, move stock (`inventory_movements`),
+  debit the wallet and write `financial_transactions`. `ledger_entries` is legacy and no longer written.

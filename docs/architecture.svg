@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="arrowg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+  <rect width="1600" height="1000" fill="#ffffff"/>
+
+  <text x="40" y="52" font-size="30" font-weight="700" fill="#0f172a">J Eats (Japura Eats): system architecture</text>
+  <text x="40" y="82" font-size="16" fill="#475569">Campus cafeteria ordering with peer-to-peer delivery · University of Sri Jayewardenepura · as built, November 2026</text>
+
+  <!-- Users -->
+  <rect x="40" y="110" width="1520" height="96" rx="14" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="60" y="136" font-size="14" font-weight="700" fill="#475569" letter-spacing="1">USERS (WEB BROWSER, DESKTOP OR PHONE)</text>
+  <g font-size="16" font-weight="600" fill="#0f172a">
+    <rect x="60" y="148" width="340" height="44" rx="10" fill="#ecfdf5" stroke="#16a34a"/><text x="230" y="176" text-anchor="middle">Customer (student / staff)</text>
+    <rect x="430" y="148" width="340" height="44" rx="10" fill="#ecfdf5" stroke="#16a34a"/><text x="600" y="176" text-anchor="middle">Student rider (courier)</text>
+    <rect x="800" y="148" width="340" height="44" rx="10" fill="#ecfdf5" stroke="#16a34a"/><text x="970" y="176" text-anchor="middle">Cafeteria staff</text>
+    <rect x="1170" y="148" width="370" height="44" rx="10" fill="#ecfdf5" stroke="#16a34a"/><text x="1355" y="176" text-anchor="middle">Platform administrator</text>
+  </g>
+
+  <line x1="560" y1="206" x2="560" y2="244" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="572" y="232" font-size="13" fill="#475569">HTTPS · pages</text>
+
+  <!-- Frontend -->
+  <rect x="40" y="248" width="1040" height="214" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="60" y="278" font-size="20" font-weight="700" fill="#1e3a8a">Frontend · Next.js 16 (App Router) + React 19 + TypeScript + Tailwind 4</text>
+  <g font-size="14" fill="#0f172a">
+    <rect x="60" y="294" width="320" height="150" rx="10" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="74" y="318" font-weight="700">Role workspaces (app/)</text>
+    <text x="74" y="342">/customer · explore, cart, orders,</text>
+    <text x="74" y="362">  pre-orders, wallet, track, map, profile</text>
+    <text x="74" y="382">/courier · jobs, navigate, earnings</text>
+    <text x="74" y="402">/cafeteria · orders, menu, queue, earnings</text>
+    <text x="74" y="422">/admin · approvals, users, finance, reports</text>
+
+    <rect x="396" y="294" width="320" height="150" rx="10" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="410" y="318" font-weight="700">Service layer (lib/api/*)</text>
+    <text x="410" y="342">One function per API call, typed by</text>
+    <text x="410" y="362">lib/types.ts. Per feature: Flask REST call</text>
+    <text x="410" y="382">(NEXT_PUBLIC_LIVE_FEATURES /</text>
+    <text x="410" y="402">NEXT_PUBLIC_USE_MOCKS=false) or the</text>
+    <text x="410" y="422">browser mock database.</text>
+
+    <rect x="732" y="294" width="330" height="70" rx="10" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="746" y="318" font-weight="700">proxy.ts route guard + zustand</text>
+    <text x="746" y="340">role cookie checks, session, cart,</text>
+    <text x="746" y="358">notifications store</text>
+
+    <rect x="732" y="374" width="330" height="70" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-dasharray="6 4"/>
+    <text x="746" y="398" font-weight="700">Mock database (lib/mock-db)</text>
+    <text x="746" y="420">localStorage demo mode, no server</text>
+    <text x="746" y="438" fill="#64748b">(used when features are not live)</text>
+  </g>
+
+  <!-- Arrow FE -> BE -->
+  <line x1="560" y1="462" x2="560" y2="514" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="600" y1="514" x2="600" y2="462" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="614" y="486" font-size="13" fill="#475569">REST/JSON  /api/*  ·  Authorization: Bearer JWT</text>
+  <text x="614" y="504" font-size="13" fill="#475569">Server-Sent Events (live notification bell) + 15 s polling fallback</text>
+
+  <!-- Backend -->
+  <rect x="40" y="518" width="1040" height="300" rx="14" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="60" y="548" font-size="20" font-weight="700" fill="#7c2d12">Backend · Flask 3.1 REST API (Python 3.10+) · 123 routes in 15 blueprints</text>
+  <g font-size="14" fill="#0f172a">
+    <rect x="60" y="564" width="240" height="114" rx="10" fill="#ffffff" stroke="#fdba74"/>
+    <text x="74" y="588" font-weight="700">Accounts and security</text>
+    <text x="74" y="610">auth.py · JWT HS256, roles,</text>
+    <text x="74" y="628">token_version sign-out</text>
+    <text x="74" y="646">security.py · rate limits</text>
+    <text x="74" y="664">uploads.py · ID documents</text>
+
+    <rect x="312" y="564" width="240" height="114" rx="10" fill="#ffffff" stroke="#fdba74"/>
+    <text x="326" y="588" font-weight="700">Orders and kitchen</text>
+    <text x="326" y="610">order_flow.py · status machine</text>
+    <text x="326" y="628">inventory.py · stock movements</text>
+    <text x="326" y="646">kitchen_queue.py · wait time</text>
+    <text x="326" y="664">diet.py · dietary labels</text>
+
+    <rect x="564" y="564" width="240" height="114" rx="10" fill="#ffffff" stroke="#fdba74"/>
+    <text x="578" y="588" font-weight="700">Money</text>
+    <text x="578" y="610">finance.py · double-entry style</text>
+    <text x="578" y="628">ledger, reconcile(), payouts,</text>
+    <text x="578" y="646">settlements, promo codes</text>
+    <text x="578" y="664">payments.py · simulated/PayHere</text>
+
+    <rect x="816" y="564" width="246" height="114" rx="10" fill="#ffffff" stroke="#fdba74"/>
+    <text x="830" y="588" font-weight="700">Insight and messaging</text>
+    <text x="830" y="610">analytics.py · SQL aggregates</text>
+    <text x="830" y="628">listing.py · paging, CSV export</text>
+    <text x="830" y="646">notifier.py · categories, SSE</text>
+    <text x="830" y="664">email_templates.py</text>
+
+    <rect x="60" y="692" width="490" height="108" rx="10" fill="#ffffff" stroke="#fdba74"/>
+    <text x="74" y="716" font-weight="700">Background workers (threads in python app.py, or own process)</text>
+    <text x="74" y="738">background.py · every 60 s: auto-cancel unaccepted orders,</text>
+    <text x="74" y="756">reopen abandoned rider jobs, pre-order reminders, opening stock</text>
+    <text x="74" y="774">mailer.py · sends email_outbox rows, retries 1/2/4/8 min</text>
+    <text x="74" y="792" fill="#64748b">DB lock (GET_LOCK) stops two processes running the same pass</text>
+
+    <rect x="564" y="692" width="498" height="108" rx="10" fill="#ffffff" stroke="#fdba74"/>
+    <text x="578" y="716" font-weight="700">Data access and schema</text>
+    <text x="578" y="738">db.py · PyMySQL, %s parameters only, transaction()</text>
+    <text x="578" y="756">serializers.py · snake_case rows to camelCase JSON</text>
+    <text x="578" y="774">migrate.py · numbered migrations with checksums</text>
+    <text x="578" y="792">(schema.sql + seed.sql + 001 to 009)</text>
+  </g>
+
+  <!-- DB -->
+  <line x1="560" y1="818" x2="560" y2="862" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="572" y="846" font-size="13" fill="#475569">SQL over TCP (PyMySQL)</text>
+  <path d="M240,872 a320,18 0 0,0 640,0 v76 a320,18 0 0,1 -640,0 z" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+  <ellipse cx="560" cy="872" rx="320" ry="18" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="560" y="912" text-anchor="middle" font-size="18" font-weight="700" fill="#14532d">MariaDB 10.11 (MySQL-compatible) · database j_eats · 40 tables</text>
+  <text x="560" y="936" text-anchor="middle" font-size="13" fill="#166534">users, orders, order_lines, menu_items, courier_jobs, wallets, financial_transactions, notifications, ...</text>
+
+  <!-- External services -->
+  <rect x="1120" y="248" width="440" height="570" rx="14" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="1140" y="278" font-size="14" font-weight="700" fill="#475569" letter-spacing="1">EXTERNAL SERVICES</text>
+  <g font-size="14" fill="#0f172a">
+    <rect x="1140" y="294" width="400" height="92" rx="10" fill="#ffffff" stroke="#64748b"/>
+    <text x="1156" y="318" font-weight="700">PayHere payment gateway (optional)</text>
+    <text x="1156" y="340">PAYMENT_GATEWAY=payhere: the browser is sent</text>
+    <text x="1156" y="358">to a signed checkout form; PayHere calls</text>
+    <text x="1156" y="376">back /api/payments/payhere/notify (md5sig)</text>
+
+    <rect x="1140" y="398" width="400" height="74" rx="10" fill="#ffffff" stroke="#64748b"/>
+    <text x="1156" y="422" font-weight="700">SMTP mail server (optional)</text>
+    <text x="1156" y="444">confirmation, reset, receipt, refund, payout</text>
+    <text x="1156" y="462">emails; printed to the log when not set</text>
+
+    <rect x="1140" y="484" width="400" height="56" rx="10" fill="#ffffff" stroke="#64748b"/>
+    <text x="1156" y="508" font-weight="700">File storage: backend/uploads/</text>
+    <text x="1156" y="528">ID documents (admin only) and food photos</text>
+
+    <rect x="1140" y="552" width="400" height="56" rx="10" fill="#ffffff" stroke="#64748b"/>
+    <text x="1156" y="576" font-weight="700">GitHub Actions CI</text>
+    <text x="1156" y="596">MariaDB 10.11 service · migrations · pytest</text>
+
+    <rect x="1140" y="620" width="400" height="180" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-dasharray="6 4"/>
+    <text x="1156" y="644" font-weight="700" fill="#64748b">Planned, not built yet</text>
+    <text x="1156" y="668" fill="#64748b">Gemini AI assistant (GEMINI_API_KEY unused)</text>
+    <text x="1156" y="690" fill="#64748b">Real map / GPS live tracking (map is a</text>
+    <text x="1156" y="708" fill="#64748b">  schematic SVG of campus pins today)</text>
+    <text x="1156" y="730" fill="#64748b">Location-based rider matching</text>
+    <text x="1156" y="752" fill="#64748b">Installable PWA / mobile app</text>
+    <text x="1156" y="774" fill="#64748b">Production hosting (Vercel + Render/AWS)</text>
+  </g>
+
+  <line x1="1080" y1="660" x2="1140" y2="340" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="1080" y1="740" x2="1140" y2="436" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="1080" y1="620" x2="1138" y2="512" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <text x="1560" y="980" text-anchor="end" font-size="12" fill="#94a3b8">Dashed boxes: optional or not built. Source: docs/architecture.svg</text>
+</svg>

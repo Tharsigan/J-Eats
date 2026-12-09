@@ -1,65 +1,182 @@
-# J Eats — Japura Eats campus food demo
+# J Eats (Japura Eats)
 
-Campus cafeteria ordering and peer-to-peer delivery for the University of Sri Jayewardenepura.
-This is a **fully interactive frontend demo**. There is no backend or database yet: every service in
-`lib/api/*` runs against a mock database saved in the browser's `localStorage`, so data survives refreshes.
+Smart campus cafeteria ordering with peer-to-peer delivery for the
+University of Sri Jayewardenepura.
+
+Students and staff see live stock and queue lengths, pre-order for a time
+slot, pay by wallet, card or cash, and collect their food or have another
+student deliver it. Cafeterias manage menus, stock and incoming orders.
+Student riders earn money delivering on campus. Administrators approve
+accounts, run the money side and read analytics.
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | Next.js 16 (React 19, TypeScript, Tailwind CSS 4) |
+| Backend | Python Flask 3.1 REST API (`backend/`) |
+| Database | MariaDB 10.5+ / MySQL (XAMPP works), 40 tables |
+| Payments | Simulated by default; PayHere optional |
+| Tests | 401 pytest tests on MariaDB, GitHub Actions CI |
+
+![Architecture](docs/images/architecture.png)
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [Architecture](docs/architecture.md) | System diagram and request flows |
+| [Technical document](docs/technical-document.md) | Stack, database, API, workflows, security, limitations |
+| [Test report](docs/test-report.md) | Test approach, results and key test cases |
+| [Project report](docs/project-report.md) | Academic report: problem, objectives, method, design, results |
+| [Slides](docs/slides/J-Eats-presentation.pptx) | Final presentation |
+| [Change log](CHANGELOG.md) | Every release, and every change from the proposal |
+| [Backend README](backend/README.md) | API setup, full endpoint list, migrations, PayHere, email |
+| [Database README](database/README.md) | Schema, seed data and migrations |
+
+## Project status
+
+**Built:** role-based accounts with email confirmation and admin approval;
+menu with live stock, dietary labels and queue times; cart, pickup or
+delivery, time slots and pre-orders; wallet, cash (before the 11 AM cutoff)
+and card payments; order tracking with handover codes; peer-to-peer
+delivery jobs, rider earnings and payouts; ratings for meals, delivery and
+cleanliness; cafeteria kitchen, menu, stock and earnings; admin approvals,
+users, orders, finance ledger, promo codes, reports with CSV export and
+settings; in-app, live and email notifications; fundraising stalls.
+
+**Needs configuration:** real card payments (`PAYMENT_GATEWAY=payhere` and
+PayHere merchant details) and real email (an SMTP server). Without them,
+payments are simulated and emails are printed in the API terminal.
+
+**Not built yet:** Gemini AI assistant, a real map with GPS or live rider
+tracking (the campus map is a schematic of pins), location-based rider
+matching, an installable mobile app / PWA, and a live deployment. See
+[future work](docs/project-report.md#12-future-work).
+
+## Getting started
+
+You need Node.js 20.9+, Python 3.10+ and MariaDB or MySQL (XAMPP is fine).
+
+### Option A: quick demo, no server
+
+The frontend can run on its own against a demo database kept in the
+browser (`localStorage`):
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000, go to `/login` and use the **Quick demo
+sign-in** buttons. Admin -> System Settings -> *Reset demo data* restores
+the demo.
+
+### Option B: full system on MariaDB
+
+1. **Database.** Start MySQL in XAMPP. In phpMyAdmin import
+   `database/schema.sql`, then select the `j_eats` database and import
+   `database/seed.sql`. (Command line: see `database/README.md`.)
+2. **API.**
+   ```bash
+   cd backend
+   python -m venv .venv
+   source .venv/bin/activate        # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   cp .env.example .env             # Windows: copy .env.example .env
+   # edit .env: DB_PORT / DB_PASSWORD if needed, and a JWT_SECRET of 32+ characters
+   python migrate.py                # applies database/migrations/
+   python app.py                    # http://localhost:5000/api/health
+   ```
+   http://localhost:5000/api/health/db should show `"status": "ok"` and
+   `"table_count": 40`.
+3. **Frontend.** In the project root create `.env.local`:
+   ```
+   NEXT_PUBLIC_API_URL=http://localhost:5000/api
+   NEXT_PUBLIC_USE_MOCKS=false
+   NEXT_PUBLIC_SHOW_DEMO_LOGINS=true
+   ```
+   then run `npm install` and `npm run dev`.
+
+`NEXT_PUBLIC_SHOW_DEMO_LOGINS=true` keeps the quick sign-in buttons for
+local testing; leave it out anywhere public. Full backend options (email,
+PayHere, background jobs, rate limits) are in
+[backend/README.md](backend/README.md).
 
 ## Demo accounts
 
-**Fastest:** open `/login` and use the **Quick demo sign-in** buttons (no password; against the Flask API they are hidden unless `NEXT_PUBLIC_SHOW_DEMO_LOGINS=true`). Seeded accounts also accept
-**any password with 6+ characters** (`demo123` is pre-filled). Accounts you register in
-the demo use the password you chose.
+Against the API every seeded account uses the password **`demo123`**. In
+the browser demo any password of 6+ characters works.
 
-| Role | Login | Email |
+| Role | Login page | Email |
 | --- | --- | --- |
-| Customer (student) | `/login/customer` → Student | `mira.demo@example.edu` |
-| Customer (academic) | `/login/customer` → Academic Staff | `anika.staff@sjp.ac.lk` |
-| Customer (non-academic) | `/login/customer` → Non-Academic Staff | `ruwan.ops@sjp.ac.lk` |
+| Customer (student) | `/login/customer` -> Student | `mira.demo@example.edu` |
+| Customer (academic staff) | `/login/customer` -> Academic Staff | `anika.staff@sjp.ac.lk` |
+| Customer (non-academic staff) | `/login/customer` -> Non-Academic Staff | `ruwan.ops@sjp.ac.lk` |
 | Rider | `/login/rider` | `ari@sjp.ac.lk`, `dilan.rider@sjp.ac.lk` |
 | Cafeteria | `/login/cafeteria` | `canteen@sjp.ac.lk` (Central Canteen), `cafe@sjp.ac.lk`, `burgerlab@sjp.ac.lk`, `slice@sjp.ac.lk`, `greenbowl@sjp.ac.lk` |
 | Admin | `/login/admin` | `admin@jeats.lk` |
-| Pending (blocked until approved) | — | `nimal.pending@sjp.ac.lk`, `kasun.rider@sjp.ac.lk`, `lawn.stall@sjp.ac.lk` |
+| Pending approval (sign-in blocked) | | `nimal.pending@sjp.ac.lk`, `kasun.rider@sjp.ac.lk`, `lawn.stall@sjp.ac.lk` |
 
-## Suggested demo walkthrough
+Change every seeded password before any real use.
 
-1. **Customer** — Explore Food → add *Campus Chicken Rice & Curry* → checkout (Delivery, Wallet) → Track Order shows *Placed*.
-   Try promo codes `FIRSTBITE` / `CAMPUSCREW`, pre-orders, reschedule and cancel (wallet refund).
-2. **Cafeteria** (`canteen@sjp.ac.lk`) — Orders → *Accept* → *Start preparing* → *Mark ready*. A delivery job opens for riders.
-   Manage stock, prices, availability and new menu items; broadcast the queue.
-3. **Rider** (`ari@sjp.ac.lk`) — Accept the job → Active Delivery → *Picked up* → *Mark delivered*. The payout lands in Earnings.
-4. **Customer** — Track shows *Delivered* → *Rate this meal*; the rating updates on the menu.
-5. **Register** a new rider/cafeteria/customer → login is blocked → **Admin** approves under *Pending Approvals* → the account can sign in.
-   Admin also has Users (suspend/reactivate), Transactions (CSV export), Finance, Reports and System Settings (fees, cash cutoff, pause ordering, timings).
-6. **Money** (needs the Flask API) — Admin → *Finance*: approve rider payout requests, record payments to cafeterias, set each
-   cafeteria's commission, create or turn off promo codes and run the ledger check. Cafeterias see theirs under *Earnings*.
-   Cafeterias set a meal's dietary labels from *Menu Management* → *Diet*.
+## Demo walkthrough
 
-Use two browser tabs (e.g. customer + cafeteria) to watch changes appear live. **Admin → System Settings → Reset demo data**
-restores the original seed.
+1. **Customer** (`mira.demo@example.edu`): Explore Food -> add *Campus
+   Chicken Rice & Curry* -> checkout (Delivery, Wallet). Track Order shows
+   *Placed* and the handover code. Try promo codes `FIRSTBITE` and
+   `CAMPUSCREW`, pre-orders, reschedule and cancel (wallet refund).
+2. **Cafeteria** (`canteen@sjp.ac.lk`): Orders -> *Accept* -> *Start
+   preparing* -> *Mark ready*. A delivery job opens for riders. Manage
+   stock, prices, dietary labels and photos; set the walk-in queue.
+3. **Rider** (`ari@sjp.ac.lk`): accept the job -> *Picked up* -> enter the
+   customer's handover code -> *Delivered*. The fee lands in Earnings;
+   request a payout.
+4. **Customer**: rate the meal, the delivery and cafeteria cleanliness.
+5. **Register** a new rider, cafeteria or customer -> confirm the email
+   link (printed in the API terminal without SMTP) -> **Admin** approves
+   under *Pending Approvals* -> the account can sign in.
+6. **Admin** (`admin@jeats.lk`): Users, Transactions, Finance (payouts,
+   cafeteria payments, commission, promo codes, ledger check), Reports
+   (CSV), System Settings (fees, cash cutoff, pausing orders, timings).
 
-## Architecture notes (for the Flask + MySQL integration)
+Use two browser windows (for example customer and cafeteria) to watch
+changes arrive live.
 
-- `lib/api/*` — the only data layer used by the UI. Each function has a mock branch and an `apiFetch(...)` REST call.
-  Set `NEXT_PUBLIC_USE_MOCKS=false` and `NEXT_PUBLIC_API_URL` to point the app at the Flask API.
-- `NEXT_PUBLIC_LIVE_FEATURES` switches the listed features to the Flask API + MariaDB (see `backend/README.md`), while
-  anything not listed keeps using the mock database. Every feature can now be live:
-  `auth,registration,approvals,users,menu,cafeteria,wallet,orders,courier,notifications,admin`. `NEXT_PUBLIC_USE_MOCKS=false` turns them all on at once (recommended, so no page mixes mock and real data).
-- Database changes are numbered files in `database/migrations/`, applied with `cd backend && python migrate.py`
-  (tracked in `schema_migrations`; `--status` lists what's pending). Back up first. See `backend/README.md`.
-- Backend tests: `cd backend && TEST_DB_PORT=3307 pytest` (uses a throwaway `j_eats_test` database, never `j_eats`).
-  GitHub Actions runs them against MariaDB on every pull request and push to `main`.
-- In live mode nothing falls back to mock data: if the API is down, pages show the error.
-- Campus map pins come from the `campus_locations` table via `GET /api/locations` (mock mode uses a copy in `lib/mock-data/campus.ts`).
-- In live mode "Reset demo data" (Admin → Logs) is turned off: it only ever reset the browser copy, never MariaDB.
-- `lib/mock-db/` — the localStorage-backed mock database (seeded from `lib/mock-data/campus.ts`) plus workflow helpers
-  (notifications, ledger, wallet, activity log). Never imported by UI components.
-- `lib/hooks/useApi.ts` — fetches through the services and re-fetches whenever demo data changes (in this tab or another);
-  when any feature is live it also polls every 15 seconds, so changes made by other users appear.
-- Card payments and wallet top-ups are simulated by default. Against the Flask API they can go through PayHere instead (`PAYMENT_GATEWAY=payhere`, see backend/README.md).
+## Tests
+
+```bash
+cd backend
+pip install -r requirements.txt -r requirements-dev.txt
+TEST_DB_PORT=3307 TEST_DB_USER=root TEST_DB_PASSWORD= pytest
+```
+
+The suite builds and drops its own `j_eats_test` database and never touches
+`j_eats`. GitHub Actions runs it on every pull request and push to `main`.
+Frontend checks: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
+Results are in the [test report](docs/test-report.md).
+
+## Repository layout
+
+```
+app/                 Next.js pages: public pages and /customer, /courier, /cafeteria, /admin workspaces
+components/          UI components (ui, layout, food, orders, auth, admin, customer)
+lib/api/             service layer: every call to the API (or the mock database)
+lib/mock-db/         browser demo database (localStorage)
+lib/types.ts         shared data types
+proxy.ts             route guard: keeps each role in its own workspace
+backend/             Flask API, business rules, background jobs, tests
+database/            schema.sql, seed.sql, migrations/
+docs/                architecture, technical document, test report, project report, slides
+.github/workflows/   CI
+my-react-app/        unused Vite starter, not part of the app
+```
+
+## Notes for developers
+
+- `lib/api/*` is the only data layer the UI uses. `NEXT_PUBLIC_USE_MOCKS=false`
+  sends everything to Flask; `NEXT_PUBLIC_LIVE_FEATURES` can switch single
+  features (`auth,registration,approvals,users,menu,cafeteria,wallet,orders,courier,notifications,admin`).
+  In live mode nothing falls back to mock data.
+- Database changes go in numbered files in `database/migrations/` and are
+  applied with `python migrate.py` (`--status` lists what is pending). Back
+  up first, and never edit an applied migration.
+- Always use `%s` placeholders in SQL.

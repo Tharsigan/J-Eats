@@ -1,0 +1,155 @@
+# Change log
+
+All notable changes to J Eats (Japura Eats). Dates are merge dates on
+`main`. Pull request numbers refer to
+[github.com/Tharsigan/J-Eats](https://github.com/Tharsigan/J-Eats/pulls?q=is%3Apr+is%3Amerged).
+
+The proposal's "Important notice" asks that every change from the approved
+proposal is documented. Those changes are listed under
+[Changes from the proposal](#changes-from-the-proposal) at the end.
+
+## [Unreleased]
+
+### Added
+- Project documentation in `docs/`: architecture diagram, technical
+  document, test report, project report and presentation slides.
+- This change log.
+
+### Changed
+- README rewritten to describe the full system (frontend, Flask API,
+  MariaDB), setup, demo accounts, testing and project status.
+
+## [0.9.0] Finished frontend · 2026-11-29 (PR #18)
+
+### Added
+- Admin Finance page: summary by period, ledger check, rider payout
+  approval, cafeteria balances, commission rates, recorded payments, promo
+  codes.
+- Cafeteria Earnings page and dietary label picker on the menu.
+- System Settings: on-time delivery target and background job timings.
+
+### Changed
+- In live mode the login pages hide demo shortcuts unless
+  `NEXT_PUBLIC_SHOW_DEMO_LOGINS=true`.
+- `schema.sql` and `seed.sql` start with `SET NAMES utf8mb4`.
+- Next.js and eslint-config-next 16.4.6.
+
+## [0.8.0] Phase 6: analytics · 2026-11-29 (PR #17)
+
+### Added
+- Admin, cafeteria and rider analytics computed in SQL; rider performance
+  and leaderboard; acceptance rate from the new `job_offers` table.
+- Date filters, paging (`X-Total-Count`, `X-Next-Offset`) and CSV export on
+  admin lists and reports.
+- Stock waste tracking and sell-through.
+- Migration 009 (job offers, on-time target, dashboard indexes).
+
+## [0.7.0] Phase 5: notifications · 2026-11-29 (PR #16)
+
+### Added
+- Notification types and categories, per-category in-app and email
+  preferences.
+- Event emails: account decisions, receipts, refunds, payouts, cafeteria
+  payments.
+- Live notification bell over Server-Sent Events with stream tickets.
+- Migration 008.
+
+## [0.6.0] Phase 4: customer features · 2026-11-29 (PR #15)
+
+### Added
+- Dietary labels on meals, customer dietary preferences and checkout
+  warnings.
+- Saved delivery addresses.
+- Service ratings for delivery and cafeteria cleanliness; one review per
+  meal per order.
+- Admin management of fundraising stalls.
+- Migration 007.
+
+## [0.5.0] Phase 3: money · 2026-11-29 (PR #14)
+
+### Added
+- Money ledger (`financial_transactions`) for every wallet, cafeteria,
+  platform and stall balance, with reconciliation.
+- Cafeteria commission, earnings and settlements; rider payout requests
+  approved by admins.
+- Promo codes stored in the database.
+- PayHere card payments behind `PAYMENT_GATEWAY=payhere` (simulated stays
+  the default).
+- Migration 006.
+
+## [0.4.0] Phase 2: orders · 2026-11-29 (PR #13)
+
+### Added
+- One order state machine (`order_flow.py`) with actor history and admin
+  override.
+- Handover codes for deliveries, daily pickup tokens.
+- Inventory movement log, sold-out hiding, low-stock alerts, daily opening
+  stock.
+- Live kitchen queue and wait estimate.
+- Background jobs: auto-cancel, job release, pre-order reminders.
+- Migration 005.
+
+## [0.3.0] Phase 1: account security · 2026-11-29 (PR #12)
+
+### Added
+- Email confirmation on registration, password reset, change password.
+- Sign out on every device via `token_version`.
+- Rate limits on sign-in, registration and email requests.
+- Email outbox with a background sender and retries.
+- Migration 004.
+
+## [0.2.1] Phase 0: foundation · 2026-11-29 (PR #11)
+
+### Added
+- Migration runner (`backend/migrate.py`) with checksums and status.
+- GitHub Actions CI running pytest against MariaDB 10.11.
+- Contract tests between the frontend service layer and the API.
+- Campus map pins from the database (migration 003).
+
+## [0.2.0] Every feature on MariaDB · 2026-11-24 to 2026-11-25 (PRs #8, #9, #10)
+
+### Added
+- Flask JWT sign-in, registration with documents and admin approvals.
+- Admin users (suspend, reactivate), menu, vendors, reviews, favourites,
+  slots, cafeteria dashboard, wallet, top-ups, stalls, orders, kitchen
+  flow, rider jobs, notifications and admin dashboards backed by MariaDB.
+- `NEXT_PUBLIC_LIVE_FEATURES` to switch features from mock to live one at a
+  time.
+
+## [0.1.2] Backend start · 2026-11-19 to 2026-11-23 (PRs #6, #7)
+
+### Added
+- MySQL/MariaDB schema (20 tables) and demo seed data.
+- Flask backend skeleton: configuration, database connection, CORS, health
+  checks.
+
+## [0.1.1] Working frontend demo · 2026-11-16 (PRs #1 to #5)
+
+### Added
+- Role-based sign-in and theme-aware logos.
+- Fully interactive frontend demo for all four roles on a browser
+  (localStorage) mock database.
+- Food photo upload on the cafeteria menu; fixed workspace sidebar.
+
+## [0.1.0] Initial application · 2026-11-03
+
+### Added
+- Next.js application scaffold for J Eats.
+
+---
+
+## Changes from the proposal
+
+| Proposal | What was built | Reason |
+| --- | --- | --- |
+| Stripe sandbox for card payments | PayHere (optional), simulated payments by default | PayHere works in LKR with Sri Lankan cards; Stripe does not onboard Sri Lankan merchants directly |
+| React frontend | React through Next.js 16 | routing, layouts and route protection out of the box |
+| MySQL | MariaDB 10.11 (MySQL-compatible, the database in XAMPP) | same SQL, used through phpMyAdmin as planned |
+| Three roles (student, courier, cafeteria admin) | Four roles: customer, rider, cafeteria, platform admin | a separate platform admin approves accounts and manages money |
+| Customers are students | Customers can be students, academic staff or non-academic staff | the proposal's motivation mentions staff and lecturers |
+| Interactive map with live tracking | Schematic campus map of pins from the database; no GPS | not built yet (future work) |
+| Courier matching by location and availability | Matching by availability (online, approved, one job at a time) | location matching not built yet |
+| Gemini AI assistant | Not built | future work |
+| Web and mobile application | Responsive web application | no installable mobile app yet |
+| Deployment in December | Not deployed | scheduled after documentation |
+| Added beyond the proposal | Money ledger with reconciliation, commission and settlements, rider payout approval, promo codes, dietary labels, handover codes, background jobs, email outbox, live notifications, CSV exports, migrations and CI | needed to run a real service safely |
