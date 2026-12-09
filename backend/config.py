@@ -112,5 +112,30 @@ class Config:
     PAYHERE_SANDBOX = _bool(os.getenv("PAYHERE_SANDBOX"), default=True)
     API_PUBLIC_URL = os.getenv("API_PUBLIC_URL", "").strip().rstrip("/")
 
-    # Other placeholders
-    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    # Joe, the AI assistant (backend/assistant/, docs/joe-assistant.md).
+    # Joe is off unless GEMINI_API_KEY is set. The key stays on the server: it
+    # is never sent to the browser. Admins can also switch Joe off at runtime.
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+    AI_ENABLED = _bool(os.getenv("AI_ENABLED"), default=True)
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+    AI_TIMEOUT_SECONDS = float(os.getenv("AI_TIMEOUT_SECONDS", "20"))
+    AI_MAX_MESSAGE_CHARS = int(os.getenv("AI_MAX_MESSAGE_CHARS", "1000"))
+    # History sent with each message: complete exchanges (one user message plus
+    # Joe's reply), and at most this many characters in total.
+    AI_HISTORY_EXCHANGES = int(os.getenv("AI_HISTORY_EXCHANGES", "6"))
+    AI_HISTORY_MAX_CHARS = int(os.getenv("AI_HISTORY_MAX_CHARS", "8000"))
+    AI_MAX_TOOL_CALLS = int(os.getenv("AI_MAX_TOOL_CALLS", "5"))
+    AI_MAX_OUTPUT_TOKENS = int(os.getenv("AI_MAX_OUTPUT_TOKENS", "800"))
+    # Limits (atomic counters in ai_usage_counters; RATE_LIMITS_ENABLED=false turns them off).
+    AI_USER_MESSAGES_PER_10MIN = int(os.getenv("AI_USER_MESSAGES_PER_10MIN", "20"))
+    AI_USER_MESSAGES_PER_DAY = int(os.getenv("AI_USER_MESSAGES_PER_DAY", "150"))
+    AI_DAILY_MESSAGE_CAP = int(os.getenv("AI_DAILY_MESSAGE_CAP", "3000"))
+    AI_DAILY_TOKEN_CAP = int(os.getenv("AI_DAILY_TOKEN_CAP", "30000000"))
+    # Retention: conversations (with their text) and metrics (no text).
+    AI_RETENTION_DAYS = int(os.getenv("AI_RETENTION_DAYS", "30"))
+    AI_METRICS_RETENTION_DAYS = int(os.getenv("AI_METRICS_RETENTION_DAYS", "90"))
+    # Bump when the privacy notice text changes: everyone sees it again.
+    AI_NOTICE_VERSION = int(os.getenv("AI_NOTICE_VERSION", "1"))
+    # USD per million tokens for the chosen model, only for the admin cost estimate.
+    AI_PRICE_INPUT_PER_M = float(os.getenv("AI_PRICE_INPUT_PER_M", "0") or 0)
+    AI_PRICE_OUTPUT_PER_M = float(os.getenv("AI_PRICE_OUTPUT_PER_M", "0") or 0)

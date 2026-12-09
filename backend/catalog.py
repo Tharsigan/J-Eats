@@ -64,3 +64,59 @@ def vendor_json(row: dict, with_queue: bool = False) -> dict:
     if with_queue:
         out["queue"] = row["queue_length"]
     return out
+
+
+# ---------------------------------------------------------------- finding food
+SORTS = {
+    "price_asc": "m.price ASC, m.rating DESC, m.name",
+    "price_desc": "m.price DESC, m.name",
+    "rating": "m.rating DESC, m.review_count DESC, m.name",
+    "name": "m.name",
+}
+
+
+def find_items(q, *, text: str | None = None, category: str | None = None, max_price: float | None = None,
+               diet_tags: list[str] | None = None, vendor_id: str | None = None, item_ids: list[str] | None = None,
+               available_only: bool = True, sort: str = "rating", limit: int = 50) -> list[dict]:
+    """menu_items rows (plus vendor_name, vendor_open, diet_tags) matching every filter given.
+
+    "Available" means what a customer can order now: the item is shown
+    (available), in stock, and its cafeteria is open. `diet_tags` must already
+    be valid ids (diet.clean). `text` matches name, category or description.
+    """
+    import diet
+
+    where, params = [], []
+    if available_only:
+        where.append("m.available = TRUE AND m.stock > 0 AND v.open_now = TRUE")
+    if text:
+        words = [w for w in str(text).lower().split() if w][:6]
+        for w in words:
+            like = f"%{w}%"
+            where.append("(LOWER(m.name) LIKE %s OR LOWER(m.category) LIKE %s OR LOWER(COALESCE(m.description, '')) LIKE %s)")
+            params += [like, like, like]
+    if category:
+        where.append("LOWER(m.category) = LOWER(%s)")
+        params.append(category)
+    if max_price is not None:
+        where.append("m.price <= %s")
+        params.append(max_price)
+    if vendor_id:
+        where.append("m.vendor_id = %s")
+        params.append(vendor_id)
+    if item_ids is not None:
+        if not item_ids:
+            return []
+        where.append(f"m.id IN ({', '.join(['%s'] * len(item_ids))})")
+        params += list(item_ids)
+    if diet_tags:
+        marks = ", ".join(["%s"] * len(diet_tags))
+        where.append(f"""m.id IN (SELECT item_id FROM menu_item_tags WHERE tag_id IN ({marks})
+                                  GROUP BY item_id HAVING COUNT(DISTINCT tag_id) = %s)""")
+        params += [*diet_tags, len(diet_tags)]
+    sql = ("SELECT m.*, v.name AS vendor_name, v.open_now AS vendor_open FROM menu_items m "
+           "JOIN vendors v ON v.id = m.vendor_id"
+           + (" WHERE " + " AND ".join(where) if where else "")
+           + f" ORDER BY {SORTS.get(sort, SORTS['rating'])} LIMIT %s")
+    params.append(max(1, min(int(limit), 200)))
+    return diet.attach(q, q(sql, tuple(params)))

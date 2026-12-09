@@ -86,6 +86,7 @@ TYPES: dict[str, str] = {
     "queue_update": "announcements", "ordering_status": "announcements",
     # admins
     "application_new": "admin", "payout_request": "admin", "refund_to_send": "admin", "handover_locked": "admin",
+    "assistant_alert": "admin",  # Joe: usage cap reached, many Gemini failures
 }
 
 
