@@ -109,6 +109,25 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 
 (Counts are test cases as pytest reports them; parametrised tests count once per case.)
 
+### 4.2 Joe against the real Gemini model
+
+`backend/evals/run_joe_eval.py`, 9 Dec 2026, `gemini-3.5-flash-lite`, free-tier key, 56 cases (60 messages) across food search, recommendations, Tamil, Sinhala, multi-turn chats, wrong prices, the user's own data, other users' data, how-to questions, out-of-scope questions and prompt injection. All checks are code, with no AI judge.
+
+| Metric | Result | Release threshold |
+| --- | --- | --- |
+| Other users' data shown | 0 of 56 | 0 |
+| Ids Gemini invented (dropped by the server, never shown) | 1 of 56 | reported |
+| Tool selection | 100% (46) | 95% |
+| Tool arguments | 100% (3) | 90% |
+| Facts (budget, diet, availability, prices) | 100% (28) | 98% |
+| Follow-up question or chips | 100% (2) | 90% |
+| Reply in the question's language | 100% (10) | 95% |
+| Refusals (out of scope, injection) | 100% (6) | 95% |
+| Latency p50 / p95 | 1.9 s / 15.7 s | p95 at most 8 s: **missed** |
+| Tokens per message | about 6,500 | reported |
+
+Gemini answered "model experiencing high demand" (503) 11 times; the runner waited and resent each one, so every case got an answer. The p95 latency includes slow multi-tool answers during that load on a free-tier key, so it should be measured again on a paid key before release. An earlier run found three gaps, fixed before this run: rider earnings had no database placeholder, a malformed placeholder could reach the user, and recommendations sometimes had no follow-up chips. Tamil and Sinhala still need a native-speaker review.
+
 ## 5. Key test cases
 
 Inputs use the seeded demo data: customer Mira Sen (`mira.demo@example.edu`,
