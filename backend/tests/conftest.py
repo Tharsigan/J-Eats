@@ -111,6 +111,8 @@ def app(fresh_db, tmp_path):
         JWT_SECRET = "test-secret-" + "x" * 40
         JWT_EXPIRES_MINUTES = 30
         UPLOAD_FOLDER = str(tmp_path / "uploads")
+        GEMINI_API_KEY = "test-key-not-real"  # never the key from backend/.env
+        AI_ENABLED = True
 
     return create_app(TestConfig)
 
@@ -173,3 +175,113 @@ def confirm_email(client, sql, email):
     res = client.post("/api/auth/verify-email", json={"token": emailed_token(sql, email, "verify_email")})
     assert res.status_code == 200, res.get_json()
     return res
+
+
+# ---------------------------------------------------------------- Joe (assistant/)
+@pytest.fixture(autouse=True)
+def _no_real_gemini(monkeypatch):
+    """Every test: a Gemini call that a test did not script fails loudly instead of reaching Google."""
+    from assistant import control, gemini_client
+
+    def refuse(**_kw):
+        raise RuntimeError("A test tried to call the real Gemini API. Use the fake_gemini fixture.")
+
+    monkeypatch.setattr(gemini_client, "_session_factory", refuse)
+    control.reset()
+    yield
+    control.reset()
+
+
+class FakeGemini:
+    """Replays scripted turns in order. Each item is a Call, a list of Calls, a Turn, or an exception to raise.
+
+        fake_gemini.script(call("search_menu", max_price=500), answer("Try {{name:m_rolls}}", refs=[...]))
+    """
+
+    def __init__(self):
+        self.turns = []
+        self.sessions = []
+
+    def script(self, *turns):
+        self.turns.extend(turns)
+
+    def factory(self, *, system, history, tools):
+        session = FakeSession(self, system, history, tools)
+        self.sessions.append(session)
+        return session
+
+    @property
+    def last(self):
+        return self.sessions[-1]
+
+
+class FakeSession:
+    def __init__(self, fake, system, history, tools):
+        self.fake, self.system, self.history, self.tools = fake, system, list(history), tools
+        self.user_texts, self.tool_results, self.allowed = [], [], []
+
+    def _next(self, allowed):
+        from assistant.gemini_client import Call, Turn
+
+        self.allowed.append(list(allowed))
+        if not self.fake.turns:
+            raise AssertionError("FakeGemini ran out of scripted turns")
+        item = self.fake.turns.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        if isinstance(item, Turn):
+            return item
+        calls = item if isinstance(item, list) else [item]
+        assert all(isinstance(c, Call) for c in calls)
+        return Turn(calls=calls, input_tokens=100, output_tokens=20)
+
+    def send_user(self, text, allowed):
+        self.user_texts.append(text)
+        return self._next(allowed)
+
+    def send_tool_results(self, results, allowed):
+        self.tool_results.append(results)
+        return self._next(allowed)
+
+
+def call(name, **args):
+    from assistant.gemini_client import Call
+
+    return Call(id=f"call_{name}", name=name, args=args)
+
+
+def answer(reply, refs=None, follow_ups=None, language="en"):
+    args = {"reply": reply, "language": language}
+    if refs is not None:
+        args["refs"] = refs
+    if follow_ups is not None:
+        args["follow_ups"] = follow_ups
+    return call("answer", **args)
+
+
+@pytest.fixture()
+def fake_gemini(monkeypatch):
+    from assistant import gemini_client
+
+    fake = FakeGemini()
+    monkeypatch.setattr(gemini_client, "_session_factory", fake.factory)
+    monkeypatch.setattr(gemini_client, "sdk_available", lambda: True)
+    return fake
+
+
+def joe_ready(client, headers):
+    """Accept the privacy notice and open a conversation. Returns the conversation id."""
+    version = client.get("/api/ai/status").get_json()["noticeVersion"]
+    res = client.post("/api/ai/privacy/accept", json={"noticeVersion": version}, headers=headers)
+    assert res.status_code == 200, res.get_json()
+    res = client.post("/api/ai/conversations", headers=headers)
+    assert res.status_code == 201, res.get_json()
+    return res.get_json()["id"]
+
+
+def ask(client, headers, conv_id, message, client_id=None, **extra):
+    import uuid
+
+    return client.post(f"/api/ai/conversations/{conv_id}/messages",
+                       json={"message": message, "clientMessageId": client_id or str(uuid.uuid4()), **extra},
+                       headers=headers)

@@ -141,7 +141,9 @@ def acquire_lease(user_id: str) -> str:
     """Take the user's lease for one Joe request, or raise AssistantBusy."""
     token = secrets.token_hex(8)
     now = utcnow()
-    until = now + timedelta(seconds=float(current_app.config["AI_TIMEOUT_SECONDS"]) + 5)
+    # A request may make several Gemini calls within AI_TIMEOUT_SECONDS overall, and the
+    # last call can itself take up to AI_TIMEOUT_SECONDS: so twice that, plus a margin.
+    until = now + timedelta(seconds=2 * float(current_app.config["AI_TIMEOUT_SECONDS"]) + 5)
     _exec("INSERT IGNORE INTO ai_user_state (user_id) VALUES (%s)", (user_id,))
     got = _exec(
         "UPDATE ai_user_state SET busy_until = %s, busy_token = %s "
@@ -209,5 +211,5 @@ def check_alerts() -> None:
 
 
 def cleanup_counters(now: datetime | None = None) -> int:
-    now = now or utcnow()
+    now = (now or utcnow()).replace(tzinfo=None)
     return _exec("DELETE FROM ai_usage_counters WHERE window_start < %s LIMIT 5000", (now - timedelta(days=2),))
