@@ -45,7 +45,9 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
   const loved = (favourites ?? []).includes(item.id);
   const inCart = lines.filter((l) => l.itemId === item.id).reduce((n, l) => n + l.quantity, 0);
   const limit = Math.max(0, Math.min(item.stock, item.maxPerOrder) - inCart);
-  const soldOut = item.stock === 0 || !item.available || (vendor ? !vendor.openNow : false);
+  // The cafeteria's own switch blocks the cart. Past closing time the cart stays open for pre-orders.
+  const vendorShut = vendor ? !(vendor.acceptingOrders ?? vendor.openNow) : false;
+  const soldOut = item.stock === 0 || !item.available || vendorShut;
   const total = item.price * qty;
 
   async function toggleLoved() {
@@ -169,7 +171,7 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
 
           <Button size="lg" className="w-full" onClick={addToCart} disabled={soldOut || limit === 0}>
             {soldOut
-              ? vendor && !vendor.openNow
+              ? vendor && vendorShut
                 ? `${vendor.name} is closed`
                 : "Sold out"
               : limit === 0

@@ -26,7 +26,19 @@ const PICKUP_STEPS = DELIVERY_STEPS.filter((s) => s.status !== "out_for_delivery
   s.status === "ready" ? { ...s, label: "Ready for pickup" } : s.status === "delivered" ? { ...s, label: "Collected" } : s,
 );
 
+function preOrderWhen(order: Order) {
+  const day = order.scheduledFor
+    ? new Date(`${order.scheduledFor.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+    : "its day";
+  return `${order.slot ?? "12:00"} on ${day}`;
+}
+
 function eta(order: Order) {
+  if (order.preOrder && (order.status === "placed" || order.status === "accepted")) {
+    const started = order.prepFrom ? new Date(order.prepFrom).getTime() <= Date.now() : false;
+    if (order.status === "placed") return `Pre-order for ${preOrderWhen(order)} · the kitchen will accept it before then`;
+    if (!started) return `Kitchen accepted · cooking starts about an hour before ${preOrderWhen(order)}`;
+  }
   const map: Partial<Record<OrderStatus, string>> = {
     placed: "Waiting for the kitchen to accept · about 20 min",
     accepted: "Kitchen accepted · about 15 min",

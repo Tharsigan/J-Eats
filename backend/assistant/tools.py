@@ -399,7 +399,7 @@ def _get_my_kitchen_summary(user, a):
     low = query("SELECT id, name, stock FROM menu_items WHERE vendor_id = %s AND stock <= low_stock_threshold "
                 "ORDER BY stock, name", (vid,))
     q = live_queue(query, vendor)
-    return {"cafeteria": vendor["name"], "openNow": bool(vendor["open_now"]), "ordersTodayByStatus": counts,
+    return {"cafeteria": vendor["name"], "openNow": catalog.is_open(vendor), "ordersTodayByStatus": counts,
             "queueLength": q["queueLength"], "waitMinutes": q["waitMinutes"],
             "lowStock": [{"id": r["id"], "name": r["name"], "stock": r["stock"]} for r in low]}, \
         [("vendor", vid)] + [("item", r["id"]) for r in low]

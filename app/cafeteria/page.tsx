@@ -69,12 +69,18 @@ export default function CafeteriaHome() {
         {vendor && (
           <Button
             size="sm"
-            variant={vendor.openNow ? "soft" : "danger"}
+            variant={(vendor.acceptingOrders ?? vendor.openNow) ? "soft" : "danger"}
             className="ml-auto"
             disabled={toggle.busy === "open"}
-            onClick={() => void toggle.run("open", () => updateMyVendor({ openNow: !vendor.openNow }))}
+            onClick={() =>
+              void toggle.run("open", () => updateMyVendor({ openNow: !(vendor.acceptingOrders ?? vendor.openNow) }))
+            }
           >
-            {vendor.openNow ? "Open · tap to close" : "Closed · tap to open"}
+            {(vendor.acceptingOrders ?? vendor.openNow)
+              ? vendor.closedForToday
+                ? `Past ${vendor.closesAt} · pre-orders only · tap to close`
+                : "Open · tap to close"
+              : "Closed · tap to open"}
           </Button>
         )}
       </div>

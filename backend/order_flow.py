@@ -14,10 +14,11 @@ Actors are dicts with id, role and name. `SYSTEM` is the background jobs.
 """
 import random
 import secrets
+from datetime import datetime, time, timedelta, timezone
 
 import finance
 import notifier
-from common import new_id, notify, rs, settings, utcnow
+from common import local_now, new_id, notify, rs, settings, utcnow
 from inventory import move_stock
 
 SYSTEM = {"id": None, "role": "system", "name": "J Eats"}
@@ -49,6 +50,33 @@ TRANSITIONS: dict[str, dict[str, frozenset[str]]] = {
         "cancelled": frozenset({"admin"}),
     },
 }
+
+
+DEFAULT_SLOT = "12:00"  # a pre-order saved without a slot is treated as due at noon
+PREP_LEAD_MINUTES = 60  # a pre-order can go into the kitchen this long before its slot
+
+
+def due_at(order: dict) -> datetime | None:
+    """A pre-order's slot as naive UTC (scheduled_for + slot, campus time). None for a normal order."""
+    if not order["pre_order"]:
+        return None
+    tz = local_now().tzinfo
+    day = order["scheduled_for"] or order["created_at"].replace(tzinfo=timezone.utc).astimezone(tz).date()
+    hh, mm = (int(x) for x in (order["slot"] or DEFAULT_SLOT).split(":"))
+    local = datetime.combine(day, time(hh, mm), tzinfo=tz)
+    return local.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def prep_from(order: dict) -> datetime | None:
+    """Earliest time (naive UTC) the kitchen may start a pre-order. None for a normal order."""
+    due = due_at(order)
+    return due - timedelta(minutes=PREP_LEAD_MINUTES) if due else None
+
+
+def campus_time_label(at_utc: datetime) -> str:
+    """A naive UTC time as campus time, e.g. '11:00 AM on 10 Dec'."""
+    local = at_utc.replace(tzinfo=timezone.utc).astimezone(local_now().tzinfo)
+    return f"{local.strftime('%I:%M %p').lstrip('0')} on {local.day} {local.strftime('%b')}"
 
 
 class FlowError(Exception):
@@ -91,6 +119,11 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
                                        f"{target.replace('_', ' ')}.")
     if (target == "accepted" and order["payment_method"] == "card" and order["payment_status"] == "pending"):
         raise FlowError(409, "This order is waiting for its card payment. It can be accepted once it is paid.")
+    if target == "preparing" and actor["role"] != "admin":
+        start = prep_from(order)
+        if start and utcnow() < start:
+            raise FlowError(409, f"This is a pre-order for {order['slot'] or DEFAULT_SLOT}. "
+                                 f"You can start preparing it from {campus_time_label(start)}.")
     job = tx.query_one("SELECT * FROM courier_jobs WHERE order_id = %s FOR UPDATE", (order["id"],))
     if target == "out_for_delivery" and not (job and job["courier_id"] and job["status"] in ("accepted", "picked")):
         raise FlowError(409, "A rider has to accept this delivery before it can go out.")

@@ -6,6 +6,7 @@ status changes stay in order_flow.py. Never imports from routes/ or assistant/.
 from catalog import DEFAULT_IMAGE
 from common import money
 from db import query
+from order_flow import prep_from
 from serializers import iso
 
 
@@ -94,6 +95,8 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "slot": r["slot"],
             "scheduledFor": iso(r["scheduled_for"]),
             "preOrder": bool(r["pre_order"]),
+            # When the kitchen may start a pre-order (UTC). Before then "Start preparing" is refused.
+            "prepFrom": iso(prep_from(r)) if r["pre_order"] else None,
             "notes": r["notes"],
             "cancelReason": r["cancel_reason"],
             "reviewed": bool(r["reviewed"]),

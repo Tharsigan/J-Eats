@@ -33,6 +33,16 @@ proposal is documented. Those changes are listed under
 - README rewritten to describe the full system (frontend, Flask API,
   MariaDB), setup, demo accounts, testing and project status.
 
+### Fixed
+- Closing times are enforced. After a cafeteria's `closes_at` (campus time)
+  it shows "Closed for today" and takes no orders for today; pre-orders for
+  a later day still work. The cafeteria's own open/closed switch is
+  unchanged and still blocks everything.
+- Pre-orders wait for their slot. The kitchen can accept one at once but can
+  only start preparing it from 1 hour before its slot (admins can
+  override). The kitchen page shows when it can start, and the customer's
+  tracking page no longer says "about 20 min" for a pre-order.
+
 ## [0.9.0] Finished frontend · 2026-11-29 (PR #18)
 
 ### Added

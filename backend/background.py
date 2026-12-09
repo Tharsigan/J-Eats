@@ -32,11 +32,10 @@ from datetime import datetime, time, timedelta, timezone
 from common import local_now, log_event, notify, notify_vendor, rs, settings, utcnow
 from db import get_db, query, transaction
 from inventory import move_stock
-from order_flow import SYSTEM, FlowError, change_status
+from order_flow import DEFAULT_SLOT, SYSTEM, FlowError, change_status, due_at  # noqa: F401 (due_at is used by tests too)
 
 log = logging.getLogger("jeats.jobs")
 LOCK_NAME = "jeats_background_jobs"
-DEFAULT_SLOT = "12:00"  # a pre-order saved without a slot is treated as due at noon
 _worker: threading.Thread | None = None
 _worker_lock = threading.Lock()
 EXTRA_JOBS: dict = {}  # name -> fn(now) returning a list, added with register_job()
@@ -49,17 +48,6 @@ def register_job(name: str, fn) -> None:
 
 def _local_tz():
     return local_now().tzinfo
-
-
-def due_at(order: dict) -> datetime | None:
-    """A pre-order's slot as naive UTC (scheduled_for + slot, campus time)."""
-    if not order["pre_order"]:
-        return None
-    tz = _local_tz()
-    day = order["scheduled_for"] or order["created_at"].replace(tzinfo=timezone.utc).astimezone(tz).date()
-    hh, mm = (int(x) for x in (order["slot"] or DEFAULT_SLOT).split(":"))
-    local = datetime.combine(day, time(hh, mm), tzinfo=tz)
-    return local.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 # ---------------------------------------------------------------- jobs

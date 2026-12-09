@@ -133,7 +133,12 @@ export default function CheckoutPage() {
           const item = menu?.find((m) => m.id === l.itemId);
           const vendor = vendors?.find((v) => v.id === item?.vendorId);
           if (!item || !item.available) return { id: l.id, msg: `${l.name} is no longer on the menu. Remove it to continue.` };
-          if (vendor && !vendor.openNow) return { id: l.id, msg: `${vendor.name} is closed. Remove ${l.name} or try later.` };
+          if (vendor && !(vendor.acceptingOrders ?? vendor.openNow)) {
+            return { id: l.id, msg: `${vendor.name} is closed. Remove ${l.name} or try later.` };
+          }
+          if (vendor && vendor.closedForToday && (!preorder || effectiveDay === 0)) {
+            return { id: l.id, msg: `${vendor.name} closed at ${vendor.closesAt} today. Choose Pre-order to schedule ${l.name} for another day.` };
+          }
           if (item.stock < l.quantity) {
             return {
               id: l.id,
@@ -144,7 +149,7 @@ export default function CheckoutPage() {
           return null;
         })
         .filter((p): p is { id: string; msg: string; fix?: number } => Boolean(p)),
-    [cart, menu, vendors],
+    [cart, menu, vendors, preorder, effectiveDay],
   );
 
   const dietWarnings = useMemo(() => {

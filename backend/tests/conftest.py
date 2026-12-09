@@ -177,6 +177,45 @@ def confirm_email(client, sql, email):
     return res
 
 
+# ---------------------------------------------------------------- opening hours
+@pytest.fixture(autouse=True)
+def _before_closing_time(monkeypatch):
+    """Every test: cafeterias count as before their closing time, so a test placing a
+    same-day order passes whatever the clock says. tests/test_opening_hours.py puts the
+    real rule back with the `real_closing_hours` fixture."""
+    import catalog
+
+    monkeypatch.setattr(catalog, "closed_for_today", lambda row, now=None: False)
+
+
+@pytest.fixture
+def real_closing_hours(monkeypatch):
+    """Undo _before_closing_time and return a setter for the campus clock: clock(hour, minute)."""
+    import catalog
+    import routes.orders as orders_routes
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    monkeypatch.setattr(catalog, "closed_for_today", REAL_CLOSED_FOR_TODAY)
+
+    def clock(hour: int, minute: int = 0):
+        fixed = datetime.now(ZoneInfo("Asia/Colombo")).replace(hour=hour, minute=minute, second=0, microsecond=0)
+        monkeypatch.setattr(catalog, "local_now", lambda: fixed)
+        monkeypatch.setattr(orders_routes, "local_now", lambda: fixed)
+        return fixed
+
+    return clock
+
+
+def _real_closed_for_today():
+    import catalog
+
+    return catalog.closed_for_today
+
+
+REAL_CLOSED_FOR_TODAY = _real_closed_for_today()
+
+
 # ---------------------------------------------------------------- Joe (assistant/)
 @pytest.fixture(autouse=True)
 def _no_real_gemini(monkeypatch):
