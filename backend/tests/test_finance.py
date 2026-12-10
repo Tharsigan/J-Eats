@@ -91,7 +91,7 @@ def test_migration_opens_every_balance_and_keeps_the_old_ledger(client, admin_he
 
 
 # --------------------------------------------------------- order money
-def test_wallet_pickup_order_credits_the_cafeteria_less_commission(client, customer_headers, caf, admin_headers, sql):
+def test_wallet_pickup_order_credits_the_cafeteria_less_commission(client, customer_headers, caf, admin_headers, sql, commission_on):
     o = place(client, customer_headers)["orders"][0]
     assert bal(sql, "platform") == 1100  # J Eats holds the money until delivery
     assert rows(sql, o["id"]) == [("platform", "sale", "credit", 1100.0)]
@@ -109,7 +109,7 @@ def test_wallet_pickup_order_credits_the_cafeteria_less_commission(client, custo
     assert_reconciled(client, admin_headers)
 
 
-def test_delivery_order_pays_rider_from_the_platform(client, customer_headers, caf, rider, admin_headers, sql):
+def test_delivery_order_pays_rider_from_the_platform(client, customer_headers, caf, rider, admin_headers, sql, commission_on):
     o = place(client, customer_headers, fulfillment="delivery", destination="Library")["orders"][0]
     assert o["total"] == 1200
     advance(client, caf, o["id"], 3)
@@ -121,12 +121,13 @@ def test_delivery_order_pays_rider_from_the_platform(client, customer_headers, c
     summary = client.get("/api/admin/finance/summary?range=today", headers=admin_headers).get_json()
     assert summary["sales"] == {"online": 1200, "cash": 0, "total": 1200, "deliveredOrders": 1}
     assert summary["commission"] == 110 and summary["riderEarnings"] == 150 and summary["deliveryFees"] == 100
-    assert summary["platformRevenue"] == 60 and summary["balances"]["owedToCafeterias"] == 990
+    assert summary["platformRevenue"] == 110 and summary["platformNet"] == 60  # commission; net after the rider
+    assert summary["commissionEnabled"] is True and summary["balances"]["owedToCafeterias"] == 990
     assert summary["reconciliation"]["ok"] is True
     assert_reconciled(client, admin_headers)
 
 
-def test_cash_order_reaches_the_ledger_on_delivery(client, customer_headers, caf, admin_headers, sql, no_cutoff):
+def test_cash_order_reaches_the_ledger_on_delivery(client, customer_headers, caf, admin_headers, sql, no_cutoff, commission_on):
     o = place(client, customer_headers, payment="cash")["orders"][0]
     assert rows(sql, o["id"]) == []  # nothing paid yet
     advance(client, caf, o["id"], 4)
@@ -198,7 +199,7 @@ def test_transactions_list_filters_and_pages(client, customer_headers, admin_hea
 
 
 # ------------------------------------------------- commission, settlements
-def test_commission_change_applies_to_new_orders_only(client, customer_headers, caf, admin_headers, sql):
+def test_commission_change_applies_to_new_orders_only(client, customer_headers, caf, admin_headers, sql, commission_on):
     first = place(client, customer_headers)["orders"][0]
     res = client.patch("/api/admin/vendors/v_cc/commission", json={"rate": 20}, headers=admin_headers)
     assert res.status_code == 200 and res.get_json()["commissionRate"] == 20
@@ -218,11 +219,12 @@ def test_settle_a_cafeteria(client, customer_headers, caf, admin_headers, sql):
     res = client.post("/api/admin/vendors/v_cc/settlements", json={"amount": 500, "reference": "BOC-7781"},
                       headers=admin_headers)
     assert res.status_code == 201 and res.get_json()["amount"] == 500
-    assert bal(sql, "vendor:v_cc") == 490
+    assert bal(sql, "vendor:v_cc") == 600  # 0% commission: the cafeteria is owed the full Rs. 1,100
     res = client.post("/api/admin/vendors/v_cc/settlements", json={"reference": "BOC-7782"}, headers=admin_headers)
-    assert res.get_json()["amount"] == 490 and bal(sql, "vendor:v_cc") == 0
+    assert res.get_json()["amount"] == 600 and bal(sql, "vendor:v_cc") == 0
     mine = client.get("/api/cafeteria/finance", headers=caf).get_json()
-    assert mine["balance"] == 0 and mine["earned"] == 1100 and mine["commission"] == 110 and mine["settled"] == 990
+    assert mine["balance"] == 0 and mine["earned"] == 1100 and mine["commission"] == 0 and mine["settled"] == 1100
+    assert mine["commissionRate"] == 0 and mine["configuredRate"] == 10 and mine["commissionEnabled"] is False
     assert [s["reference"] for s in mine["settlements"]] == ["BOC-7782", "BOC-7781"]
     assert mine["transactions"][0]["kind"] == "settlement"
     payouts = client.get("/api/admin/ledger?type=payout", headers=admin_headers).get_json()
@@ -268,7 +270,7 @@ def test_approval_refused_when_the_wallet_no_longer_covers_it(client, rider, adm
 
 
 # ------------------------------------------------------------- promos
-def test_promo_codes_come_from_the_database(client, admin_headers, sql):
+def test_promo_codes_come_from_the_database(client, admin_headers, sql, commission_on):
     anika = headers(client, "customer", "anika.staff@sjp.ac.lk", customerSubRole="academic")
     check = lambda code, sub=1000, fees=0: client.post(  # noqa: E731
         "/api/promos/check", json={"code": code, "subtotal": sub, "deliveryFees": fees}, headers=anika)
@@ -398,3 +400,166 @@ def test_payhere_without_settings_refuses_card_and_saves_nothing(client, app, cu
     assert sql("SELECT COUNT(*) n FROM orders")[0]["n"] == 2
     # Notifications from PayHere are refused outright when it isn't set up.
     assert notify(client, "PAY-1", 10).status_code == 400
+
+
+# ------------------------------------------------- zero commission (default)
+def test_new_orders_are_charged_no_commission_and_the_cafeteria_gets_the_full_food_price(
+        client, customer_headers, caf, rider, admin_headers, sql):
+    pickup = place(client, customer_headers)["orders"][0]
+    delivery = place(client, customer_headers, item="m_rice_curry", fulfillment="delivery",
+                     destination="Library")["orders"][0]
+    assert {r["commission_rate"] for r in sql("SELECT commission_rate FROM orders WHERE id IN (%s, %s)",
+                                              (pickup["id"], delivery["id"]))} == {0}
+    advance(client, caf, pickup["id"], 4)
+    advance(client, caf, delivery["id"], 3)
+    deliver_by_rider(client, rider, sql, delivery)
+    assert bal(sql, "vendor:v_cc") == 1100 + 850
+    assert not sql("SELECT id FROM financial_transactions WHERE kind = 'platform_fee'")
+    # The cafeteria's configured rate is kept on file, untouched.
+    assert float(sql("SELECT commission_rate FROM vendors WHERE id='v_cc'")[0]["commission_rate"]) == 10
+    summary = client.get("/api/admin/finance/summary?range=today", headers=admin_headers).get_json()
+    assert summary["commission"] == 0 and summary["platformRevenue"] == 0 and summary["commissionEnabled"] is False
+    # Rider pay is unchanged in this release (Rs. 150 against a Rs. 100 fee), so J Eats is Rs. 50 short.
+    assert summary["platformNet"] == -50
+    listed = client.get("/api/admin/vendors/finance", headers=admin_headers).get_json()
+    assert all(v["commissionRate"] == 0 and v["commissionEnabled"] is False for v in listed)
+    assert_reconciled(client, admin_headers)
+
+
+def test_the_commission_rate_cannot_be_changed_while_commission_is_off(client, admin_headers, sql):
+    res = client.patch("/api/admin/vendors/v_cc/commission", json={"rate": 20}, headers=admin_headers)
+    assert res.status_code == 409 and "turned off" in res.get_json()["error"]
+    assert float(sql("SELECT commission_rate FROM vendors WHERE id='v_cc'")[0]["commission_rate"]) == 10
+
+
+def test_an_order_placed_with_commission_keeps_its_rate_after_commission_is_turned_off(
+        client, customer_headers, caf, admin_headers, sql):
+    sql("UPDATE platform_settings SET commission_enabled = TRUE WHERE id = 1")
+    old = place(client, customer_headers)["orders"][0]
+    sql("UPDATE platform_settings SET commission_enabled = FALSE WHERE id = 1")
+    new = place(client, customer_headers, item="m_rice_curry")["orders"][0]
+    advance(client, caf, old["id"], 4)
+    advance(client, caf, new["id"], 4)
+    # The old order keeps its 10% snapshot (history is never rewritten); the new one has none.
+    assert bal(sql, "vendor:v_cc") == (1100 - 110) + 850
+    assert_reconciled(client, admin_headers)
+
+
+# ------------------------------------------------ online payments switched off
+def test_online_payments_are_off_by_default_outside_the_tests(app):
+    import payments
+    from config import Config
+
+    assert Config.PAYMENT_GATEWAY in ("unavailable", "simulated", "payhere")  # whatever backend/.env says
+    with app.test_request_context():
+        app.config.update(PAYMENT_GATEWAY="")
+        assert payments.gateway() == "unavailable"
+        app.config.update(PAYMENT_GATEWAY="nonsense")
+        assert payments.gateway() == "unavailable"
+        # Simulated payments are refused anywhere but the test suite.
+        app.config.update(PAYMENT_GATEWAY="simulated", TESTING=False)
+        assert payments.gateway() == "unavailable"
+        app.config.update(TESTING=True)
+        assert payments.gateway() == "simulated"
+
+
+def test_card_orders_and_top_ups_are_refused_while_online_payments_are_off(app, client, customer_headers, sql):
+    app.config.update(PAYMENT_GATEWAY="unavailable")
+    cfg = client.get("/api/payments/config", headers=customer_headers).get_json()
+    assert cfg == {"mode": "unavailable", "available": False,
+                   "message": "Online payments aren't available yet. Pay with your wallet or cash."}
+    before = sql("SELECT (SELECT COUNT(*) FROM orders) o, (SELECT COUNT(*) FROM payments) p, "
+                 "(SELECT balance FROM wallets WHERE user_id='u_cus') w")
+    res = client.post("/api/orders", json={"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "pickup",
+                                           "payment": "card", "destination": "", "slot": "12:30", "notes": ""},
+                      headers=customer_headers)
+    assert res.status_code == 503 and res.get_json()["code"] == "payments_unavailable"
+    res = client.post("/api/wallet/topup", json={"amount": 500}, headers=customer_headers)
+    assert res.status_code == 503 and "wallet or cash" in res.get_json()["error"]
+    after = sql("SELECT (SELECT COUNT(*) FROM orders) o, (SELECT COUNT(*) FROM payments) p, "
+                "(SELECT balance FROM wallets WHERE user_id='u_cus') w")
+    assert after == before  # nothing saved, no money moved
+    # Wallet orders still work.
+    place(client, customer_headers)
+    assert client.get("/api/payments/config").status_code == 401  # signed-in users only
+
+
+def test_simulated_payments_are_kept_out_of_the_money_totals(client, customer_headers, admin_headers, sql):
+    assert client.post("/api/wallet/topup", json={"amount": 500}, headers=customer_headers).status_code == 200
+    place(client, customer_headers, payment="card")
+    assert {r["provider"] for r in sql("SELECT provider FROM payments")} == {"simulated"}
+    summary = client.get("/api/admin/finance/summary?range=today", headers=admin_headers).get_json()
+    assert summary["topups"] == 0 and summary["sales"]["online"] == 0
+    assert summary["testMoney"] == {"cardSales": 1100, "topups": 500}
+    assert_reconciled(client, admin_headers)
+
+
+# ------------------------------------------------------------- journals
+def test_each_money_event_is_one_balanced_journal(client, customer_headers, caf, rider, admin_headers, sql):
+    o = place(client, customer_headers, fulfillment="delivery", destination="Library")["orders"][0]
+    advance(client, caf, o["id"], 3)
+    deliver_by_rider(client, rider, sql, o)
+    ref = sql("SELECT payment_ref FROM orders WHERE id=%s", (o["id"],))[0]["payment_ref"]
+    keys = {r["idempotency_key"]: r for r in sql("SELECT * FROM journal_entries")}
+    assert set(keys) == {f"checkout:{ref}", f"deliver:{o['id']}", f"rider-pay:{o['id']}"}
+    assert keys[f"checkout:{ref}"]["created_by"] == "u_cus"
+    # Every row of the order belongs to a journal, and each journal's internal rows net to zero.
+    assert sql("SELECT COUNT(*) n FROM financial_transactions WHERE order_id=%s AND journal_id IS NULL",
+               (o["id"],))[0]["n"] == 0
+    nets = sql("""SELECT j.idempotency_key, SUM(IF(t.direction='credit', t.amount, -t.amount)) net, COUNT(*) n
+                  FROM journal_entries j JOIN financial_transactions t ON t.journal_id = j.id
+                  WHERE t.external = FALSE GROUP BY j.id""")
+    assert {r["idempotency_key"]: float(r["net"]) for r in nets} == {k: 0.0 for k in keys}
+    # Cancelling another paid order posts one refund journal.
+    o2 = place(client, customer_headers, item="m_rice_curry")["orders"][0]
+    assert client.post(f"/api/orders/{o2['id']}/cancel", json={"reason": "Changed my mind"},
+                       headers=customer_headers).status_code == 200
+    assert sql("SELECT COUNT(*) n FROM journal_entries WHERE idempotency_key=%s", (f"refund:{o2['id']}",))[0]["n"] == 1
+    assert_reconciled(client, admin_headers)
+
+
+def test_a_journal_key_cannot_be_posted_twice_and_an_unbalanced_journal_is_rolled_back(app, sql):
+    import finance
+    from db import transaction
+
+    def balance(account):
+        rows = sql("SELECT balance FROM finance_accounts WHERE id=%s", (account,))
+        return float(rows[0]["balance"]) if rows else 0.0
+
+    with app.test_request_context():
+        with transaction() as tx:
+            with finance.journal(tx, "test:once", "test"):
+                finance.move(tx, "platform", finance.PLATFORM, "credit", 10, kind="sale", method="internal")
+                finance.move(tx, "vendor", "vendor:v_cc", "debit", 10, kind="cash_sale", method="cash")
+        with pytest.raises(finance.DuplicateJournal):
+            with transaction() as tx:
+                with finance.journal(tx, "test:once", "test"):
+                    finance.move(tx, "platform", finance.PLATFORM, "credit", 10, kind="sale", method="internal")
+                    finance.move(tx, "vendor", "vendor:v_cc", "debit", 10, kind="cash_sale", method="cash")
+        with pytest.raises(finance.UnbalancedJournal):
+            with transaction() as tx:
+                with finance.journal(tx, "test:lopsided", "test"):
+                    finance.move(tx, "platform", finance.PLATFORM, "credit", 25, kind="sale", method="internal")
+    assert balance("platform") == 10 and balance("vendor:v_cc") == -10  # only the first, balanced journal stuck
+    assert [r["idempotency_key"] for r in sql("SELECT idempotency_key FROM journal_entries")] == ["test:once"]
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("12.5", "12.50"), (12.5, "12.50"), ("100", "100.00"), (" 7.25 ", "7.25"), (0, "0.00"),
+    ("12.505", None), ("abc", None), ("NaN", None), ("Infinity", None), (None, None), (True, None), ("", None),
+])
+def test_parse_amount_takes_rupees_and_cents_only(raw, expected):
+    import finance
+
+    got = finance.parse_amount(raw)
+    assert (str(got) if got is not None else None) == expected
+
+
+def test_amounts_with_more_than_two_decimals_are_refused(client, customer_headers, sql):
+    res = client.post("/api/wallet/topup", json={"amount": 100.555}, headers=customer_headers)
+    assert res.status_code == 400
+    assert client.post("/api/wallet/topup", json={"amount": "250.50"}, headers=customer_headers).get_json()[
+        "amount"] == 250.5
+    rider_h = headers(client, "courier", "ari@sjp.ac.lk")
+    res = client.post("/api/courier/withdraw", json={"amount": "1.001"}, headers=rider_h)
+    assert res.status_code == 400

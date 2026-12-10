@@ -20,6 +20,7 @@ Every status change goes through order_flow.change_status.
 """
 import random
 import re
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import date, datetime, time, timedelta, timezone
 
 from flask import Blueprint, jsonify, request
@@ -94,7 +95,8 @@ def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float
         "SELECT 1 FROM orders WHERE customer_id = %s AND status <> 'cancelled' LIMIT 1", (user_id,)
     ):
         raise OrderError(400, f"{c} is only valid on your first order.")
-    if subtotal < float(promo["min_subtotal"]):
+    subtotal, delivery_fees = finance.dec(subtotal), finance.dec(delivery_fees)
+    if subtotal < finance.dec(promo["min_subtotal"]):
         raise OrderError(400, f"{c} needs a meal subtotal of {rs(promo['min_subtotal'])} or more.")
     if promo["kind"] == "free_delivery" and not delivery_fees:
         raise OrderError(400, f"{c} gives free delivery — choose delivery to use it.")
@@ -105,16 +107,16 @@ def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float
         tx.query_one(used_sql + " AND customer_id = %s", (c, user_id))["n"] >= promo["per_user_limit"]
     ):
         raise OrderError(400, f"You have already used {c}.")
-    value = float(promo["value"])
+    value = finance.dec(promo["value"])
     if promo["kind"] == "percent":
-        discount = round(subtotal * value / 100)
+        discount = (subtotal * value / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)  # whole rupees
     elif promo["kind"] == "fixed":
         discount = value
     else:
         discount = delivery_fees
     if promo["max_discount"] is not None:
-        discount = min(discount, float(promo["max_discount"]))
-    return round(min(discount, subtotal + delivery_fees), 2), c
+        discount = min(discount, finance.dec(promo["max_discount"]))
+    return finance.dec(min(discount, subtotal + delivery_fees)), c
 
 
 class _Reader:
@@ -127,10 +129,9 @@ class _Reader:
 @require_role("customer")
 def check_promo():
     body = request.get_json(silent=True) or {}
-    try:
-        subtotal = float(body.get("subtotal") or 0)
-        fees = float(body.get("deliveryFees") or 0)
-    except (TypeError, ValueError):
+    subtotal = finance.parse_amount(body.get("subtotal") or 0)
+    fees = finance.parse_amount(body.get("deliveryFees") or 0)
+    if subtotal is None or fees is None:
         return error(400, "Check the cart totals and try again.")
     discount, code = promo_discount(_Reader, current_user()["id"], body.get("code"), subtotal, fees)
     out = {"discount": money(discount), "description": ""}
@@ -260,11 +261,13 @@ def place_order():
             by_vendor: dict[str, list[dict]] = {}
             for l in clean_lines:
                 item = items[l["itemId"]]
-                by_vendor.setdefault(item["vendor_id"], []).append({**l, "unitPrice": float(item["price"]), "name": item["name"]})
-            fee = float(cfg["delivery_fee"]) if fulfillment == "delivery" else 0.0
-            cart_subtotal = sum(float(items[l["itemId"]]["price"]) * l["qty"] for l in clean_lines)
+                by_vendor.setdefault(item["vendor_id"], []).append({**l, "unitPrice": finance.dec(item["price"]), "name": item["name"]})
+            # Money is Decimal from here on (exact cents), so the checkout's journal balances to the cent.
+            fee = finance.dec(cfg["delivery_fee"]) if fulfillment == "delivery" else Decimal("0.00")
+            cart_subtotal = sum((finance.dec(items[l["itemId"]]["price"]) * l["qty"] for l in clean_lines), Decimal("0"))
             discount_total, promo = promo_discount(tx, user["id"], body.get("promoCode"), cart_subtotal, fee * len(by_vendor))
-            grand_total = round(sum(sum(l["unitPrice"] * l["qty"] for l in ls) + fee for ls in by_vendor.values()) - discount_total, 2)
+            grand_total = finance.dec(sum((sum((l["unitPrice"] * l["qty"] for l in ls), Decimal("0")) + fee
+                                           for ls in by_vendor.values()), Decimal("0")) - discount_total)
 
             prefix = "CASH" if payment == "cash" else "PAY"
             payment_ref = _payment_ref(tx, prefix)
@@ -282,10 +285,10 @@ def place_order():
                 vendor = vendors.get(vendor_id) or {"name": "Campus vendor"}
                 order_id = f"JE-{number}"
                 number += 1
-                subtotal = sum(l["unitPrice"] * l["qty"] for l in vlines)
+                subtotal = sum((l["unitPrice"] * l["qty"] for l in vlines), Decimal("0"))
                 discount = min(discount_left, subtotal + fee)
                 discount_left -= discount
-                total = round(subtotal + fee - discount, 2)
+                total = finance.dec(subtotal + fee - discount)
                 dest = vendor["name"] if fulfillment == "pickup" else destination
                 tx.execute(
                     """INSERT INTO orders (id, customer_id, vendor_id, status, fulfillment, payment_method, payment_status,
@@ -296,7 +299,7 @@ def place_order():
                     (order_id, user["id"], vendor_id, fulfillment, payment, pay_status,
                      payment_ref, _next_pickup_token(tx, vendor_id, token_day), token_day,
                      new_handover_code() if fulfillment == "delivery" else None, total, fee, discount,
-                     promo if discount else None, vendor.get("commission_rate", 0), dest, slot, scheduled_for,
+                     promo if discount else None, finance.new_order_rate(cfg, vendor), dest, slot, scheduled_for,
                      pre_order, notes, now),
                 )
                 tx.executemany(
@@ -322,18 +325,21 @@ def place_order():
                 log_event(tx, "info", f"Order {order_id} placed by {user['name']} at {vendor['name']} ({rs(total)})")
                 created_ids.append(order_id)
 
-            if payment == "wallet" and grand_total > 0:
-                try:
-                    finance.wallet(tx, user["id"], "debit", grand_total, label=f"Order {', '.join(created_ids)}",
-                                   kind="payment", ref=payment_ref, method="wallet")
-                except InsufficientFunds:
-                    bal = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s", (user["id"],))
-                    raise OrderError(402, f"Wallet balance {rs(bal['balance'] if bal else 0)} is too low for {rs(grand_total)}. Top up first.")
             marks = ", ".join(["%s"] * len(created_ids))
-            rows = tx.query(f"SELECT * FROM orders WHERE id IN ({marks}) ORDER BY id", tuple(created_ids))
-            if pay_status == "paid":
-                for row in rows:
-                    finance.order_paid(tx, row, party=user["name"])
+            # One journal for the checkout: the wallet debit and every order's sale row balance out.
+            with finance.journal(tx, f"checkout:{payment_ref}", "checkout", order_id=created_ids[0],
+                                 created_by=user["id"]):
+                if payment == "wallet" and grand_total > 0:
+                    try:
+                        finance.wallet(tx, user["id"], "debit", grand_total, label=f"Order {', '.join(created_ids)}",
+                                       kind="payment", ref=payment_ref, method="wallet")
+                    except InsufficientFunds:
+                        bal = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s", (user["id"],))
+                        raise OrderError(402, f"Wallet balance {rs(bal['balance'] if bal else 0)} is too low for {rs(grand_total)}. Top up first.")
+                rows = tx.query(f"SELECT * FROM orders WHERE id IN ({marks}) ORDER BY id", tuple(created_ids))
+                if pay_status == "paid":
+                    for row in rows:
+                        finance.order_paid(tx, row, party=user["name"])
             if awaiting_card:
                 notify(tx, user_id=user["id"], title="Finish paying by card",
                        body=f"{', '.join(created_ids)} · {rs(grand_total)} · complete the card payment to confirm.",

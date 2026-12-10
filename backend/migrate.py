@@ -25,6 +25,14 @@ Rules for migration files:
   again (CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, INSERT IGNORE ...),
   so a fixed file can simply be re-run.
 * DELIMITER blocks (stored procedures, triggers) are not supported.
+* Money guard (migrations from MONEY_GUARD_FROM on): a migration may not write
+  to a money table (INSERT, UPDATE, DELETE, REPLACE or TRUNCATE on wallets,
+  finance_accounts, financial_transactions, stalls, payments, payout_requests,
+  vendor_settlements, wallet_transactions, journal_entries, or orders and
+  courier_jobs). The runner refuses such a file before running it, and also
+  compares every balance and ledger total before and after; any difference
+  fails the migration. Money is only ever moved by an approved journal script,
+  never by a schema migration.
 """
 from __future__ import annotations
 
@@ -43,6 +51,30 @@ MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "database" / "migrations"
 FILENAME_RE = re.compile(r"^(\d{3})_([a-z0-9]+(?:_[a-z0-9]+)*)\.sql$")
 LOCK_NAME = "j_eats_schema_migrations"
 LOCK_TIMEOUT_S = 10
+# Migrations from this number on may not change money (see the module docstring).
+MONEY_GUARD_FROM = 13
+MONEY_TABLES = ("wallets", "wallet_transactions", "finance_accounts", "financial_transactions", "journal_entries",
+                "stalls", "payments", "payout_requests", "vendor_settlements", "orders", "courier_jobs")
+_MONEY_WRITE_RE = re.compile(
+    r"^\s*(?:insert(?:\s+ignore)?\s+into|replace\s+into|update|delete\s+from|truncate(?:\s+table)?)\s+`?(\w+)`?",
+    re.IGNORECASE,
+)
+# (label, table, SQL) totals that must not move during a guarded migration.
+_MONEY_CHECKS = (
+    ("wallet balances", "wallets", "SELECT COUNT(*), COALESCE(SUM(balance), 0) FROM wallets"),
+    ("cafeteria and platform balances", "finance_accounts",
+     "SELECT COUNT(*), COALESCE(SUM(balance), 0) FROM finance_accounts"),
+    ("stall totals", "stalls", "SELECT COUNT(*), COALESCE(SUM(raised), 0) FROM stalls"),
+    ("ledger rows", "financial_transactions",
+     "SELECT COUNT(*), COALESCE(SUM(IF(direction = 'credit', amount, -amount)), 0) FROM financial_transactions"),
+    ("wallet transactions", "wallet_transactions",
+     "SELECT COUNT(*), COALESCE(SUM(IF(type = 'credit', amount, -amount)), 0) FROM wallet_transactions"),
+    ("order totals", "orders",
+     "SELECT COUNT(*), COALESCE(SUM(total), 0) + COALESCE(SUM(delivery_fee), 0) + COALESCE(SUM(discount), 0) FROM orders"),
+    ("commission snapshots", "orders", "SELECT COUNT(commission_rate), COALESCE(SUM(commission_rate), 0) FROM orders"),
+    ("rider job payouts", "courier_jobs", "SELECT COUNT(*), COALESCE(SUM(payout), 0) FROM courier_jobs"),
+    ("payments", "payments", "SELECT COUNT(*), COALESCE(SUM(amount), 0) + COALESCE(SUM(refunded_amount), 0) FROM payments"),
+)
 
 CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -142,6 +174,36 @@ def split_statements(sql: str) -> list[str]:
     if tail:
         statements.append(tail)
     return statements
+
+
+def money_writes(statements: list[str]) -> list[str]:
+    """The statements that would write to a money table (see MONEY_TABLES)."""
+    found = []
+    for stmt in statements:
+        m = _MONEY_WRITE_RE.match(stmt)
+        if m and m.group(1).lower() in MONEY_TABLES:
+            found.append(stmt.split("\n", 1)[0][:120])
+    return found
+
+
+def money_snapshot(conn) -> dict[str, tuple]:
+    """Counts and totals of every balance, ledger and money snapshot (missing tables are skipped)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()")
+        columns = {(t.lower(), c.lower()) for t, c in cur.fetchall()}
+        tables = {t for t, _ in columns}
+        out: dict[str, tuple] = {}
+        for label, table, sql in _MONEY_CHECKS:
+            if table not in tables:
+                continue
+            if label == "commission snapshots" and ("orders", "commission_rate") not in columns:
+                continue
+            if label == "payments" and ("payments", "refunded_amount") not in columns:
+                continue
+            cur.execute(sql)
+            count, total = cur.fetchone()
+            out[label] = (int(count), str(total))
+    return out
 
 
 def _ensure_table(conn) -> None:
@@ -244,11 +306,23 @@ def apply_pending(conn, migrations: list[Migration] | None = None, *, log=print)
             log(f"Applying {mig.name} ...")
             started = time.monotonic()
             statements = split_statements(mig.sql)
+            guarded = mig.version >= MONEY_GUARD_FROM
+            if guarded and (writes := money_writes(statements)):
+                msg = ("writes to a money table, which a migration may not do: " + "; ".join(writes)
+                       + ". Move money only through an approved journal script.")
+                _record(conn, mig, "failed", msg, 0)
+                raise MigrationError(f"{mig.name} {msg} Nothing in it was run.")
+            before = money_snapshot(conn) if guarded else None
             try:
                 conn.begin()
                 with conn.cursor() as cur:
                     for stmt in statements:
                         cur.execute(stmt)
+                if guarded:
+                    after = money_snapshot(conn)
+                    moved = [k for k in before if before[k] != after.get(k)]
+                    if moved:
+                        raise MigrationError(f"it changed money totals ({', '.join(moved)}); a migration may not move money")
                 conn.commit()
             except Exception as exc:
                 conn.rollback()

@@ -20,7 +20,11 @@ export type FinanceSummary = {
   commission: number;
   deliveryFees: number;
   discounts: number;
+  /** J Eats' own income: commission only (0 while commission is off). */
   platformRevenue: number;
+  /** Delivery fees + commission − discounts − rider pay, on delivered orders. Below 0: J Eats paid in. */
+  platformNet: number;
+  commissionEnabled: boolean;
   refunds: number;
   topups: number;
   riderEarnings: number;
@@ -67,7 +71,11 @@ export type PayoutRequest = {
 export type VendorFinance = {
   vendorId: string;
   vendorName: string;
+  /** What new orders are charged: 0 while commission is off. */
   commissionRate: number;
+  /** The rate kept on file for if commission is ever turned on. */
+  configuredRate: number;
+  commissionEnabled: boolean;
   /** What J Eats owes the cafeteria now (negative: the cafeteria owes commission on cash sales). */
   balance: number;
   earned: number;

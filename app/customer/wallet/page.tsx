@@ -4,9 +4,8 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { getSettings } from "@/lib/api/admin";
-import { paymentMode } from "@/lib/api/client";
-import { getWallet, requestTopUp, TOPUP_MAX, TOPUP_MIN } from "@/lib/api/wallet";
+import { PAYMENTS_UNAVAILABLE, paymentMode } from "@/lib/api/client";
+import { getPaymentConfig, getWallet, requestTopUp, TOPUP_MAX, TOPUP_MIN } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { downloadText, formatRs, formatWhen } from "@/lib/utils";
 import { useMemo, useState } from "react";
@@ -16,8 +15,9 @@ const TABS = ["All", "Top-ups", "Payments", "Refunds"] as const;
 
 export default function WalletPage() {
   const { data: wallet } = useApi(getWallet);
-  const { data: settings } = useApi(getSettings);
-  const pay = paymentMode(settings);
+  const { data: payConfig } = useApi(getPaymentConfig);
+  const pay = paymentMode(payConfig);
+  const canTopUp = pay !== "unavailable";
   const methods = pay === "payhere" ? ["Card or eZ Cash (PayHere)"] : ["Card (simulated)", "Dialog eZ Cash (simulated)", "Bank transfer (simulated)"];
   const [amount, setAmount] = useState(1000);
   const [methodPick, setMethod] = useState("Card (simulated)");
@@ -58,7 +58,13 @@ export default function WalletPage() {
       <PageIntro
         crumb="Customer / Wallet"
         title="A little balance for your break."
-        subtitle={pay === "payhere" ? "Top up, pay and get refunds." : "Manage simulated top-ups, payments and refunds. No money is charged."}
+        subtitle={
+          pay === "payhere"
+            ? "Top up, pay and get refunds."
+            : pay === "unavailable"
+              ? "Pay for meals and get refunds from your balance. Online top-ups aren't available yet."
+              : "Manage simulated top-ups, payments and refunds. No money is charged."
+        }
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
@@ -96,7 +102,8 @@ export default function WalletPage() {
                 </Button>
               ))}
             </div>
-            <Button className="mt-4" onClick={() => void go()} disabled={busy === "topup"}>
+            {!canTopUp && <p className="note-warn mt-4 rounded-xl px-3 py-2 text-sm">{PAYMENTS_UNAVAILABLE}</p>}
+            <Button className="mt-4" onClick={() => void go()} disabled={busy === "topup" || !canTopUp}>
               {busy === "topup" ? (pay === "payhere" ? "Opening PayHere…" : pay === "demo" ? "Contacting demo gateway…" : "Processing…") : `Top up ${formatRs(Number.isFinite(amount) ? amount : 0)}`}
             </Button>
             {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}

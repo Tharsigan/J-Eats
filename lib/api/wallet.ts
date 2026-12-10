@@ -2,10 +2,20 @@ import { readDb, writeDb } from "../mock-db/db";
 import { addLedger, logEvent, notify, walletFor, walletTxn } from "../mock-db/events";
 import type { Wallet } from "../types";
 import { delay, formatRs } from "../utils";
-import { ApiError, apiFetch, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
+import { ApiError, apiFetch, goToCheckout, isLive, requireSession, type GatewayCheckout, type GatewayMode } from "./client";
 
 export const TOPUP_MIN = 100;
 export const TOPUP_MAX = 50_000;
+
+/**
+ * Whether online payments (card orders, online top-ups) can be used: readable by any signed-in user.
+ * The browser demo has no gateway; its pages say "demo" instead (see paymentMode).
+ */
+export async function getPaymentConfig(): Promise<{ paymentGateway: GatewayMode }> {
+  if (!isLive("wallet") && !isLive("orders")) return { paymentGateway: "unavailable" };
+  const res = await apiFetch<{ mode: GatewayMode; available: boolean }>("/payments/config");
+  return { paymentGateway: res.mode };
+}
 
 export async function getWallet(): Promise<Wallet> {
   if (!isLive("wallet")) {

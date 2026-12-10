@@ -22,7 +22,7 @@ Cafeteria staff see new orders on Kitchen Orders (/cafeteria/orders). Each order
 On Menu (/cafeteria/menu) staff add and edit items, prices, photos, dietary labels and allergens, set stock, hide items, set a low-stock alert level (default 3) and an optional daily opening stock. Every stock change is recorded.
 
 ## For cafeteria staff: earnings
-Cafeteria earnings (/cafeteria/earnings) show sales and the J-Eats commission (default 10% of the food subtotal). J-Eats pays cafeterias by bank transfer (settlements).
+Cafeteria earnings (/cafeteria/earnings) show sales and commission. J-Eats charges cafeterias no commission: a cafeteria is paid the full food price of every order. Orders placed before this change keep the rate they were placed with. J-Eats pays cafeterias by bank transfer (settlements).
 
 ## Registering a cafeteria
 A cafeteria registers at /register/cafeteria with its tender approval letter and food handling or business registration certificate. An administrator approves it and links the account to the cafeteria.

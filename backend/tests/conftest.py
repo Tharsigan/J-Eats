@@ -113,8 +113,19 @@ def app(fresh_db, tmp_path):
         UPLOAD_FOLDER = str(tmp_path / "uploads")
         GEMINI_API_KEY = "test-key-not-real"  # never the key from backend/.env
         AI_ENABLED = True
+        # Tests may simulate card payments (marked provider='simulated'); the app refuses this mode elsewhere.
+        PAYMENT_GATEWAY = "simulated"
 
     return create_app(TestConfig)
+
+
+@pytest.fixture()
+def commission_on(fresh_db, sql):
+    """Turn the dormant commission switch on, to test the commission path J Eats keeps for later.
+
+    J Eats charges 0% (platform_settings.commission_enabled = FALSE); the cafeterias keep
+    their configured rate (10% in the seed), which is what these tests then charge."""
+    sql("UPDATE platform_settings SET commission_enabled = TRUE WHERE id = 1")
 
 
 @pytest.fixture()

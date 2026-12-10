@@ -97,8 +97,8 @@ export default function AnalyticsPage() {
       {a && (
         <>
           <div className="grid gap-4 md:grid-cols-4">
-            <StatCard label="Revenue" value={formatRs(a.totals.revenue)} hint={`${a.totals.orders} orders · ${a.totals.delivered} delivered`} />
-            <StatCard label="Commission earned" value={formatRs(a.totals.commission)} hint={`Food sales ${formatRs(a.totals.foodSales)}`} />
+            <StatCard label="Order value" value={formatRs(a.totals.revenue)} hint={`${a.totals.orders} orders · ${a.totals.delivered} delivered`} />
+            <StatCard label="Commission charged" value={formatRs(a.totals.commission)} hint={`Food sales ${formatRs(a.totals.foodSales)}`} />
             <StatCard label="Average order" value={formatRs(a.totals.averageOrder)} hint={`Discounts ${formatRs(a.totals.discounts)}`} />
             <StatCard label="Cancelled" value={pct(a.totals.cancellationRate)} hint={`${a.totals.cancelled} orders`} />
           </div>

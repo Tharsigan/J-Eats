@@ -102,7 +102,7 @@ export default function AdminHome() {
         <Card>
           <h2 className="font-bold">Operational snapshot</h2>
           <p className="mt-3 text-3xl font-bold">{formatRs(s?.volume ?? 0)}</p>
-          <p className="text-sm text-muted">Order volume · {label}{paymentMode(settings) === "payhere" ? "" : " · simulated receipts"}</p>
+          <p className="text-sm text-muted">Order volume · {label}{paymentMode(settings) === "simulated" ? " · simulated receipts" : ""}</p>
           <p className="mt-3 text-sm">
             {s?.activeDeliveries ?? 0} active deliveries · {live.length} live orders
           </p>
@@ -167,6 +167,17 @@ export default function AdminHome() {
           {paymentMode(settings) === "payhere" ? (
             <Badge tone="soft" className="mt-3">
               Payments · PayHere
+            </Badge>
+          ) : paymentMode(settings) === "unavailable" ? (
+            <>
+              <Badge tone="soft" className="mt-3">
+                Online payments · Off
+              </Badge>
+              <p className="mt-2 text-sm text-muted">Customers pay with their wallet or cash. Card payments and online top-ups are switched off.</p>
+            </>
+          ) : paymentMode(settings) === "demo" ? (
+            <Badge tone="warn" className="mt-3">
+              Payments · Browser demo
             </Badge>
           ) : (
             <>

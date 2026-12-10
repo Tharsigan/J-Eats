@@ -101,12 +101,14 @@ class Config:
         "change_password_user": (10, 15 * 60),  # wrong current password for one account
     }
 
-    # Card payments and wallet top-ups (see payments.py).
-    #   simulated  nothing is charged, payments succeed at once (default, for development)
-    #   payhere    real payments through PayHere (https://www.payhere.lk). Needs the
+    # Card payments and online wallet top-ups (see payments.py).
+    #   unavailable  online payments are off (default): wallet and cash only
+    #   simulated    TESTS ONLY: nothing is charged, payments succeed at once. Refused
+    #                (treated as unavailable) anywhere but the test suite.
+    #   payhere      real payments through PayHere (https://www.payhere.lk). Needs the
     #              merchant ID and secret from the PayHere dashboard, and API_PUBLIC_URL:
     #              the address PayHere can reach this API on, for its payment notifications.
-    PAYMENT_GATEWAY = os.getenv("PAYMENT_GATEWAY", "simulated").strip().lower()
+    PAYMENT_GATEWAY = os.getenv("PAYMENT_GATEWAY", "unavailable").strip().lower()
     PAYHERE_MERCHANT_ID = os.getenv("PAYHERE_MERCHANT_ID", "").strip()
     PAYHERE_MERCHANT_SECRET = os.getenv("PAYHERE_MERCHANT_SECRET", "")
     PAYHERE_SANDBOX = _bool(os.getenv("PAYHERE_SANDBOX"), default=True)

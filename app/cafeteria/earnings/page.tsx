@@ -15,7 +15,9 @@ export default function CafeteriaEarningsPage() {
       <PageIntro
         crumb="Cafeteria / Earnings"
         title="What you've earned, and what you're owed."
-        subtitle={`${f?.vendorName ?? "Your cafeteria"} · J Eats keeps ${f ? `${f.commissionRate}%` : "a"} commission on each order and pays out the rest.`}
+        subtitle={`${f?.vendorName ?? "Your cafeteria"} · ${
+          f && f.commissionEnabled ? `J Eats keeps ${f.commissionRate}% commission on each order and pays out the rest.` : "J Eats charges no commission: you are paid the full food price of every order."
+        }`}
       />
       {error && <Card className="note-danger text-sm">{error}</Card>}
       {loading && !f && !error && <Card className="text-sm text-muted">Loading earnings…</Card>}
@@ -25,10 +27,14 @@ export default function CafeteriaEarningsPage() {
             <StatCard
               label="J Eats owes you"
               value={formatRs(Math.max(0, f.balance))}
-              hint={f.balance < 0 ? `You owe ${formatRs(-f.balance)} commission on cash sales` : "Paid to you by the J Eats admin"}
+              hint={f.balance < 0 ? `You owe J Eats ${formatRs(-f.balance)} from earlier cash sales` : "Paid to you by the J Eats admin"}
             />
             <StatCard label="Earned from orders" value={formatRs(f.earned)} hint={`${f.deliveredOrders} completed order${f.deliveredOrders === 1 ? "" : "s"}`} />
-            <StatCard label="Commission" value={formatRs(f.commission)} hint={`${f.commissionRate}% of each order`} />
+            <StatCard
+              label="Commission"
+              value={formatRs(f.commission)}
+              hint={f.commissionEnabled ? `${f.commissionRate}% of each order` : "None on new orders · older orders keep the rate they were placed with"}
+            />
             <StatCard label="Paid out to you" value={formatRs(f.settled)} hint={f.cashCollected ? `Cash you collected ${formatRs(f.cashCollected)}` : undefined} />
           </div>
           <Card>

@@ -311,6 +311,7 @@ PROTECTED = [
     ("POST", "/api/notifications/stream-ticket", None),
     ("GET", "/api/wallet", None),
     ("GET", "/api/payments/x", None),
+    ("GET", "/api/payments/config", None),
     ("POST", "/api/wallet/topup", None),
     ("POST", "/api/favourites/x", None),
     ("GET", "/api/orders/x", None),

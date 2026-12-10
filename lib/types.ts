@@ -342,8 +342,8 @@ export type PlatformSettings = {
   jobAbandonMinutes?: number;
   preorderReminderMinutes?: number;
   deliveryTargetMinutes?: number;
-  /** Read-only, from the API: "simulated" (no money moves) or "payhere" (real card payments). */
-  paymentGateway?: "simulated" | "payhere";
+  /** Read-only, from the API: "unavailable" (online payments off, the default), "simulated" (tests only) or "payhere". */
+  paymentGateway?: "unavailable" | "simulated" | "payhere";
 };
 
 export type Wallet = { userId: string; balance: number; txns: WalletTxn[] };

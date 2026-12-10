@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { getSettings } from "@/lib/api/admin";
-import { paymentMode } from "@/lib/api/client";
+import { PAYMENTS_UNAVAILABLE, paymentMode } from "@/lib/api/client";
 import { dietClashes, getPreferences, listAddresses } from "@/lib/api/customer";
 import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listMenu, listSlots, listVendors } from "@/lib/api/menu";
 import { checkPromo, placeOrder } from "@/lib/api/orders";
-import { getWallet } from "@/lib/api/wallet";
+import { getPaymentConfig, getWallet } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { cartTotal, useCartStore } from "@/lib/stores/cart";
 import { useNotifyStore } from "@/lib/stores/notifications";
@@ -48,7 +48,9 @@ export default function CheckoutPage() {
   const { data: vendors } = useApi(listVendors);
   const { data: wallet } = useApi(getWallet);
   const { data: settings } = useApi(getSettings);
-  const pay = paymentMode(settings);
+  const { data: payConfig } = useApi(getPaymentConfig);
+  const pay = paymentMode(payConfig);
+  const cardOk = pay !== "unavailable";
   const { data: pickupPoints } = useApi(() => listLocations("pickup"), [], LOCATIONS_POLL_MS);
   const { data: addresses } = useApi(listAddresses, [], LOCATIONS_POLL_MS);
   const { data: prefs } = useApi(getPreferences, [], LOCATIONS_POLL_MS);
@@ -178,7 +180,11 @@ export default function CheckoutPage() {
       return;
     }
     if (method === "cash" && !cashOk) {
-      setError(`Cash orders close at ${cutoff}:00. Use card or wallet.`);
+      setError(`Cash orders close at ${cutoff}:00. Use ${cardOk ? "card or wallet" : "your wallet"}.`);
+      return;
+    }
+    if (method === "card" && !cardOk) {
+      setError(PAYMENTS_UNAVAILABLE);
       return;
     }
     const result = await run("place", () =>
@@ -212,7 +218,7 @@ export default function CheckoutPage() {
       <PageIntro
         crumb="Customer / Shopping Cart & Checkout"
         title="One step closer to lunch."
-        subtitle={`Review your meal, choose fulfilment and ${pay === "payhere" ? "pay" : "confirm a test checkout (no money is charged)"}.`}
+        subtitle={`Review your meal, choose fulfilment and ${pay === "payhere" || pay === "unavailable" ? "pay" : "confirm a test checkout (no money is charged)"}.`}
       />
       {settings && !settings.orderingOpen && (
         <p className="note-warn mb-4 rounded-xl px-3 py-2 text-sm">
@@ -435,8 +441,14 @@ export default function CheckoutPage() {
               <Button size="sm" variant={method === "wallet" ? "soft" : "outline"} onClick={() => setMethod("wallet")}>
                 Wallet
               </Button>
-              <Button size="sm" variant={method === "card" ? "soft" : "outline"} onClick={() => setMethod("card")}>
-                Secure card
+              <Button
+                size="sm"
+                variant={method === "card" ? "soft" : "outline"}
+                onClick={() => setMethod("card")}
+                disabled={!cardOk}
+                title={cardOk ? "" : PAYMENTS_UNAVAILABLE}
+              >
+                Secure card {cardOk ? "" : "· not available yet"}
               </Button>
               <Button
                 size="sm"
@@ -449,7 +461,7 @@ export default function CheckoutPage() {
               </Button>
             </div>
             <Badge tone="soft" className="mt-3">
-              {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : "Card · test payment, no charge") : "Cash on pickup / delivery"}
+              {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : pay === "unavailable" ? "Card · not available yet" : "Card · test payment, no charge") : "Cash on pickup / delivery"}
             </Badge>
             {method === "wallet" && (
               <>
@@ -481,7 +493,9 @@ export default function CheckoutPage() {
                 ? "Demo checkout. Stock is reserved in the mock database; no real payment is taken."
                 : pay === "payhere"
                   ? "Card payments continue on PayHere's secure page. J Eats never sees your card details."
-                  : "Test payments: card orders are approved without charging anyone. Your order, wallet and stock are saved."}
+                  : pay === "unavailable"
+                    ? PAYMENTS_UNAVAILABLE
+                    : "Test payments: card orders are approved without charging anyone. Your order, wallet and stock are saved."}
             </p>
             {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
           </Card>
