@@ -9,7 +9,7 @@ def student_form(**over):
     form = {
         "role": "customer", "name": "Eng Student", "email": "eng.student@sjp.ac.lk", "password": "secret12",
         "idNumber": "EN/2026/001", "customerSubRole": "student", "faculty": "engineering",
-        "verificationDoc": (io.BytesIO(PDF), "id.pdf"), "verificationDocKind": "Student ID Card / Record Book",
+        "verificationDoc": (io.BytesIO(PDF), "id.pdf"), "verificationDocKind": "University Student ID Card",
     }
     form.update(over)
     return {k: v for k, v in form.items() if v is not None}

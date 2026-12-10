@@ -58,7 +58,7 @@ def test_customer_and_cafeteria_registration(client, sql):
     res = post(client, {
         "role": "customer", "name": "New Student", "email": "new.student@sjp.ac.lk", "password": "secret12",
         "idNumber": "SJP-2026-001", "customerSubRole": "student", "faculty": "applied-sciences",
-        "verificationDoc": (io.BytesIO(PDF), "id.pdf"), "verificationDocKind": "Student ID Card / Record Book",
+        "verificationDoc": (io.BytesIO(PDF), "id.pdf"), "verificationDocKind": "University Student ID Card",
     })
     assert res.status_code == 201
     assert sql("SELECT customer_sub_role FROM users WHERE email='new.student@sjp.ac.lk'") == [{"customer_sub_role": "student"}]
@@ -137,3 +137,21 @@ def test_rejected_applicant_can_reapply_and_keeps_the_same_row(client, sql, admi
     assert rows == [{"id": user["id"], "verification_status": "pending"}]
     apps = sql("SELECT verification_status FROM verification_applications WHERE user_id=%s ORDER BY submitted_at, id", (user["id"],))
     assert sorted(a["verification_status"] for a in apps) == ["pending", "rejected"]
+
+
+def test_student_proof_is_the_student_id_card_only(client, sql):
+    base = {
+        "role": "customer", "name": "Record Book", "email": "record.book@sjp.ac.lk", "password": "secret12",
+        "idNumber": "SJP-2026-777", "customerSubRole": "student", "faculty": "applied-sciences",
+    }
+    res = post(client, {**base, "verificationDoc": (io.BytesIO(PDF), "book.pdf"),
+                        "verificationDocKind": "University Record Book"})
+    assert res.status_code == 400 and "student ID card" in res.get_json()["error"]
+    assert sql("SELECT COUNT(*) n FROM users WHERE email='record.book@sjp.ac.lk'")[0]["n"] == 0
+
+    # Whatever label the client sends, a student's upload is filed as the student ID card.
+    res = post(client, {**base, "verificationDoc": (io.BytesIO(PDF), "id.pdf"), "verificationDocKind": "Something else"})
+    assert res.status_code == 201
+    kinds = sql("SELECT d.kind FROM verification_documents d JOIN verification_applications a ON a.id=d.application_id "
+                "JOIN users u ON u.id=a.user_id WHERE u.email='record.book@sjp.ac.lk'")
+    assert kinds == [{"kind": "University Student ID Card"}]

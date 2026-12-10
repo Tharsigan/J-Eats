@@ -32,8 +32,8 @@ const COPY: Record<
 > = {
   student: {
     idLabel: "University Registration Number",
-    docLabel: "Student ID Card / University Record Book",
-    docHint: "Upload a clear copy of your student ID or record book",
+    docLabel: "University Student ID Card",
+    docHint: "Upload a clear photo or scan of your university student ID card (record books are not accepted)",
   },
   academic: {
     idLabel: "Academic Staff ID",

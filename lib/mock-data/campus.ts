@@ -164,7 +164,7 @@ export const PENDING_APPLICATIONS: VerificationApplication[] = [
     role: "customer",
     customerSubRole: "student",
     idNumber: "SJP-2025-902",
-    documents: [{ name: "student-id-card.pdf", url: "", kind: "Student ID Card / Record Book" }],
+    documents: [{ name: "student-id-card.pdf", url: "", kind: "University Student ID Card" }],
     verificationStatus: "pending",
     submittedAt: "2026-11-16T06:12:00.000Z",
   },

@@ -48,7 +48,7 @@ INSERT INTO verification_applications (id, user_id, role, extra, verification_st
   ('app_cus_ac', 'u_cus_ac_pending', 'customer', 'Faculty of Applied Sciences', 'pending', '2026-11-15 09:05:00');
 
 INSERT INTO verification_documents (application_id, name, kind, file_url) VALUES
-  ('app_cus_pending', 'student-id-card.pdf', 'Student ID Card / Record Book', NULL),
+  ('app_cus_pending', 'student-id-card.pdf', 'University Student ID Card', NULL),
   ('app_rid_1', 'nic-front.jpg', 'NIC / Student ID', NULL),
   ('app_rid_1', 'driving-license.pdf', 'Driving License / Vehicle Proof', NULL),
   ('app_caf_1', 'tender-approval.pdf', 'University Canteen Tender Approval Letter', NULL),
