@@ -42,7 +42,10 @@ and card payments; order tracking with handover codes; peer-to-peer
 delivery jobs, rider earnings and payouts; ratings for meals, delivery and
 cleanliness; cafeteria kitchen, menu, stock and earnings; admin approvals,
 users, orders, finance ledger, promo codes, reports with CSV export and
-settings; in-app, live and email notifications; fundraising stalls; Joe,
+settings; in-app, live and email notifications; fundraising stalls; Campus
+Events (students register stalls and movie screenings at least 24 hours
+ahead with a 3:4 image, admins approve or reject them, approved ones are
+listed for today and the next seven days); Joe,
 an AI assistant (Gemini) that answers questions about food, orders, wallet
 and how J-Eats works in English and Tamil (Sinhala in beta).
 
@@ -174,6 +177,34 @@ docs/                architecture, technical document, test report, project repo
 .github/workflows/   CI
 my-react-app/        unused Vite starter, not part of the app
 ```
+
+## Campus Events (stalls and movies)
+
+`/customer/stalls` is the Campus Events page: Stalls and Movies tabs, each
+with Today and Upcoming (next seven days), search by name or location, and
+"+ Register Event". Students see their own registrations at
+`/customer/my-events`; admins review them at `/admin/events` (Events Approval).
+
+* **24-hour rule.** An event's start (date and time together) must be at
+  least 24 hours after the moment of registration, in Asia/Colombo time. The
+  form greys out and marks red the days and start times that break it; the
+  API (`backend/campus_events.py`) checks it again with the server clock, so a
+  direct API call can't skip it. There is no student bypass.
+* **Images.** Stall images and movie posters are both 3:4 portrait. The form
+  crops in the browser to 1080 × 1440; the API checks the real file type
+  (JPG, PNG or WebP), at most 5 MB, at least 300 × 400 and the 3:4 ratio.
+  Images are stored under `UPLOAD_FOLDER/events/` and served only through
+  `/api/events/<id>/image` (public once approved, otherwise the student and
+  admins only).
+* **Emails** (through the outbox, each sent at most once per event):
+  registration received, approved, rejected (with the reason), cancelled, and
+  a notice to every admin for each new registration.
+* Students cancel a pending registration themselves; cancelling an approved
+  one sends a request that an admin confirms or declines.
+* Approved events whose end time has passed become `completed` (background
+  job, and on every listing). All records stay in the database.
+* In the browser demo (no Flask) the same rules run against the mock
+  database; add `events` to `NEXT_PUBLIC_LIVE_FEATURES` to use the API.
 
 ## Joe, the AI assistant
 

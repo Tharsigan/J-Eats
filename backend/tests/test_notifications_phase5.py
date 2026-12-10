@@ -171,7 +171,7 @@ def test_clear_read_keeps_unread(client, customer_headers, sql):
 # ------------------------------------------------------------ preferences
 def test_preferences_list_the_role_categories_with_defaults(client, customer_headers, rider, caf, admin_headers):
     prefs = client.get("/api/notifications/preferences", headers=customer_headers).get_json()
-    assert [p["category"] for p in prefs] == ["account", "orders", "payments", "announcements"]
+    assert [p["category"] for p in prefs] == ["account", "orders", "payments", "announcements", "events"]
     by = {p["category"]: p for p in prefs}
     assert by["account"] == {"category": "account", "label": "Account", "description": by["account"]["description"],
                              "inApp": True, "email": True, "emailAvailable": True, "locked": True}

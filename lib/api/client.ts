@@ -21,7 +21,8 @@ export type LiveFeature =
   | "courier"
   | "notifications"
   | "admin"
-  | "assistant";
+  | "assistant"
+  | "events";
 const LIVE_FEATURES = new Set(
   (process.env.NEXT_PUBLIC_LIVE_FEATURES ?? "")
     .split(",")
@@ -47,6 +48,8 @@ export class ApiError extends Error {
     public code?: string,
     /** Seconds to wait, from a 429's Retry-After header. */
     public retryAfter?: number,
+    /** The form field the API says is wrong, when it names one (e.g. "startTime"). */
+    public field?: string,
   ) {
     super(message);
   }
@@ -78,15 +81,17 @@ async function send(path: string, init: RequestInit = {}) {
     const text = await res.text();
     let message = text || res.statusText;
     let code: string | undefined;
+    let field: string | undefined;
     try {
-      const body = JSON.parse(text) as { error?: string; message?: string; code?: string };
+      const body = JSON.parse(text) as { error?: string; message?: string; code?: string; field?: string };
       message = body.error || body.message || message;
       code = body.code;
+      field = body.field;
     } catch {
       // not JSON: keep the raw text
     }
     const retry = Number(res.headers.get("Retry-After"));
-    throw new ApiError(res.status, message, code, Number.isFinite(retry) && retry > 0 ? retry : undefined);
+    throw new ApiError(res.status, message, code, Number.isFinite(retry) && retry > 0 ? retry : undefined, field);
   }
   return res;
 }
