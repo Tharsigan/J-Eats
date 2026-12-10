@@ -1,6 +1,5 @@
 "use client";
 
-import { PendingApprovals } from "@/components/admin/PendingApprovals";
 import { StallsAdmin } from "@/components/admin/StallsAdmin";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
@@ -9,12 +8,14 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { anyLive, paymentMode } from "@/lib/api/client";
-import { getLogs, getPlatformStats, getSettings, listAllOrders } from "@/lib/api/admin";
+import { awaitingEmail, canApprove } from "@/lib/admin/categories";
+import { getLogs, getPlatformStats, getSettings, listAllOrders, listPendingApprovals } from "@/lib/api/admin";
 import type { StatsRange } from "@/lib/api/cafeteria";
 import { useApi } from "@/lib/hooks/useApi";
 import { formatRs, formatWhen, timeAgo } from "@/lib/utils";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 const RANGES: { id: StatsRange; label: string }[] = [
   { id: "today", label: "Today" },
@@ -30,6 +31,17 @@ export default function AdminHome() {
   const { data: logs } = useApi(getLogs);
   const { data: orders } = useApi(listAllOrders);
   const { data: settings } = useApi(getSettings);
+  // Pending counts come from the same list the Pending Approvals page shows, so the two always agree.
+  const { data: applications } = useApi(listPendingApprovals);
+  const ready = (applications ?? []).filter(canApprove);
+  const waiting = (applications ?? []).filter(awaitingEmail).length;
+  const readyBy = (role: string) => ready.filter((a) => a.role === role).length;
+  const router = useRouter();
+
+  // Older notifications link to /admin#pending-approvals: send them to the page.
+  useEffect(() => {
+    if (window.location.hash === "#pending-approvals") router.replace("/admin/approvals");
+  }, [router]);
   const max = Math.max(1, ...(s?.byHour ?? []).map((p) => p.value));
   const label = RANGES.find((r) => r.id === range)!.label;
   const live = (orders ?? []).filter((o) => ["placed", "accepted", "preparing", "ready", "out_for_delivery"].includes(o.status));
@@ -48,19 +60,28 @@ export default function AdminHome() {
           </Button>
         ))}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
+          label="Pending approvals"
+          value={applications ? String(ready.length) : "…"}
+          hint={`${readyBy("customer")} customer · ${readyBy("courier")} rider · ${readyBy("cafeteria")} cafeteria${waiting ? ` · ${waiting} awaiting email` : ""}`}
+          href="/admin/approvals"
+        />
+        <StatCard
+          href="/admin/users?role=customer"
           label="Customers"
           value={String(s?.customers.total ?? 0)}
           hint={`${s?.customers.student ?? 0} students · ${s?.customers.academic ?? 0} academic · ${s?.customers.nonAcademic ?? 0} non-academic`}
         />
-        <StatCard label="Riders" value={String((s?.riders.approved ?? 0) + (s?.riders.pending ?? 0))} hint={`${s?.riders.approved ?? 0} approved · ${s?.riders.pending ?? 0} pending · ${s?.riders.online ?? 0} online`} />
+        <StatCard href="/admin/users?role=courier" label="Riders" value={String((s?.riders.approved ?? 0) + (s?.riders.pending ?? 0))} hint={`${s?.riders.approved ?? 0} approved · ${s?.riders.pending ?? 0} pending · ${s?.riders.online ?? 0} online`} />
         <StatCard
+          href="/admin/users?role=cafeteria"
           label="Cafeterias"
           value={String((s?.cafeterias.approved ?? 0) + (s?.cafeterias.pending ?? 0))}
           hint={`${s?.cafeterias.approved ?? 0} approved · ${s?.cafeterias.pending ?? 0} pending`}
         />
         <StatCard
+          href="/admin/analytics"
           label={`Orders · ${label}`}
           value={String(s?.orders.total ?? 0)}
           hint={`${s?.orders.completed ?? 0} completed · ${s?.orders.active ?? 0} active now · ${s?.orders.cancelled ?? 0} cancelled`}
@@ -85,17 +106,21 @@ export default function AdminHome() {
           <p className="mt-3 text-sm">
             {s?.activeDeliveries ?? 0} active deliveries · {live.length} live orders
           </p>
-          {s && s.pendingApplications.courier + s.pendingApplications.cafeteria + s.pendingApplications.customer > 0 ? (
+          {!applications ? (
+            <p className="mt-4 text-sm text-muted">Checking applications…</p>
+          ) : ready.length > 0 ? (
             <p className="note-warn mt-4 rounded-xl px-3 py-2 text-sm">
-              {s.pendingApplications.courier} rider, {s.pendingApplications.cafeteria} cafeteria and {s.pendingApplications.customer} customer
-              applications need review.
+              {readyBy("courier")} rider, {readyBy("cafeteria")} cafeteria and {readyBy("customer")} customer applications need review.
+              {waiting ? ` ${waiting} more ${waiting === 1 ? "is" : "are"} waiting for the applicant to confirm their email.` : ""}
             </p>
           ) : (
-            <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">All applications are reviewed.</p>
+            <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
+              All applications are reviewed.{waiting ? ` ${waiting} ${waiting === 1 ? "is" : "are"} waiting for the applicant to confirm their email.` : ""}
+            </p>
           )}
-          <a href="#pending-approvals" className="mt-4 inline-block">
+          <Link href="/admin/approvals" className="mt-4 inline-block">
             <Button>Review pending approvals →</Button>
-          </a>
+          </Link>
         </Card>
         <Card>
           <h2 className="font-bold">Customer account breakdown</h2>
@@ -224,7 +249,6 @@ export default function AdminHome() {
           Full activity log →
         </Link>
       </Card>
-      <PendingApprovals />
       <StallsAdmin />
     </div>
   );

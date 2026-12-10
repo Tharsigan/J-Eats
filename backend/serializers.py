@@ -29,6 +29,7 @@ def user_json(row: dict) -> dict:
             "role": row["role"],
             "campusId": row.get("campus_id") or row.get("id_number") or row["id"],
             "customerSubRole": row.get("customer_sub_role"),
+            "faculty": row.get("faculty"),
             "idNumber": row.get("id_number"),
             "verificationStatus": row.get("verification_status"),
             "vendorId": row.get("vendor_id"),

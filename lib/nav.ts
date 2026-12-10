@@ -46,7 +46,7 @@ export const NAV: Record<Role, NavItem[]> = {
   ],
   admin: [
     { href: "/admin", label: "Overview", icon: LayoutGrid },
-    { href: "/admin#pending-approvals", label: "Pending Approvals", icon: ClipboardCheck },
+    { href: "/admin/approvals", label: "Pending Approvals", icon: ClipboardCheck },
     { href: "/admin/users", label: "Users", icon: Users },
     { href: "/admin/ledger", label: "Transactions", icon: ScrollText },
     { href: "/admin/finance", label: "Finance", icon: Banknote },

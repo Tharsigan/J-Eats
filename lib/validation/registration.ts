@@ -4,6 +4,8 @@
  * one the server will accept too, and each problem is shown beside its field.
  */
 
+import { isFacultyCode } from "../faculties";
+
 export const MIN_PASSWORD = 6;
 export const MAX_PASSWORD = 128;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -40,6 +42,12 @@ export function checkRequired(value: string, label: string): string | undefined 
   const v = value.trim();
   if (!v) return `Enter your ${label}.`;
   if (v.length > 500) return "Keep this to 500 characters or fewer.";
+}
+
+/** Customer -> Student only: a faculty picked from the list. */
+export function checkFaculty(value: string): string | undefined {
+  if (!value) return "Choose your faculty.";
+  if (!isFacultyCode(value)) return "Choose a faculty from the list.";
 }
 
 export function checkDocument(file: File | null, label: string): string | undefined {

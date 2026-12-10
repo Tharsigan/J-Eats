@@ -47,20 +47,21 @@ def test_registration_queues_a_confirmation_email_with_a_hashed_token(client, sq
     assert timedelta(hours=23) < row["expires_at"] - now() <= timedelta(hours=24)
 
 
-def test_unconfirmed_applications_are_hidden_from_admins(client, sql, admin_headers):
+def test_unconfirmed_applications_are_listed_but_cannot_be_approved(client, sql, admin_headers):
     assert post(client, rider_form()).status_code == 201
     [application] = sql("SELECT a.id FROM verification_applications a JOIN users u ON u.id=a.user_id WHERE u.email=%s", (RIDER,))
-    listed = client.get("/api/admin/approvals", headers=admin_headers).get_json()
-    assert application["id"] not in {a["id"] for a in listed}
+    listed = {a["id"]: a for a in client.get("/api/admin/approvals", headers=admin_headers).get_json()}
+    assert listed[application["id"]]["emailVerified"] is False
     res = client.post(f"/api/admin/approvals/{application['id']}", json={"status": "approved"}, headers=admin_headers)
-    assert res.status_code == 404
+    assert res.status_code == 409 and "not confirmed their email" in res.get_json()["error"]
+    assert sql("SELECT verification_status FROM users WHERE email=%s", (RIDER,)) == [{"verification_status": "pending"}]
     pending_before = client.get("/api/admin/stats", headers=admin_headers).get_json()
 
     res = confirm_email(client, sql, RIDER)
     assert res.get_json() == {"ok": True, "email": RIDER, "alreadyVerified": False}
     assert sql("SELECT email_verified_at IS NOT NULL v FROM users WHERE email=%s", (RIDER,)) == [{"v": 1}]
-    listed = client.get("/api/admin/approvals", headers=admin_headers).get_json()
-    assert application["id"] in {a["id"] for a in listed}
+    listed = {a["id"]: a for a in client.get("/api/admin/approvals", headers=admin_headers).get_json()}
+    assert listed[application["id"]]["emailVerified"] is True
     assert client.get("/api/admin/stats", headers=admin_headers).get_json() != pending_before  # pending count moved
     assert sql("SELECT COUNT(*) n FROM system_logs WHERE message=%s", (f"Email confirmed: {RIDER}",))[0]["n"] == 1
 

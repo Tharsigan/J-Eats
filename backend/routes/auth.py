@@ -39,6 +39,8 @@ from auth import (
     verify_password,
 )
 from common import notify
+from email_links import send_verification
+from faculties import FACULTIES
 from db import query, query_one, transaction
 from serializers import user_json
 
@@ -202,23 +204,6 @@ def _link(path: str, token: str) -> str:
     return f"{current_app.config['FRONTEND_URL']}{path}?token={token}"
 
 
-def _send_verification(tx, user_id: str, name: str, email: str, now: datetime) -> None:
-    """Create a fresh confirmation link (older unused ones stop working) and queue its email."""
-    hours = current_app.config["EMAIL_VERIFY_HOURS"]
-    tx.execute(
-        "UPDATE email_verifications SET expires_at = %s WHERE user_id = %s AND used_at IS NULL AND expires_at > %s",
-        (now, user_id, now),
-    )
-    raw, token_hash = security.new_token()
-    tx.execute(
-        "INSERT INTO email_verifications (user_id, email, token_hash, expires_at, created_at) VALUES (%s, %s, %s, %s, %s)",
-        (user_id, email, token_hash, now + timedelta(hours=hours), now),
-    )
-    subject, text, html = email_templates.verify_email(name, _link("/verify-email", raw), hours)
-    mailer.queue_email(tx, to=email, to_name=name, subject=subject, text=text, html=html,
-                       kind="verify_email", user_id=user_id, sensitive=True)
-
-
 def _notify_admins_of_application(tx, user_id: str, now: datetime) -> None:
     """The 'New ... application' notice admins get once an applicant's email is confirmed."""
     row = tx.query_one(
@@ -233,7 +218,7 @@ def _notify_admins_of_application(tx, user_id: str, now: datetime) -> None:
         return
     label = "rider" if row["role"] == "courier" else row["role"]
     notify(tx, role="admin", type="application_new", title=f"New {label} application",
-           body=f"{row['name']} · {row['email']} submitted {row['docs']} document(s).", href="/admin#pending-approvals")
+           body=f"{row['name']} · {row['email']} submitted {row['docs']} document(s).", href="/admin/approvals")
 
 
 def _mark_email_verified(tx, user: dict, now: datetime) -> None:
@@ -316,7 +301,7 @@ def resend_verification():
             (email,),
         )
         if user:
-            _send_verification(tx, user["id"], user["name"], user["email"], now)
+            send_verification(tx, user["id"], user["name"], user["email"], now)
     mailer.wake()
     # Same answer either way, so this can't be used to find out who has an account.
     return jsonify(ok=True)
@@ -451,7 +436,8 @@ def register():
     """Create a pending account + verification application from the registration forms.
 
     Form fields: role, name, email, password, idNumber (customer & rider),
-    customerSubRole (customer), extra, verificationDoc + verificationDocKind,
+    customerSubRole (customer), faculty (customer students only, a code from faculties.py),
+    extra, verificationDoc + verificationDocKind,
     verificationDoc2 + verificationDocKind2.
     """
     form = request.form
@@ -462,6 +448,7 @@ def register():
     id_number = (form.get("idNumber") or form.get("campusId") or "").strip() or None
     sub_role = form.get("customerSubRole") or None
     extra = form.get("extra", "").strip() or None
+    faculty = (form.get("faculty") or "").strip() or None
 
     if role not in REGISTER_ROLES:
         return _error(400, "Choose customer, rider or cafeteria.")
@@ -480,6 +467,13 @@ def register():
             return _error(400, "Choose Student, Academic Staff or Non-Academic Staff.")
     else:
         sub_role = None
+    if sub_role == "student":
+        if not faculty:
+            return _error(400, "Choose your faculty.")
+        if faculty not in FACULTIES:
+            return _error(400, "Choose a faculty from the list.")
+    else:
+        faculty = None  # only Customer -> Student accounts have a faculty
     if extra and len(extra) > 500:
         return _error(400, "Extra details must be 500 characters or fewer.")
     ip = security.client_ip()
@@ -526,18 +520,18 @@ def register():
                 )
                 tx.execute(
                     """UPDATE users SET name = %s, email = %s, password_hash = %s, role = %s,
-                              customer_sub_role = %s, campus_id = %s, id_number = %s,
+                              customer_sub_role = %s, faculty = %s, campus_id = %s, id_number = %s,
                               verification_status = 'pending'
                        WHERE id = %s""",
-                    (name, email, password_hash, role, sub_role, id_number, id_number, user_id),
+                    (name, email, password_hash, role, sub_role, faculty, id_number, id_number, user_id),
                 )
             else:
                 user_id = new_id("u")
                 tx.execute(
-                    """INSERT INTO users (id, name, email, password_hash, role, customer_sub_role, campus_id,
+                    """INSERT INTO users (id, name, email, password_hash, role, customer_sub_role, faculty, campus_id,
                                           id_number, verification_status, status, created_at)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'pending', 'active', %s)""",
-                    (user_id, name, email, password_hash, role, sub_role, id_number, id_number, now),
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', 'active', %s)""",
+                    (user_id, name, email, password_hash, role, sub_role, faculty, id_number, id_number, now),
                 )
             tx.execute(
                 """INSERT INTO verification_applications (id, user_id, role, extra, verification_status, submitted_at)
@@ -555,7 +549,7 @@ def register():
                 _notify_admins_of_application(tx, user_id, now)
             else:
                 # Admins see the application once the email is confirmed.
-                _send_verification(tx, user_id, name, email, now)
+                send_verification(tx, user_id, name, email, now)
             tx.execute(
                 "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
                 (new_id("log"), f"{label.capitalize()} application submitted: {name}", now),

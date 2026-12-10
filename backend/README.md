@@ -186,8 +186,10 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | POST | `/api/auth/resend-verification` | anyone | `{email}` -> `{ok}`; same answer whether or not the account exists |
 | POST | `/api/auth/reset-password` | anyone | `{token, password}` from the emailed link; signs out everywhere |
 | POST | `/api/auth/change-password` | signed in | `{currentPassword, newPassword}` -> `{ok, user, token}`; other devices are signed out |
-| GET | `/api/admin/approvals` | admin | every application whose applicant confirmed their email, pending first |
-| POST | `/api/admin/approvals/<id>` | admin | `{status: "approved" \| "rejected"}`; pending applications only |
+| GET | `/api/admin/approvals` | admin | every application, pending first; `emailVerified` says whether the applicant confirmed their email, `faculty` is set for students |
+| POST | `/api/admin/approvals/<id>` | admin | `{status: "approved" \| "rejected"}`; pending applications only; approving needs a confirmed email (409 otherwise) |
+| POST | `/api/admin/approvals/bulk` | admin | `{ids: [...]}` (at most 200): approves the pending, email-confirmed ones; returns `{approved, skipped: [{id, name, reason}]}` and writes one audit log line |
+| POST | `/api/admin/approvals/<id>/resend-verification` | admin | a new confirmation email to an applicant who hasn't confirmed yet (at most one every 2 minutes) |
 | GET | `/api/admin/documents/<id>` | admin | an uploaded verification document |
 | GET | `/api/menu`, `/api/menu/<id or slug>`, `/api/menu/<id>/related` | anyone | menu items, each with `dietTags`; `/api/menu?diet=vegetarian,nut_free` keeps items meeting every label |
 | GET | `/api/dietary-tags` | anyone | the dietary labels (vegetarian, vegan, halal, no beef, no pork, nut free, dairy free, gluten free, egg free) |

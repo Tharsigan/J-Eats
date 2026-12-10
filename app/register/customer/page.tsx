@@ -1,6 +1,7 @@
 "use client";
 
 import { DocumentUploadField } from "@/components/auth/DocumentUploadField";
+import { FieldError } from "@/components/auth/FieldError";
 import { PendingVerification } from "@/components/auth/PendingVerification";
 import { TextField } from "@/components/auth/TextField";
 import { AuthShell } from "@/components/layout/AuthShell";
@@ -8,11 +9,13 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { registerWithDocuments } from "@/lib/api/auth";
+import { FACULTIES } from "@/lib/faculties";
 import { useFieldErrors } from "@/lib/hooks/useFieldErrors";
 import type { CustomerSubRole } from "@/lib/types";
 import {
   checkDocument,
   checkEmail,
+  checkFaculty,
   checkIdNumber,
   checkName,
   checkPassword,
@@ -56,6 +59,7 @@ export default function CustomerRegisterPage() {
   const [password, setPassword] = useState("");
   const [idNumber, setIdNumber] = useState("");
   const [extra, setExtra] = useState("");
+  const [faculty, setFaculty] = useState("");
   const [doc, setDoc] = useState<File | null>(null);
   const [error, setError] = useState("");
   const fields = useFieldErrors();
@@ -69,6 +73,7 @@ export default function CustomerRegisterPage() {
       email: checkEmail(email),
       password: checkPassword(password),
       idNumber: checkIdNumber(idNumber, copy.idLabel),
+      faculty: subRole === "student" ? checkFaculty(faculty) : undefined,
       extra: copy.extraLabel ? checkRequired(extra, copy.extraLabel) : undefined,
       doc: checkDocument(doc, copy.docLabel),
     });
@@ -83,6 +88,7 @@ export default function CustomerRegisterPage() {
       form.set("password", password);
       form.set("idNumber", idNumber.trim());
       form.set("customerSubRole", subRole);
+      if (subRole === "student") form.set("faculty", faculty);
       if (extra.trim()) form.set("extra", extra.trim());
       form.set("verificationDoc", doc!);
       form.set("verificationDocKind", copy.docLabel);
@@ -118,6 +124,7 @@ export default function CustomerRegisterPage() {
                 if (value === subRole) return;
                 setSubRole(value);
                 setExtra("");
+                setFaculty("");
                 setDoc(null);
                 fields.setErrors({});
               }}
@@ -173,6 +180,32 @@ export default function CustomerRegisterPage() {
                 fields.clear("idNumber");
               }}
             />
+            {subRole === "student" && (
+              <label htmlFor="faculty" className="block text-sm font-semibold">
+                Faculty
+                <span className="mt-0.5 block text-xs font-normal text-muted">Required for students</span>
+                <select
+                  id="faculty"
+                  className="field mt-1"
+                  value={faculty}
+                  required
+                  aria-invalid={fields.errors.faculty ? true : undefined}
+                  aria-describedby={fields.errors.faculty ? "faculty-error" : undefined}
+                  onChange={(e) => {
+                    setFaculty(e.target.value);
+                    fields.clear("faculty");
+                  }}
+                >
+                  <option value="">Choose your faculty</option>
+                  {FACULTIES.map((f) => (
+                    <option key={f.code} value={f.code}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldError id="faculty-error" message={fields.errors.faculty} />
+              </label>
+            )}
             {copy.extraLabel && (
               <TextField
                 id="extra"

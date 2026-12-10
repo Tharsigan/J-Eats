@@ -1,4 +1,4 @@
-import { readDb, resetDb, writeDb } from "../mock-db/db";
+import { readDb, resetDb, writeDb, type MockDb } from "../mock-db/db";
 import { logEvent, notify } from "../mock-db/events";
 import type {
   LedgerEntry,
@@ -54,74 +54,131 @@ export async function listPendingApprovals(): Promise<VerificationApplication[]>
   return apiFetch<VerificationApplication[]>("/admin/approvals");
 }
 
+/** Mock database: approve or reject one application (same rules as the Flask API). */
+function mockDecide(
+  db: MockDb,
+  id: string,
+  status: Exclude<VerificationStatus, "pending">,
+  via = "",
+): VerificationApplication {
+  const application = db.applications.find((item) => item.id === id);
+  if (!application) throw new ApiError(404, "Application not found.");
+  if (application.verificationStatus !== "pending") {
+    throw new ApiError(409, `This application was already ${application.verificationStatus}.`);
+  }
+  if (status === "approved" && application.emailVerified === false) throw new ApiError(409, NOT_VERIFIED);
+  application.verificationStatus = status;
+  let user = db.users.find((item) => item.id === application.userId);
+  if (!user && status === "approved") {
+    user = {
+      id: application.userId,
+      name: application.name,
+      email: application.email,
+      role: application.role,
+      campusId: application.idNumber || application.userId,
+      customerSubRole: application.customerSubRole,
+      faculty: application.faculty,
+      idNumber: application.idNumber,
+      verificationDocName: application.documents[0]?.name,
+      verificationDocUrl: application.documents[0]?.url,
+      status: "active",
+    };
+    db.users.push(user);
+  }
+  if (user) {
+    user.verificationStatus = status;
+    if (status === "approved") {
+      if (user.role === "customer" && !db.wallets[user.id]) db.wallets[user.id] = { userId: user.id, balance: 0, txns: [] };
+      if (user.role === "courier") {
+        if (!db.wallets[user.id]) db.wallets[user.id] = { userId: user.id, balance: 0, txns: [] };
+        db.riderOnline[user.id] = true;
+      }
+      // An approved cafeteria gets its own vendor listing (closed until it adds a menu).
+      if (user.role === "cafeteria" && !user.vendorId) {
+        const vendorId = uid("v");
+        db.vendors.push({
+          id: vendorId,
+          name: application.name,
+          location: application.extra?.replace(/^Owner:.*$/, "") || "University campus",
+          distanceKm: 0.5,
+          openNow: true,
+          closesAt: "6:00 PM",
+        });
+        db.queues[vendorId] = 0;
+        user.vendorId = vendorId;
+      }
+    }
+    notify(
+      db,
+      { userId: user.id },
+      status === "approved" ? "Account approved" : "Verification rejected",
+      status === "approved" ? "Welcome to J Eats! You can now sign in." : "Your documents could not be verified.",
+    );
+  }
+  logEvent(
+    db,
+    status === "approved" ? "ok" : "warn",
+    `Admin ${status} ${application.role === "courier" ? "rider" : application.role} application: ${application.name}${via}`,
+  );
+  return { ...application };
+}
+
+const NOT_VERIFIED =
+  "This applicant has not confirmed their email yet. Resend the confirmation email, then approve once they confirm.";
+
 export async function reviewApplication(
   id: string,
   status: Exclude<VerificationStatus, "pending">,
 ): Promise<VerificationApplication> {
   if (!isLive("approvals")) {
     await delay(250);
-    return writeDb((db) => {
-      const application = db.applications.find((item) => item.id === id);
-      if (!application) throw new ApiError(404, "Application not found.");
-      application.verificationStatus = status;
-      let user = db.users.find((item) => item.id === application.userId);
-      if (!user && status === "approved") {
-        user = {
-          id: application.userId,
-          name: application.name,
-          email: application.email,
-          role: application.role,
-          campusId: application.idNumber || application.userId,
-          customerSubRole: application.customerSubRole,
-          idNumber: application.idNumber,
-          verificationDocName: application.documents[0]?.name,
-          verificationDocUrl: application.documents[0]?.url,
-          status: "active",
-        };
-        db.users.push(user);
-      }
-      if (user) {
-        user.verificationStatus = status;
-        if (status === "approved") {
-          if (user.role === "customer" && !db.wallets[user.id]) db.wallets[user.id] = { userId: user.id, balance: 0, txns: [] };
-          if (user.role === "courier") {
-            if (!db.wallets[user.id]) db.wallets[user.id] = { userId: user.id, balance: 0, txns: [] };
-            db.riderOnline[user.id] = true;
-          }
-          // An approved cafeteria gets its own vendor listing (closed until it adds a menu).
-          if (user.role === "cafeteria" && !user.vendorId) {
-            const vendorId = uid("v");
-            db.vendors.push({
-              id: vendorId,
-              name: application.name,
-              location: application.extra?.replace(/^Owner:.*$/, "") || "University campus",
-              distanceKm: 0.5,
-              openNow: true,
-              closesAt: "6:00 PM",
-            });
-            db.queues[vendorId] = 0;
-            user.vendorId = vendorId;
-          }
-        }
-        notify(
-          db,
-          { userId: user.id },
-          status === "approved" ? "Account approved" : "Verification rejected",
-          status === "approved" ? "Welcome to J Eats! You can now sign in." : "Your documents could not be verified.",
-        );
-      }
-      logEvent(
-        db,
-        status === "approved" ? "ok" : "warn",
-        `Admin ${status} ${application.role === "courier" ? "rider" : application.role} application: ${application.name}`,
-      );
-      return { ...application };
-    });
+    return writeDb((db) => mockDecide(db, id, status));
   }
   return apiFetch<VerificationApplication>(`/admin/approvals/${id}`, {
     method: "POST",
     body: JSON.stringify({ status }),
   });
+}
+
+export type BulkApproveResult = {
+  approved: VerificationApplication[];
+  skipped: { id: string; name?: string; reason: string }[];
+};
+
+/** Approve many applications. Only pending ones with a confirmed email are approved; the rest come back in `skipped`. */
+export async function bulkApproveApplications(ids: string[]): Promise<BulkApproveResult> {
+  if (!isLive("approvals")) {
+    await delay(300);
+    return writeDb((db) => {
+      const result: BulkApproveResult = { approved: [], skipped: [] };
+      const unique = [...new Set(ids)];
+      for (const id of unique) {
+        try {
+          result.approved.push(mockDecide(db, id, "approved", " (bulk)"));
+        } catch (err) {
+          const name = db.applications.find((a) => a.id === id)?.name;
+          result.skipped.push({ id, name, reason: err instanceof Error ? err.message : "Could not approve." });
+        }
+      }
+      if (result.approved.length) {
+        logEvent(db, "ok", `Admin bulk-approved ${result.approved.length} of ${unique.length} applications: ${result.approved.map((a) => a.name).join(", ")}`);
+      }
+      return result;
+    });
+  }
+  return apiFetch<BulkApproveResult>("/admin/approvals/bulk", { method: "POST", body: JSON.stringify({ ids }) });
+}
+
+/** Send a new confirmation email to an applicant who hasn't confirmed their address yet. */
+export async function resendApplicantVerification(id: string): Promise<{ ok: boolean; email: string }> {
+  if (!isLive("approvals")) {
+    await delay(150);
+    const application = readDb().applications.find((a) => a.id === id);
+    if (!application) throw new ApiError(404, "Application not found.");
+    if (application.emailVerified !== false) throw new ApiError(409, "This applicant has already confirmed their email.");
+    return { ok: true, email: application.email };
+  }
+  return apiFetch(`/admin/approvals/${id}/resend-verification`, { method: "POST" });
 }
 
 /**
@@ -179,7 +236,8 @@ export type PlatformStats = {
   orders: { total: number; completed: number; active: number; cancelled: number };
   volume: number;
   activeDeliveries: number;
-  pendingApplications: { courier: number; cafeteria: number; customer: number };
+  /** Ready to review (email confirmed), by role; awaitingEmail = pending applicants who haven't confirmed yet. */
+  pendingApplications: { courier: number; cafeteria: number; customer: number; awaitingEmail?: number };
   byHour: { hour: string; value: number }[];
   byVendor: { name: string; revenue: number; orders: number }[];
   byStatus: { status: string; count: number }[];

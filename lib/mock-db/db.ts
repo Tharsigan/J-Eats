@@ -457,7 +457,7 @@ function buildSeed(): MockDb {
       createdAt: minutesAgo(30),
       read: false,
       role: "admin",
-      href: "/admin#pending-approvals",
+      href: "/admin/approvals",
     },
   ];
 
