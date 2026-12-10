@@ -88,6 +88,11 @@ export type Vendor = {
   acceptingOrders?: boolean;
   /** Switch is on but today's closing time has passed (live API): pre-orders only. */
   closedForToday?: boolean;
+  /** Switch is on but it is before today's opening time (live API). */
+  notOpenYet?: boolean;
+  /** Opening time, e.g. "6:00 AM" (6:00 AM unless the cafeteria changed it). */
+  opensAt?: string;
+  /** Closing time, never later than 8:00 PM. */
   closesAt: string;
   /** Average cleanliness stars from customers' service ratings (live API). */
   cleanlinessRating?: number;

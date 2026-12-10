@@ -120,6 +120,12 @@ def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float
     return finance.dec(min(discount, subtotal + delivery_fees)), c
 
 
+def hours_message(vendor: dict) -> str:
+    """Why a slot outside a cafeteria's opening hours can't be booked."""
+    return (f"{vendor['name']} is open {catalog.hours_text(catalog.opens_at(vendor))} to "
+            f"{catalog.hours_text(catalog.closes_at(vendor))}. Choose a slot inside those hours.")
+
+
 def payment_label(o: dict) -> str:
     """paymentStatus for people: a cancelled order that was never paid reads "not charged", not "pending"."""
     status = o.get("paymentStatus", "paid")
@@ -268,8 +274,10 @@ def place_order():
                 if vendor and not vendor["open_now"]:
                     raise OrderError(409, f"{vendor['name']} is closed right now.")
                 if vendor and for_today and catalog.closed_for_today(vendor, campus_now):
-                    raise OrderError(409, f"{vendor['name']} closed at {vendor['closes_at']} today. "
+                    raise OrderError(409, f"{vendor['name']} closed at {catalog.hours_text(catalog.closes_at(vendor))} today. "
                                           "Choose Pre-order to schedule it for another day.")
+                if vendor and slot and catalog.slot_outside_hours(vendor, slot):
+                    raise OrderError(409, hours_message(vendor))
 
             # One order per vendor, so each kitchen only sees its own ticket. Prices come
             # from the database, never from the browser.
@@ -471,6 +479,9 @@ def reschedule_order(order_id: str):
             return error(409, "Only orders the kitchen has not accepted can be rescheduled.")
         if catalog.slot_too_soon(slot, scheduled_for or order["scheduled_for"], local_now()):
             return error(400, f"Choose a slot at least {catalog.SLOT_LEAD_MINUTES} minutes from now.")
+        vendor = tx.query_one("SELECT * FROM vendors WHERE id = %s", (order["vendor_id"],))
+        if vendor and catalog.slot_outside_hours(vendor, slot):
+            return error(409, hours_message(vendor))
         tx.execute(
             "UPDATE orders SET slot = %s, scheduled_for = COALESCE(%s, scheduled_for) WHERE id = %s",
             (slot, scheduled_for, order_id),

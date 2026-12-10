@@ -219,6 +219,7 @@ export const VENDORS: Vendor[] = [
     location: "University campus · 0.3 km away",
     distanceKm: 0.3,
     openNow: true,
+    opensAt: "6:00 AM",
     closesAt: "7:00 PM",
   },
   {
@@ -227,6 +228,7 @@ export const VENDORS: Vendor[] = [
     location: "Faculty of Applied Sciences",
     distanceKm: 0.6,
     openNow: true,
+    opensAt: "6:00 AM",
     closesAt: "6:30 PM",
   },
   {
@@ -235,6 +237,7 @@ export const VENDORS: Vendor[] = [
     location: "Science faculty · 0.4 km away",
     distanceKm: 0.4,
     openNow: true,
+    opensAt: "6:00 AM",
     closesAt: "8:00 PM",
   },
   {
@@ -243,7 +246,8 @@ export const VENDORS: Vendor[] = [
     location: "Student centre",
     distanceKm: 0.5,
     openNow: true,
-    closesAt: "9:00 PM",
+    opensAt: "6:00 AM",
+    closesAt: "8:00 PM",
   },
   {
     id: "v_gb",
@@ -251,6 +255,7 @@ export const VENDORS: Vendor[] = [
     location: "Arts faculty lawn",
     distanceKm: 0.7,
     openNow: true,
+    opensAt: "6:00 AM",
     closesAt: "6:00 PM",
   },
 ];

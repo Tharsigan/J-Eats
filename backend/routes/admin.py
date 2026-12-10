@@ -135,8 +135,8 @@ def _decide(tx, row: dict, status: str, admin: dict, now: datetime, via: str = "
             extra = row["extra"] or ""
             location = "" if extra.startswith("Owner:") else extra
             tx.execute(
-                """INSERT INTO vendors (id, name, location, distance_km, open_now, closes_at, queue_length)
-                   VALUES (%s, %s, %s, 0.50, TRUE, '6:00 PM', 0)""",
+                """INSERT INTO vendors (id, name, location, distance_km, open_now, opens_at, closes_at, queue_length)
+                   VALUES (%s, %s, %s, 0.50, TRUE, '6:00 AM', '8:00 PM', 0)""",
                 (vendor_id, user["name"][:120], (location or "University campus")[:160]),
             )
             tx.execute("UPDATE users SET vendor_id = %s WHERE id = %s", (vendor_id, user["id"]))
