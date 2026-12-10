@@ -7,7 +7,10 @@ POST /api/payments/payhere/notify   PayHere's server-to-server payment notificat
 GET  /api/stalls                    -> open fundraising stalls (admins run them in routes/stalls_admin.py)
 POST /api/stalls/<id>/support       {amount} -> the stall (paid from the wallet); refused once it is closed
 
-With PAYMENT_GATEWAY=simulated (default) a top-up is credited at once. With
+GET  /api/payments/config           {mode, available}: whether online payments can be used
+
+With PAYMENT_GATEWAY=unavailable (default) online top-ups are refused (503).
+With simulated (tests only) a top-up is credited at once. With
 payhere the top-up is `pending` and the answer carries `checkout`, the form
 the browser posts to PayHere; the wallet is credited when PayHere notifies.
 """
@@ -53,12 +56,9 @@ def stall_json(row: dict) -> dict:
     }
 
 
-def _amount(body) -> float | None:
-    try:
-        value = float(body.get("amount"))
-    except (TypeError, ValueError):
-        return None
-    return value if value == value and value not in (float("inf"), float("-inf")) else None
+def _amount(body):
+    """The request's amount as Decimal; None if missing, not a number, or more than 2 decimal places."""
+    return finance.parse_amount(body.get("amount"))
 
 
 @bp.get("/wallet")
@@ -74,7 +74,6 @@ def top_up():
     amount = _amount(body)
     if amount is None or amount < TOPUP_MIN or amount > TOPUP_MAX:
         return error(400, f"Top-ups must be between {rs(TOPUP_MIN)} and {rs(TOPUP_MAX)}.")
-    amount = round(amount, 2)
     method = str(body.get("method") or "Demo gateway").strip()[:60] or "Demo gateway"
     user = current_user()
     ref = short_ref("TU")
@@ -101,6 +100,15 @@ def _credit_topup(tx, user: dict, pay: dict, method: str) -> float:
            href="/customer/wallet", type="topup")
     log_event(tx, "ok", f"Wallet top-up {rs(amount)} settled for {user['name']} ({pay['ref']})")
     return balance
+
+
+@bp.get("/payments/config")
+@require_auth
+def payments_config():
+    """Whether customers can pay online. Holds no secrets."""
+    mode = payments.gateway()
+    return jsonify(mode=mode, available=mode != "unavailable",
+                   message=None if mode != "unavailable" else payments.UNAVAILABLE_MESSAGE)
 
 
 @bp.get("/payments/<ref>")
@@ -201,7 +209,6 @@ def support_stall(stall_id: str):
         return error(400, "Minimum contribution is Rs. 50.")
     if amount > TOPUP_MAX:
         return error(400, f"Contributions can be up to {rs(TOPUP_MAX)}.")
-    amount = round(amount, 2)
     user = current_user()
     try:
         with transaction() as tx:

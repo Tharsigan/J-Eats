@@ -1,5 +1,6 @@
 """Small helpers shared by the route modules."""
 import uuid
+from decimal import Decimal
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -47,6 +48,7 @@ def settings(tx=None) -> dict:
         "accept_timeout_minutes": 20,
         "job_abandon_minutes": 15,
         "preorder_reminder_minutes": 30,
+        "commission_enabled": False,
     }
 
 
@@ -129,7 +131,7 @@ WALLET_TO_LEDGER_KIND = {"earning": "rider_earning", "payout": "withdrawal"}
 
 
 def wallet_txn(tx, user_id: str, *, label: str, amount, type: str, kind: str, ref: str | None = None,
-               ledger: dict | None = None) -> float:
+               ledger: dict | None = None) -> Decimal:
     """Credit or debit a wallet, record the wallet transaction and its ledger row.
 
     Returns the new balance. `ledger` holds extra columns for the
@@ -137,12 +139,12 @@ def wallet_txn(tx, user_id: str, *, label: str, amount, type: str, kind: str, re
     party ...); see finance.py. Raises InsufficientFunds (nothing written) when
     a debit is larger than the balance.
     """
-    from finance import record
+    from finance import dec, record
 
     wallet = lock_wallet(tx, user_id)
-    amount = round(float(amount), 2)
-    balance = float(wallet["balance"])
-    new_balance = round(balance + amount if type == "credit" else balance - amount, 2)
+    amount = dec(amount)
+    balance = dec(wallet["balance"])
+    new_balance = balance + amount if type == "credit" else balance - amount
     if new_balance < 0:
         raise InsufficientFunds()
     tx.execute("UPDATE wallets SET balance = %s WHERE user_id = %s", (new_balance, user_id))

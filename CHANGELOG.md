@@ -10,7 +10,30 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Changed
+- **Zero commission.** J Eats charges cafeterias no commission: new orders are
+  fixed at 0% while `platform_settings.commission_enabled` is FALSE (the
+  default). Cafeterias' configured rates and orders already placed are left
+  exactly as they were. The admin finance summary's `platformRevenue` is now
+  commission only, with `platformNet` for what is left after riders and
+  discounts.
+- **Online payments are off by default** (`PAYMENT_GATEWAY=unavailable`):
+  card orders and online top-ups are refused with a clear message, and
+  customers pay by wallet or cash. Simulated payments are allowed only in the
+  test suite and are kept out of finance totals.
+- Money amounts from requests are Decimal with at most 2 decimal places.
+
 ### Added
+- Migration 013 (finance foundations): `orders.money_model`,
+  `platform_settings.commission_enabled`, `journal_entries` and
+  `financial_transactions.journal_id`. It changes no money.
+- Migration money guard: from 013 on, a migration that writes to a money
+  table is refused before it runs, and one that changes any balance or ledger
+  total is rolled back.
+- Journals: a checkout, delivery, rider pay and refund each post one balanced
+  journal with a unique idempotency key, so they can't be posted twice.
+- `backend/finance_inspect.py`: a read-only money report to run before and
+  after any money change.
 - Admin **document viewer**: on Pending Approvals, View (or a click on a
   thumbnail) opens an applicant's uploaded document in a centred panel over
   the page, with the page blurred behind it, instead of a new tab. Images

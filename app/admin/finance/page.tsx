@@ -67,7 +67,11 @@ function Summary() {
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Food sales" value={formatRs(s.sales.total)} hint={`${s.sales.deliveredOrders} delivered order${s.sales.deliveredOrders === 1 ? "" : "s"} · cash ${formatRs(s.sales.cash)}`} />
-            <StatCard label="J Eats revenue" value={formatRs(s.platformRevenue)} hint={`Commission ${formatRs(s.commission)} · delivery fees ${formatRs(s.deliveryFees)}`} />
+            <StatCard
+              label="J Eats revenue"
+              value={formatRs(s.platformRevenue)}
+              hint={s.commissionEnabled ? `Commission ${formatRs(s.commission)}` : `No commission is charged · net after riders and discounts ${formatRs(s.platformNet)}`}
+            />
             <StatCard label="Owed to cafeterias" value={formatRs(s.balances.owedToCafeterias)} hint={`Settled in range ${formatRs(s.settlements)}`} />
             <StatCard label="Rider payouts waiting" value={formatRs(s.pending.payoutAmount)} hint={`${s.pending.payoutRequests} request${s.pending.payoutRequests === 1 ? "" : "s"}`} />
           </div>
@@ -75,6 +79,7 @@ function Summary() {
             <p className="flex justify-between gap-2"><span className="text-muted">Discounts given</span><span>{formatRs(s.discounts)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Refunds</span><span>{formatRs(s.refunds)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Wallet top-ups</span><span>{formatRs(s.topups)}</span></p>
+            <p className="flex justify-between gap-2"><span className="text-muted">Delivery fees collected for riders</span><span>{formatRs(s.deliveryFees)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Rider earnings</span><span>{formatRs(s.riderEarnings)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Rider withdrawals paid</span><span>{formatRs(s.withdrawals)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Stall donations</span><span>{formatRs(s.donations)}</span></p>
@@ -232,6 +237,9 @@ function VendorRow({ v }: { v: VendorFinance }) {
         <td>{formatRs(v.settled)}</td>
         <td className={v.balance < 0 ? "text-danger" : "font-semibold"}>{formatRs(v.balance)}</td>
         <td>
+          {!v.commissionEnabled ? (
+            <span className="text-muted" title="J Eats charges cafeterias no commission.">0%</span>
+          ) : (
           <span className="flex items-center gap-1">
             <input
               className="field h-9 w-16"
@@ -255,6 +263,7 @@ function VendorRow({ v }: { v: VendorFinance }) {
               </Button>
             )}
           </span>
+          )}
         </td>
         <td className="pr-4">
           <Button size="sm" variant="outline" disabled={v.balance <= 0} onClick={() => setPaying((x) => !x)}>

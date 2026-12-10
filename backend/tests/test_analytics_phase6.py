@@ -93,7 +93,7 @@ def test_admin_analytics_totals_items_cancellations_and_times(client, admin_head
     t = s["totals"]
     assert (t["orders"], t["delivered"], t["cancelled"], t["active"]) == (2, 1, 1, 0)
     assert t["revenue"] == 2200 and t["foodSales"] == 2200 and t["averageOrder"] == 2200
-    assert t["commission"] == 220  # 10% of the delivered order's food
+    assert t["commission"] == 0  # J Eats charges no commission
     assert t["cancellationRate"] == 0.5
     assert s["period"]["from"] == s["period"]["to"] and len(s["trend"]) == 1
     assert s["trend"][0] == {"date": s["period"]["to"], "orders": 2, "delivered": 1, "cancelled": 1, "revenue": 2200}

@@ -14,7 +14,7 @@ from assistant.errors import AssistantError
 from config import Config
 from listing import BadFilter
 from order_flow import FlowError
-from payments import GatewayNotConfigured
+from payments import GatewayNotConfigured, PaymentsUnavailable
 from routes import register_routes
 
 
@@ -61,6 +61,11 @@ def create_app(config_class=Config) -> Flask:
     def gateway_missing(exc: GatewayNotConfigured):
         app.logger.error(str(exc))
         return jsonify(error="Card payments are not available right now. Pay with your wallet or cash."), 503
+
+    # PAYMENT_GATEWAY=unavailable (the default): card orders and online top-ups are refused (nothing is saved).
+    @app.errorhandler(PaymentsUnavailable)
+    def payments_unavailable(exc: PaymentsUnavailable):
+        return jsonify(error=str(exc), code="payments_unavailable"), 503
 
     # Return JSON (not HTML) for unknown routes and server errors.
     @app.errorhandler(404)

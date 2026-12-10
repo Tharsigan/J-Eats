@@ -20,7 +20,8 @@ backend/
 ├── kitchen_queue.py  # live queue length and wait estimate
 ├── background.py     # auto-cancel, reopen rider jobs, pre-order reminders, opening stock
 ├── finance.py        # the money ledger: every movement writes financial_transactions; reconcile()
-├── payments.py       # card payments: simulated, or the PayHere gateway
+├── payments.py       # card payments: off by default, simulated in tests, or the PayHere gateway
+├── finance_inspect.py # read-only money report (python finance_inspect.py [--json])
 ├── diet.py           # dietary labels on menu items and customer preferences
 ├── notifier.py       # notification types and categories, preferences, event emails, live-update signal
 ├── analytics.py      # dashboard numbers added up in SQL (definitions at the top of the file)
@@ -235,10 +236,10 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | GET | `/api/admin/finance/reconcile` | admin | every wallet, cafeteria, platform and stall balance checked against the ledger -> `{ok, checked, problems}` |
 | GET | `/api/admin/finance/transactions?accountType=&accountId=&kind=&orderId=&before=&limit=` | admin | ledger rows, newest first; `nextBefore` pages |
 | GET / POST | `/api/admin/payouts?status=`, `/admin/payouts/<id>/approve \| reject` | admin | rider payout requests; approve `{reference?}` takes the money from the wallet, reject needs `{reason}` |
-| GET / PATCH / POST | `/api/admin/vendors/finance`, `/admin/vendors/<id>/commission`, `/admin/vendors/<id>/settlements`, GET `/admin/settlements` | admin | what each cafeteria is owed; `{rate}` commission percent (0 to 50, new orders only); pay a cafeteria `{amount?, reference?, method?}` |
+| GET / PATCH / POST | `/api/admin/vendors/finance`, `/admin/vendors/<id>/commission`, `/admin/vendors/<id>/settlements`, GET `/admin/settlements` | admin | what each cafeteria is owed; `{rate}` commission percent (0 to 50, new orders only; 409 while commission is turned off); pay a cafeteria `{amount?, reference?, method?}` |
 | GET / POST / PATCH | `/api/admin/promos`, `/admin/promos/<code>` | admin | promo codes: `percent`, `fixed` or `free_delivery`, with minimum subtotal, first order only, per-customer and total limits, start and end dates, on/off |
 | GET | `/api/cafeteria/finance` | cafeteria | my balance, earnings, commission, cash kept, settlements and ledger rows |
-| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings, on-time delivery target); GET also returns the read-only `paymentGateway` (`simulated` or `payhere`) |
+| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings, on-time delivery target); GET also returns the read-only `paymentGateway` (`unavailable`, `simulated` or `payhere`) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
 | GET | `/api/locations`, `/api/locations?kind=pickup` | anyone | campus map pins (cafeterias, pickup points) from `campus_locations` |
 
@@ -327,9 +328,12 @@ including old demo orders such as the seeded pre-order `JE-1043`.
   `finance.py` explains each flow.
 - **An order's money.** Paying online moves the total to the platform (wallet
   orders from the wallet, card orders from the card). On delivery the
-  cafeteria is credited the food subtotal and charged its commission
-  (`vendors.commission_rate`, default 10%, fixed on the order when it is
-  placed), and the rider is paid from the platform. A cash order reaches the
+  cafeteria is credited the food subtotal and charged the commission rate
+  fixed on the order when it was placed. J Eats charges no commission: while
+  `platform_settings.commission_enabled` is FALSE (the default, migration 013)
+  new orders are fixed at 0%, and `vendors.commission_rate` is kept on file
+  untouched for if commission is ever turned on. The rider is paid from the
+  platform. A cash order reaches the
   ledger on delivery: the cafeteria kept the cash, so its balance goes down by
   the total. Promo discounts are paid by J Eats, never by the cafeteria.
   Cancelling a paid order refunds it from the platform.
@@ -463,9 +467,16 @@ including old demo orders such as the seeded pre-order `JE-1043`.
 
 #### Card payments (PayHere)
 
-`PAYMENT_GATEWAY=simulated` (the default) keeps everything as before: nothing
-is charged and card orders and top-ups are paid at once. They still get a
-`payments` row.
+`PAYMENT_GATEWAY=unavailable` (the default) switches online payments off: a
+card order or online top-up is refused with 503 "Online payments aren't
+available yet. Pay with your wallet or cash." and nothing is saved. Signed-in
+users can read the mode at `GET /api/payments/config`.
+
+`PAYMENT_GATEWAY=simulated` is for the test suite only (the app refuses it,
+and treats it as `unavailable`, anywhere else): nothing is charged and card
+orders and top-ups are paid at once, with `payments.provider = 'simulated'`.
+The admin finance summary keeps simulated money out of its totals and shows it
+apart as `testMoney`.
 
 `PAYMENT_GATEWAY=payhere` takes real payments through
 [PayHere](https://www.payhere.lk), which works in LKR with Sri Lankan cards:

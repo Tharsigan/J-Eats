@@ -187,14 +187,20 @@ export function goToCheckout(checkout: GatewayCheckout): Promise<never> {
 
 /**
  * How money is taken, for wording on checkout and wallet screens:
- * "demo" (browser mock database), "simulated" (Flask API with PAYMENT_GATEWAY=simulated: saved, but no
- * money is charged) or "payhere" (real card payments).
+ * "demo" (browser mock database, clearly labelled, nothing is saved to the API),
+ * "unavailable" (Flask API default: online payments are off, pay by wallet or cash),
+ * "simulated" (test suite only: saved, but no money is charged) or "payhere" (real card payments).
+ * Anything unknown, or a gateway the page could not read, counts as "unavailable".
  */
-export type PaymentMode = "demo" | "simulated" | "payhere";
-export function paymentMode(settings?: { paymentGateway?: "simulated" | "payhere" } | null): PaymentMode {
+export type GatewayMode = "unavailable" | "simulated" | "payhere";
+export type PaymentMode = "demo" | GatewayMode;
+export function paymentMode(settings?: { paymentGateway?: GatewayMode } | null): PaymentMode {
   if (!isLive("orders") && !isLive("wallet")) return "demo";
-  return settings?.paymentGateway === "payhere" ? "payhere" : "simulated";
+  const mode = settings?.paymentGateway;
+  return mode === "payhere" || mode === "simulated" ? mode : "unavailable";
 }
+
+export const PAYMENTS_UNAVAILABLE = "Online payments aren't available yet. Pay with your wallet or cash.";
 
 /**
  * Show demo shortcuts (one-click sign-in, demo account hints)? Always in the browser demo; against the

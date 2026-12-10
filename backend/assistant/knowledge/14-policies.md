@@ -13,7 +13,7 @@ The delivery fee, the rider fee per delivery, the cash cutoff hour, whether orde
 Customers may cancel while an order is placed or accepted. After preparation starts, only the cafeteria or an administrator can cancel. Paid orders are refunded in full on cancellation.
 
 ## Commission
-J-Eats keeps a commission on each cafeteria's food sales (10% by default). Promo discounts are paid by J-Eats, not by the cafeteria.
+J-Eats charges cafeterias no commission (0%): a cafeteria is paid the full food price of every order. Orders placed before this change keep the rate they were placed with. Promo discounts are paid by J-Eats, not by the cafeteria.
 
 ## Reviews
 One review per meal per order, from the customer who ordered it, after delivery.

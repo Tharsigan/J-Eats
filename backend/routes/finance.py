@@ -25,7 +25,7 @@ from flask import Blueprint, jsonify, request
 import finance
 import notifier
 from auth import current_user, require_role
-from common import error, log_event, money, new_id, notify, notify_vendor, rs, utcnow
+from common import error, log_event, money, new_id, notify, notify_vendor, rs, settings, utcnow
 from db import query, query_one, transaction
 from listing import CSV_MAX, csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
 from serializers import iso
@@ -92,7 +92,19 @@ def summary():
             (account_type, kind, direction, *p),
         )
 
-    online = kind_sum("platform", "sale", "credit")
+    # Simulated (test) card payments and top-ups are not real money: report them apart.
+    test_card_sales = _sum(
+        f"""SELECT SUM(t.amount) AS n FROM financial_transactions t
+            JOIN orders o ON o.id = t.order_id
+            JOIN payments p ON p.ref = o.payment_ref AND p.provider = 'simulated'
+            WHERE t.account_type = 'platform' AND t.kind = 'sale' AND t.direction = 'credit'
+              {since.replace('created_at', 't.created_at')}""", p)
+    test_topups = _sum(
+        f"""SELECT SUM(t.amount) AS n FROM financial_transactions t
+            JOIN payments p ON p.ref = t.ref AND p.provider = 'simulated' AND p.purpose = 'topup'
+            WHERE t.account_type = 'wallet' AND t.kind = 'topup' AND t.direction = 'credit'
+              {since.replace('created_at', 't.created_at')}""", p)
+    online = money(kind_sum("platform", "sale", "credit") - test_card_sales)
     cash = kind_sum("platform", "cash_sale", "credit")
     commission = kind_sum("platform", "platform_fee", "credit")
     rider = kind_sum("platform", "rider_earning", "debit")
@@ -112,7 +124,8 @@ def summary():
         since=iso(start),
         sales={"online": online, "cash": cash, "total": money(online + cash), "deliveredOrders": int(delivered["n"])},
         refunds=kind_sum("platform", "refund", "debit"),
-        topups=kind_sum("wallet", "topup", "credit"),
+        topups=money(kind_sum("wallet", "topup", "credit") - test_topups),
+        testMoney={"cardSales": test_card_sales, "topups": test_topups},
         donations=kind_sum("stall", "donation", "credit"),
         riderEarnings=rider,
         withdrawals=kind_sum("wallet", "withdrawal", "debit"),
@@ -121,8 +134,13 @@ def summary():
         deliveryFees=fees,
         discounts=discounts,
         settlements=kind_sum("vendor", "settlement", "debit"),
-        # What J Eats kept on the orders delivered in this range.
-        platformRevenue=money(commission + fees - discounts - rider),
+        # J Eats' own income: commission only (0 while commission is off). Delivery fees
+        # are collected for riders, so they are not J Eats revenue.
+        platformRevenue=commission,
+        commissionEnabled=finance.commission_enabled(settings()),
+        # What J Eats is left with on the orders delivered in this range, after paying
+        # riders and funding discounts. Below 0 means J Eats paid more than it collected.
+        platformNet=money(commission + fees - discounts - rider),
         balances={
             "customerWallets": _sum("SELECT SUM(w.balance) AS n FROM wallets w JOIN users u ON u.id = w.user_id WHERE u.role = 'customer'"),
             "riderWallets": _sum("SELECT SUM(w.balance) AS n FROM wallets w JOIN users u ON u.id = w.user_id WHERE u.role = 'courier'"),
@@ -300,8 +318,13 @@ def _vendor_finance(vendor_id: str | None = None) -> list[dict]:
             GROUP BY v.id, v.name, v.commission_rate, a.balance ORDER BY v.name""",
         (vendor_id,) if vendor_id else None,
     )
+    enabled = finance.commission_enabled(settings())
     return [
-        {"vendorId": r["id"], "vendorName": r["name"], "commissionRate": money(r["commission_rate"]),
+        # commissionRate is what new orders are charged (0 while commission is off);
+        # configuredRate is the rate kept on file for if commission is ever turned on.
+        {"vendorId": r["id"], "vendorName": r["name"],
+         "commissionRate": money(r["commission_rate"]) if enabled else 0.0,
+         "configuredRate": money(r["commission_rate"]), "commissionEnabled": enabled,
          "balance": money(r["balance"]), "earned": money(r["earned"]), "commission": money(r["commission"]),
          "cashCollected": money(r["cash"]), "settled": money(r["settled"]), "deliveredOrders": int(r["orders"])}
         for r in rows
@@ -331,6 +354,9 @@ def set_commission(vendor_id: str):
         return error(400, "Commission must be between 0% and 50%.")
     admin = current_user()
     with transaction() as tx:
+        if not finance.commission_enabled(settings(tx)):
+            return error(409, "Commission is turned off: J Eats charges cafeterias 0%. "
+                              "Turning it on is a business decision that has not been made.")
         vendor = tx.query_one("SELECT id, name, commission_rate FROM vendors WHERE id = %s FOR UPDATE", (vendor_id,))
         if not vendor:
             return error(404, "Cafeteria not found.")

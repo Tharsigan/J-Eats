@@ -28,13 +28,24 @@ balance is what it is owed for online orders less what it kept for cash ones.
 
 Locks are always taken wallet -> platform -> cafeteria or stall, so two money
 changes running at once wait for each other instead of deadlocking.
+
+Journals (migration 013): the rows of one business event (a checkout, a
+delivery, a rider's pay, a refund) are grouped under one `journal_entries`
+header with a unique idempotency key, e.g. `deliver:JE-1042`. The same key can
+never be posted twice, and the event's internal rows must add up to zero, or
+the whole transaction is rolled back. See journal().
+
+Money is Decimal throughout (2 places, rounded half up); floats are only for JSON.
 """
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from contextlib import contextmanager
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+import pymysql
 
 import notifier
-from common import utcnow
+from common import has_column, utcnow
 
 CENT = Decimal("0.01")
 PLATFORM = "platform"
@@ -42,6 +53,84 @@ PLATFORM = "platform"
 
 def dec(value) -> Decimal:
     return Decimal(str(value or 0)).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+class MoneyError(Exception):
+    """A ledger rule was broken; the transaction is rolled back and nothing is saved."""
+
+
+class DuplicateJournal(MoneyError):
+    pass
+
+
+class UnbalancedJournal(MoneyError):
+    pass
+
+
+def parse_amount(value, *, places: int = 2) -> Decimal | None:
+    """A money amount from a request: Decimal, or None if it isn't a finite number with at most
+    two decimal places. ("12.5" and 12.50 are fine; "12.505", "abc", NaN and 1e400 are not.)"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        amount = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    if not amount.is_finite() or amount.as_tuple().exponent < -places:
+        return None
+    return amount.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+# ------------------------------------------------------------- journals
+_JOURNAL_ATTR = "_jeats_journal_id"
+
+
+def _journals_ready() -> bool:
+    return has_column("financial_transactions", "journal_id")
+
+
+def current_journal(tx) -> int | None:
+    return getattr(tx.conn, _JOURNAL_ATTR, None)
+
+
+@contextmanager
+def journal(tx, key: str, kind: str, *, order_id: str | None = None, created_by: str | None = None):
+    """Group the ledger rows written inside the block under one journal header.
+
+    `key` is the event's idempotency key (`deliver:<order>`, `checkout:<payment ref>` ...): a
+    second journal with the same key raises DuplicateJournal, so one event can never be
+    posted twice. At the end the block's internal (non-external) rows must net to zero, or
+    UnbalancedJournal is raised. Either error rolls back the caller's whole transaction.
+
+    A journal opened inside another joins the outer one (a checkout's per-order sale rows
+    belong to the checkout). Yields the journal id (None before migration 013 is applied).
+    """
+    outer = current_journal(tx)
+    if outer is not None or not _journals_ready():
+        yield outer
+        return
+    try:
+        journal_id = tx.execute(
+            """INSERT INTO journal_entries (idempotency_key, kind, order_id, created_by, created_at)
+               VALUES (%s, %s, %s, %s, %s)""",
+            (key[:80], kind[:40], order_id, created_by, utcnow()),
+        )
+    except pymysql.err.IntegrityError as exc:
+        if exc.args and exc.args[0] == 1062:
+            raise DuplicateJournal(f"{key} has already been posted; it was not posted again.") from exc
+        raise
+    setattr(tx.conn, _JOURNAL_ATTR, journal_id)
+    try:
+        yield journal_id
+        net = tx.query_one(
+            """SELECT COALESCE(SUM(IF(direction = 'credit', amount, -amount)), 0) AS net
+               FROM financial_transactions WHERE journal_id = %s AND external = FALSE""",
+            (journal_id,),
+        )["net"]
+        if dec(net) != 0:
+            raise UnbalancedJournal(f"{key} does not balance: its internal rows add up to {dec(net)}, not 0.")
+    finally:
+        setattr(tx.conn, _JOURNAL_ATTR, None)
 
 
 def vendor_account(vendor_id: str) -> str:
@@ -54,15 +143,28 @@ def record(tx, account_type: str, account_id: str | None, *, kind: str, directio
            vendor_id: str | None = None, order_id: str | None = None, stall_id: str | None = None,
            ledger_type: str | None = None, party: str | None = None, ref: str | None = None,
            label: str | None = None, created_by: str | None = None) -> None:
-    """Insert one ledger row. The caller has already moved the balance."""
+    """Insert one ledger row. The caller has already moved the balance.
+
+    Inside journal() the row carries that journal's id."""
+    values = (account_type, account_id, kind, direction, dec(amount), dec(balance_after), bool(external), method,
+              user_id, vendor_id, order_id, stall_id, ledger_type, (party or None) and party[:120],
+              (ref or None) and ref[:40], (label or None) and label[:160], created_by, utcnow())
+    journal_id = current_journal(tx)
+    if journal_id is not None:
+        tx.execute(
+            """INSERT INTO financial_transactions
+                 (account_type, account_id, kind, direction, amount, balance_after, external, method, user_id,
+                  vendor_id, order_id, stall_id, ledger_type, party, ref, label, created_by, created_at, journal_id)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (*values, journal_id),
+        )
+        return
     tx.execute(
         """INSERT INTO financial_transactions
              (account_type, account_id, kind, direction, amount, balance_after, external, method, user_id,
               vendor_id, order_id, stall_id, ledger_type, party, ref, label, created_by, created_at)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-        (account_type, account_id, kind, direction, dec(amount), dec(balance_after), bool(external), method, user_id,
-         vendor_id, order_id, stall_id, ledger_type, (party or None) and party[:120], (ref or None) and ref[:40],
-         (label or None) and label[:160], created_by, utcnow()),
+        values,
     )
 
 
@@ -97,7 +199,7 @@ def move(tx, account_type: str, account_id: str, direction: str, amount, **row) 
 
 
 def wallet(tx, owner: str, direction: str, amount, *, label: str, kind: str, wallet_kind: str | None = None,
-           ref: str | None = None, **row) -> float:
+           ref: str | None = None, **row) -> Decimal:
     """Credit or debit `owner`'s wallet: wallets, wallet_transactions and the ledger together."""
     from common import wallet_txn
 
@@ -119,9 +221,10 @@ def order_paid(tx, order: dict, *, party: str | None = None) -> None:
     method = order["payment_method"]
     if party is None:
         party = _names(tx, order["customer_id"]).get(order["customer_id"], "Customer")
-    move(tx, "platform", PLATFORM, "credit", order["total"], kind="sale", external=method == "card", method=method,
-         user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"], ledger_type="sale",
-         party=party, ref=order["id"], label=f"Order {order['id']} · {method}")
+    with journal(tx, f"paid:{order['id']}", "sale", order_id=order["id"]):
+        move(tx, "platform", PLATFORM, "credit", order["total"], kind="sale", external=method == "card",
+             method=method, user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"],
+             ledger_type="sale", party=party, ref=order["id"], label=f"Order {order['id']} · {method}")
     notifier.email_receipt(tx, order)
 
 
@@ -133,21 +236,37 @@ def refund_order(tx, order: dict) -> None:
     method = order["payment_method"]
     party = _names(tx, order["customer_id"]).get(order["customer_id"], "Customer")
     common = dict(user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"])
-    if method == "wallet":
-        wallet(tx, order["customer_id"], "credit", total, label=f"Refund · {order['id']}", kind="refund",
-               ref=order["id"], method="wallet", **common)
-    move(tx, "platform", PLATFORM, "debit", total, kind="refund", external=method == "card", method=method,
-         ledger_type="refund", party=party, ref=order["id"], label=f"Refund · {order['id']}", **common)
-    if method == "card":
-        import payments
+    with journal(tx, f"refund:{order['id']}", "refund", order_id=order["id"]):
+        if method == "wallet":
+            wallet(tx, order["customer_id"], "credit", total, label=f"Refund · {order['id']}", kind="refund",
+                   ref=order["id"], method="wallet", **common)
+        move(tx, "platform", PLATFORM, "debit", total, kind="refund", external=method == "card", method=method,
+             ledger_type="refund", party=party, ref=order["id"], label=f"Refund · {order['id']}", **common)
+        if method == "card":
+            import payments
 
-        payments.refunded(tx, order["payment_ref"], total, order["id"])
+            payments.refunded(tx, order["payment_ref"], total, order["id"])
     notifier.email_refund(tx, order, total)
 
 
 def subtotal(order: dict) -> Decimal:
     """Food subtotal: what the cafeteria sold, before the delivery fee and discount."""
     return dec(order["total"]) - dec(order["delivery_fee"]) + dec(order["discount"])
+
+
+def commission_enabled(cfg: dict | None) -> bool:
+    """J Eats charges no commission. Turning it on is a business decision kept for later:
+    platform_settings.commission_enabled stays FALSE until then (see migration 013)."""
+    return bool((cfg or {}).get("commission_enabled", False))
+
+
+def new_order_rate(cfg: dict | None, vendor: dict) -> Decimal:
+    """The commission rate to snapshot on an order placed now: 0 while commission is off.
+
+    The cafeteria's configured rate (vendors.commission_rate) is left as it is, so it is
+    still there if commission is ever turned on. Orders already placed keep their snapshot.
+    """
+    return dec(vendor.get("commission_rate", 0)) if commission_enabled(cfg) else Decimal("0.00")
 
 
 def commission(order: dict, rate=None) -> Decimal:
@@ -170,22 +289,23 @@ def order_delivered(tx, order: dict) -> None:
     cash = order["payment_method"] == "cash"
     food = subtotal(order)
     fee = commission(order, rate)
-    # Platform rows first, then the cafeteria's: every money change locks
-    # wallet -> platform -> cafeteria/stall in that order, so two can't deadlock.
-    if cash:
-        move(tx, "platform", PLATFORM, "credit", order["total"], kind="cash_sale", method="cash", ledger_type="sale",
-             party=party, label=f"Cash order {order['id']} · kept by the cafeteria", **link)
-    move(tx, "platform", PLATFORM, "debit", food, kind="vendor_earning", method="internal",
-         label=f"Cafeteria share · {order['id']}", **link)
-    move(tx, "platform", PLATFORM, "credit", fee, kind="platform_fee", method="internal",
-         label=f"Commission {dec(rate)}% · {order['id']}", **link)
-    if cash:
-        move(tx, "vendor", vacct, "debit", order["total"], kind="cash_sale", method="cash",
-             label=f"Cash collected · {order['id']}", **link)
-    move(tx, "vendor", vacct, "credit", food, kind="vendor_earning", method="internal",
-         label=f"Sales · {order['id']}", **link)
-    move(tx, "vendor", vacct, "debit", fee, kind="platform_fee", method="internal",
-         label=f"Commission {dec(rate)}% · {order['id']}", **link)
+    with journal(tx, f"deliver:{order['id']}", "delivery", order_id=order["id"]):
+        # Platform rows first, then the cafeteria's: every money change locks
+        # wallet -> platform -> cafeteria/stall in that order, so two can't deadlock.
+        if cash:
+            move(tx, "platform", PLATFORM, "credit", order["total"], kind="cash_sale", method="cash", ledger_type="sale",
+                 party=party, label=f"Cash order {order['id']} · kept by the cafeteria", **link)
+        move(tx, "platform", PLATFORM, "debit", food, kind="vendor_earning", method="internal",
+             label=f"Cafeteria share · {order['id']}", **link)
+        move(tx, "platform", PLATFORM, "credit", fee, kind="platform_fee", method="internal",
+             label=f"Commission {dec(rate)}% · {order['id']}", **link)
+        if cash:
+            move(tx, "vendor", vacct, "debit", order["total"], kind="cash_sale", method="cash",
+                 label=f"Cash collected · {order['id']}", **link)
+        move(tx, "vendor", vacct, "credit", food, kind="vendor_earning", method="internal",
+             label=f"Sales · {order['id']}", **link)
+        move(tx, "vendor", vacct, "debit", fee, kind="platform_fee", method="internal",
+             label=f"Commission {dec(rate)}% · {order['id']}", **link)
     tx.execute("UPDATE orders SET settled_at = %s, commission_rate = %s WHERE id = %s", (utcnow(), rate, order["id"]))
 
 
@@ -194,10 +314,11 @@ def pay_rider(tx, order: dict, courier_id: str, amount) -> None:
         return
     party = _names(tx, courier_id).get(courier_id, "Rider")
     link = dict(user_id=courier_id, vendor_id=order["vendor_id"], order_id=order["id"])
-    wallet(tx, courier_id, "credit", amount, label=f"Delivery payout · {order['id']}", kind="rider_earning",
-           wallet_kind="earning", ref=order["id"], method="internal", ledger_type="payout", party=party, **link)
-    move(tx, "platform", PLATFORM, "debit", amount, kind="rider_earning", method="internal",
-         label=f"Rider payout · {order['id']}", ref=order["id"], **link)
+    with journal(tx, f"rider-pay:{order['id']}", "rider_pay", order_id=order["id"]):
+        wallet(tx, courier_id, "credit", amount, label=f"Delivery payout · {order['id']}", kind="rider_earning",
+               wallet_kind="earning", ref=order["id"], method="internal", ledger_type="payout", party=party, **link)
+        move(tx, "platform", PLATFORM, "debit", amount, kind="rider_earning", method="internal",
+             label=f"Rider payout · {order['id']}", ref=order["id"], **link)
 
 
 # ------------------------------------------------------- reconciliation

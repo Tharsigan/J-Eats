@@ -51,7 +51,9 @@ and how J-Eats works in English and Tamil (Sinhala in beta).
 
 **Needs configuration:** real card payments (`PAYMENT_GATEWAY=payhere` and
 PayHere merchant details) and real email (an SMTP server). Without them,
-payments are simulated and emails are printed in the API terminal.
+online payments are switched off (customers pay by wallet or cash) and emails
+are printed in the API terminal. The browser demo (mock mode) still shows its
+own labelled demo payments.
 
 **Not built yet:** actions through Joe (it only reads), a real map with GPS or live rider
 tracking (the campus map is a schematic of pins), location-based rider

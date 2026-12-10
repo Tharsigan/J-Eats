@@ -227,3 +227,58 @@ def test_status_and_dry_run_change_nothing(scratch, tmp_path):
     assert [m.name for m in pending] == ["001_a.sql"] and recorded == {}
     assert rows(scratch, "SHOW TABLES LIKE 'schema_migrations'") == []
     assert rows(scratch, "SHOW TABLES LIKE 'a'") == []
+
+
+# ------------------------------------------------------------ money guard
+def test_a_new_migration_that_writes_to_a_money_table_is_refused_before_it_runs(scratch, tmp_path):
+    write(tmp_path, "001_wallets.sql", "CREATE TABLE wallets (user_id VARCHAR(40), balance DECIMAL(10,2));\n"
+                                       "INSERT INTO wallets VALUES ('u1', 100.00);")
+    write(tmp_path, f"{migrate.MONEY_GUARD_FROM:03d}_topup.sql",
+          "CREATE TABLE notes (n INT);\nUPDATE wallets SET balance = balance + 50;")
+
+    with pytest.raises(migrate.MigrationError, match="money table.*Nothing in it was run"):
+        migrate.apply_pending(scratch, migrate.discover(tmp_path), log=lambda _m: None)
+
+    assert rows(scratch, "SELECT balance FROM wallets")[0]["balance"] == 100
+    assert not rows(scratch, "SHOW TABLES LIKE 'notes'"), "no statement of a refused file may run"
+    failed = rows(scratch, "SELECT status, error FROM schema_migrations WHERE version = %s",
+                  (migrate.MONEY_GUARD_FROM,))
+    assert failed[0]["status"] == "failed" and "UPDATE wallets" in failed[0]["error"]
+
+
+def test_older_migrations_are_not_held_to_the_money_guard(scratch, tmp_path):
+    # 001-012 were applied long ago with seed data; the rule starts at MONEY_GUARD_FROM.
+    write(tmp_path, "001_wallets.sql", "CREATE TABLE wallets (user_id VARCHAR(40), balance DECIMAL(10,2));\n"
+                                       "INSERT INTO wallets VALUES ('u1', 100.00);")
+    assert len(migrate.apply_pending(scratch, migrate.discover(tmp_path), log=lambda _m: None)) == 1
+
+
+def test_a_schema_change_that_alters_a_balance_is_rolled_back_and_fails(scratch, tmp_path):
+    write(tmp_path, "001_wallets.sql", "CREATE TABLE wallets (user_id VARCHAR(40), balance DECIMAL(10,2));\n"
+                                       "INSERT INTO wallets VALUES ('u1', 100.40);")
+    # No INSERT/UPDATE, but narrowing the column rounds 100.40 to 100: the totals check catches it.
+    write(tmp_path, f"{migrate.MONEY_GUARD_FROM:03d}_narrow.sql",
+          "ALTER TABLE wallets MODIFY balance DECIMAL(10,0);")
+
+    with pytest.raises(migrate.MigrationError, match="wallet balances"):
+        migrate.apply_pending(scratch, migrate.discover(tmp_path), log=lambda _m: None)
+    status = rows(scratch, "SELECT status FROM schema_migrations WHERE version = %s", (migrate.MONEY_GUARD_FROM,))
+    assert status == [{"status": "failed"}]
+
+
+def test_a_money_neutral_schema_change_is_applied(scratch, tmp_path):
+    write(tmp_path, "001_wallets.sql", "CREATE TABLE wallets (user_id VARCHAR(40), balance DECIMAL(10,2));\n"
+                                       "INSERT INTO wallets VALUES ('u1', 100.40);")
+    write(tmp_path, f"{migrate.MONEY_GUARD_FROM:03d}_label.sql",
+          "ALTER TABLE wallets ADD COLUMN IF NOT EXISTS label VARCHAR(20) NULL;")
+    assert len(migrate.apply_pending(scratch, migrate.discover(tmp_path), log=lambda _m: None)) == 2
+    assert str(rows(scratch, "SELECT balance FROM wallets")[0]["balance"]) == "100.40"
+
+
+def test_money_writes_spots_each_kind_of_write():
+    found = migrate.money_writes([
+        "INSERT INTO payments (id) VALUES (1)", "insert ignore into `wallets` VALUES (1)", "REPLACE INTO stalls VALUES (1)",
+        "update orders set total = 0", "DELETE FROM courier_jobs", "TRUNCATE TABLE financial_transactions",
+        "UPDATE platform_settings SET commission_enabled = FALSE", "ALTER TABLE orders ADD COLUMN x INT",
+    ])
+    assert len(found) == 6

@@ -38,6 +38,7 @@ from common import (
     new_id,
     utcnow,
 )
+import finance
 from db import query, query_one, transaction
 from order_flow import change_status
 from serializers import iso
@@ -245,18 +246,17 @@ def withdraw():
     rider = current_user()
     body = request.get_json(silent=True) or {}
     with transaction() as tx:
-        balance = float(lock_wallet(tx, rider["id"])["balance"])  # the lock keeps two requests from racing
+        balance = finance.dec(lock_wallet(tx, rider["id"])["balance"])  # the lock keeps two requests from racing
         if tx.query_one("SELECT 1 FROM payout_requests WHERE courier_id = %s AND status = 'pending'", (rider["id"],)):
             return error(409, "You already have a payout request waiting for approval.")
         amount = balance
         if body.get("amount") not in (None, ""):
-            try:
-                amount = round(float(body["amount"]), 2)
-            except (TypeError, ValueError):
-                return error(400, "Enter the amount to withdraw.")
+            amount = finance.parse_amount(body["amount"])
+            if amount is None:
+                return error(400, "Enter the amount to withdraw, in rupees and cents (at most 2 decimals).")
         if balance <= 0:
             return error(400, "No earnings available to withdraw.")
-        if not (0 < amount <= balance) or amount != amount:
+        if not (0 < amount <= balance):
             return error(400, f"You can withdraw up to {rs(balance)}.")
         pid = new_id("po")
         tx.execute(

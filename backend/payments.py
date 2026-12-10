@@ -1,10 +1,17 @@
-"""Card payments: simulated, or through the PayHere gateway (Sri Lanka, LKR).
+"""Card payments and online top-ups: off by default, simulated in tests, or PayHere.
 
 PAYMENT_GATEWAY in .env picks the mode:
 
-    simulated (default)  nothing is charged; card orders and top-ups are paid at once,
-                         exactly as before.
-    payhere              card orders and top-ups start as `pending`. The API answers with
+    unavailable (default)  online payments are switched off: a card order or online
+                         top-up is refused with a clear message and nothing is saved.
+                         Customers pay with their wallet or cash.
+    simulated            TESTS ONLY. Nothing is charged; card orders and top-ups are
+                         marked paid at once, with payments.provider = 'simulated' so
+                         they are never mistaken for real money (finance reports keep
+                         them apart). Outside the test suite this mode is refused and
+                         treated as `unavailable`, so a fake payment can never be
+                         recorded on a real database.
+    payhere              opt-in, not set up yet. Card orders and top-ups start as `pending`. The API answers with
                          a `checkout` form that the browser posts to PayHere; PayHere calls
                          POST /api/payments/payhere/notify when the customer has paid (or
                          not), and only then is the order paid or the wallet credited.
@@ -36,13 +43,33 @@ PAYHERE_URLS = {
 PAYHERE_STATUS = {"2": "paid", "0": "pending", "-1": "cancelled", "-2": "failed", "-3": "refunded"}
 
 
+MODES = ("unavailable", "simulated", "payhere")
+UNAVAILABLE_MESSAGE = "Online payments aren't available yet. Pay with your wallet or cash."
+
+
 class GatewayNotConfigured(Exception):
     pass
 
 
+class PaymentsUnavailable(Exception):
+    """Online payments are switched off (PAYMENT_GATEWAY=unavailable). Nothing was saved."""
+
+
 def gateway() -> str:
-    mode = (current_app.config.get("PAYMENT_GATEWAY") or "simulated").strip().lower()
-    return mode if mode in ("simulated", "payhere") else "simulated"
+    """The payment mode in force: unavailable, simulated (tests only) or payhere."""
+    mode = (current_app.config.get("PAYMENT_GATEWAY") or "unavailable").strip().lower()
+    if mode not in MODES:
+        current_app.logger.warning("PAYMENT_GATEWAY=%r is not a known mode; online payments are off.", mode)
+        return "unavailable"
+    if mode == "simulated" and not current_app.testing:
+        current_app.logger.warning("PAYMENT_GATEWAY=simulated is only allowed in the test suite; "
+                                   "online payments are off.")
+        return "unavailable"
+    return mode
+
+
+def available() -> bool:
+    return gateway() != "unavailable"
 
 
 def is_live() -> bool:
@@ -50,7 +77,11 @@ def is_live() -> bool:
 
 
 def create(tx, *, ref: str, purpose: str, user_id: str, amount) -> dict:
-    """Record a new card payment or top-up. Paid at once in simulated mode."""
+    """Record a new card payment or top-up. Paid at once in simulated mode (tests only).
+
+    Raises PaymentsUnavailable when online payments are off, before anything is written."""
+    if not available():
+        raise PaymentsUnavailable(UNAVAILABLE_MESSAGE)
     paid = not is_live()
     now = utcnow()
     tx.execute(
