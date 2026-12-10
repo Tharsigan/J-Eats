@@ -26,6 +26,7 @@ from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
 import analytics
+import catalog
 import diet
 import finance
 import payments
@@ -236,6 +237,9 @@ def place_order():
                 for m in tx.query(f"SELECT * FROM menu_items WHERE id IN ({marks}) FOR UPDATE", tuple(wanted))
             }
             vendors = {v["id"]: v for v in tx.query("SELECT * FROM vendors")}
+            campus_now = local_now()
+            # A pre-order for a later day may be placed after closing time; anything for today may not.
+            for_today = not pre_order or not scheduled_for or scheduled_for <= campus_now.date()
             for item_id, qty in wanted.items():
                 item = items.get(item_id)
                 if item and item["auto_hidden"]:
@@ -247,6 +251,9 @@ def place_order():
                 vendor = vendors.get(item["vendor_id"])
                 if vendor and not vendor["open_now"]:
                     raise OrderError(409, f"{vendor['name']} is closed right now.")
+                if vendor and for_today and catalog.closed_for_today(vendor, campus_now):
+                    raise OrderError(409, f"{vendor['name']} closed at {vendor['closes_at']} today. "
+                                          "Choose Pre-order to schedule it for another day.")
 
             # One order per vendor, so each kitchen only sees its own ticket. Prices come
             # from the database, never from the browser.

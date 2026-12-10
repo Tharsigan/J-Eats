@@ -16,8 +16,12 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
           <p className="font-semibold">{vendor.name}</p>
           <p className="text-sm text-muted">{vendor.location}</p>
           <p className="text-sm">
-            <span className="font-medium text-brand">{vendor.openNow ? "Open now" : "Closed"}</span>
-            <span className="text-muted"> · Closes at {vendor.closesAt}</span>
+            <span className="font-medium text-brand">
+              {vendor.openNow ? "Open now" : vendor.closedForToday ? "Closed for today" : "Closed"}
+            </span>
+            <span className="text-muted">
+              {vendor.closedForToday ? ` · closed at ${vendor.closesAt} · pre-orders open` : ` · Closes at ${vendor.closesAt}`}
+            </span>
           </p>
         </div>
       </div>

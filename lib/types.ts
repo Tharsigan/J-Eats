@@ -74,7 +74,12 @@ export type Vendor = {
   name: string;
   location: string;
   distanceKm: number;
+  /** Taking orders for today: the cafeteria's switch is on and it is before its closing time. */
   openNow: boolean;
+  /** The cafeteria's own open/closed switch (live API). Pre-orders for later days need only this. */
+  acceptingOrders?: boolean;
+  /** Switch is on but today's closing time has passed (live API): pre-orders only. */
+  closedForToday?: boolean;
   closesAt: string;
   /** Average cleanliness stars from customers' service ratings (live API). */
   cleanlinessRating?: number;
@@ -155,6 +160,8 @@ export type Order = {
   /** ISO date (yyyy-mm-dd) when the order is scheduled for a later day. */
   scheduledFor?: string;
   preOrder?: boolean;
+  /** Pre-orders (live API): ISO time from which the kitchen may start preparing. */
+  prepFrom?: string;
   notes?: string;
   courierId?: string;
   courierName?: string;

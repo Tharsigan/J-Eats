@@ -3,7 +3,9 @@
 Shared by the menu, cafeteria and order routes and by Joe (assistant/). This
 module never imports from routes/ or assistant/ (tests/test_import_layers.py).
 """
-from common import money
+from datetime import datetime, time
+
+from common import local_now, money
 
 
 DEFAULT_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80"
@@ -52,13 +54,41 @@ def service_averages(q, vendor_ids: list[str]) -> dict[str, dict]:
     return out
 
 
+def closing_time(text) -> time | None:
+    """vendors.closes_at ("7:00 PM", "7 PM" or "19:00") as a time, or None if it can't be read."""
+    raw = " ".join(str(text or "").upper().replace(".", "").split())
+    for fmt in ("%I:%M %p", "%I %p", "%I:%M%p", "%I%p", "%H:%M"):
+        try:
+            return datetime.strptime(raw, fmt).time()
+        except ValueError:
+            continue
+    return None
+
+
+def closed_for_today(row: dict, now: datetime | None = None) -> bool:
+    """True once campus time has passed the cafeteria's closing time today."""
+    closes = closing_time(row.get("closes_at"))
+    if closes is None:
+        return False
+    return (now or local_now()).time() >= closes
+
+
+def is_open(row: dict, now: datetime | None = None) -> bool:
+    """Open right now: the cafeteria's own open switch is on and it is not past closing time."""
+    return bool(row["open_now"]) and not closed_for_today(row, now)
+
+
 def vendor_json(row: dict, with_queue: bool = False) -> dict:
     out = {
         "id": row["id"],
         "name": row["name"],
         "location": row["location"],
         "distanceKm": float(row["distance_km"]),
-        "openNow": bool(row["open_now"]),
+        # openNow: taking orders for today. acceptingOrders: the cafeteria's own
+        # open/closed switch, which still allows pre-orders after closing time.
+        "openNow": is_open(row),
+        "acceptingOrders": bool(row["open_now"]),
+        "closedForToday": bool(row["open_now"]) and closed_for_today(row),
         "closesAt": row["closes_at"],
     }
     if with_queue:
