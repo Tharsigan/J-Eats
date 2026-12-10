@@ -22,6 +22,11 @@ proposal is documented. Those changes are listed under
   customers pay by wallet or cash. Simulated payments are allowed only in the
   test suite and are kept out of finance totals.
 - Money amounts from requests are Decimal with at most 2 decimal places.
+- **30-minute order lead.** An order (or a reschedule) must be at least 30
+  minutes before its time slot; slots closer than that are not offered. The
+  11:00 cash cutoff stays until COD deposits are built.
+- Cash orders no longer write an empty checkout journal, and a cancelled
+  order that was never paid reads "not charged".
 
 ### Added
 - Migration 013 (finance foundations): `orders.money_model`,

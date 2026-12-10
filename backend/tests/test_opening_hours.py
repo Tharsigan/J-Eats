@@ -136,3 +136,53 @@ def test_background_jobs_still_see_due_at(app, client, customer_headers):
 
     assert background.due_at is order_flow.due_at
     run_jobs(app)
+
+
+# ---------------------------------------------------------------- 30-minute slot lead
+def test_slot_lead_rule_on_its_own():
+    now = datetime(2026, 12, 10, 12, 0, tzinfo=TZ)
+    assert catalog.SLOT_LEAD_MINUTES == 30
+    real = __import__("conftest").REAL_SLOT_TOO_SOON
+    assert real("12:30", None, now) is False            # exactly 30 minutes ahead is fine
+    assert real("12:29", now.date(), now) is True       # 29 minutes is too soon
+    assert real("08:30", now.date() + timedelta(days=1), now) is False  # a later day is never too soon
+    assert real("20:00", now.date() - timedelta(days=1), now) is True   # a past day always is
+
+
+def test_an_order_must_be_placed_30_minutes_before_its_slot(client, customer_headers, sql, real_slot_lead):
+    real_slot_lead(12, 10)
+    body = {"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "pickup", "payment": "wallet", "slot": "12:30"}
+    before = sql("SELECT COUNT(*) n FROM orders")[0]["n"]
+    res = client.post("/api/orders", json=body, headers=customer_headers)
+    assert res.status_code == 400 and "30 minutes before" in res.get_json()["error"]
+    assert sql("SELECT COUNT(*) n FROM orders")[0]["n"] == before
+    assert client.post("/api/orders", json={**body, "slot": "13:00"}, headers=customer_headers).status_code == 201
+    # A pre-order for tomorrow may use any slot.
+    tomorrow = (datetime.now(TZ) + timedelta(days=1)).date().isoformat()
+    res = client.post("/api/orders", json={**body, "slot": "08:30", "preOrder": True, "scheduledFor": tomorrow},
+                      headers=customer_headers)
+    assert res.status_code == 201, res.get_json()
+
+
+def test_slots_closer_than_30_minutes_are_not_offered(client, real_slot_lead):
+    real_slot_lead(12, 10)
+    slots = {s["id"]: s for s in client.get("/api/slots").get_json()}
+    assert slots["12:00"]["hint"] == "Past" and not slots["12:00"]["available"]
+    assert slots["12:30"]["hint"] == "Order 30 min ahead" and not slots["12:30"]["available"]
+    assert slots["13:00"]["available"]
+
+
+def test_the_11_oclock_cash_cutoff_still_applies(client, customer_headers, real_slot_lead):
+    real_slot_lead(11, 15)
+    body = {"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "pickup", "payment": "cash", "slot": "13:00"}
+    res = client.post("/api/orders", json=body, headers=customer_headers)
+    assert res.status_code == 400 and "Cash orders close at 11:00" in res.get_json()["error"]
+
+
+def test_reschedule_respects_the_30_minute_lead(client, customer_headers, real_slot_lead):
+    real_slot_lead(11, 5)
+    body = {"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "pickup", "payment": "wallet", "slot": "13:00"}
+    oid = client.post("/api/orders", json=body, headers=customer_headers).get_json()["orders"][0]["id"]
+    res = client.post(f"/api/orders/{oid}/reschedule", json={"slot": "11:30"}, headers=customer_headers)
+    assert res.status_code == 400 and "30 minutes" in res.get_json()["error"]
+    assert client.post(f"/api/orders/{oid}/reschedule", json={"slot": "12:00"}, headers=customer_headers).status_code == 200

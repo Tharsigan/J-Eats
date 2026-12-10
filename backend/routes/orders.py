@@ -246,6 +246,9 @@ def place_order():
             }
             vendors = {v["id"]: v for v in tx.query("SELECT * FROM vendors")}
             campus_now = local_now()
+            if slot and catalog.slot_too_soon(slot, scheduled_for, campus_now):
+                raise OrderError(400, f"Orders must be placed at least {catalog.SLOT_LEAD_MINUTES} minutes before "
+                                      "their time slot. Choose a later slot.")
             # A pre-order for a later day may be placed after closing time; anything for today may not.
             for_today = not pre_order or not scheduled_for or scheduled_for <= campus_now.date()
             for item_id, qty in wanted.items():
@@ -461,6 +464,8 @@ def reschedule_order(order_id: str):
             return error(404, "Order not found.")
         if order["status"] != "placed":
             return error(409, "Only orders the kitchen has not accepted can be rescheduled.")
+        if catalog.slot_too_soon(slot, scheduled_for or order["scheduled_for"], local_now()):
+            return error(400, f"Choose a slot at least {catalog.SLOT_LEAD_MINUTES} minutes from now.")
         tx.execute(
             "UPDATE orders SET slot = %s, scheduled_for = COALESCE(%s, scheduled_for) WHERE id = %s",
             (slot, scheduled_for, order_id),

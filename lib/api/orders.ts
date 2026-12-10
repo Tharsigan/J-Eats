@@ -3,6 +3,7 @@ import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from 
 import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod } from "../types";
 import { delay, formatRs, paymentLabel } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
+import { SLOT_LEAD_MINUTES, slotTooSoon } from "./menu";
 
 export const ACTIVE_STATUSES: OrderStatus[] = ["placed", "accepted", "preparing", "ready", "out_for_delivery"];
 
@@ -164,6 +165,9 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
       if (!payload.lines.length) throw new ApiError(400, "Your cart is empty.");
       if (payload.fulfillment === "delivery" && !payload.destination.trim()) {
         throw new ApiError(400, "Enter a campus delivery destination.");
+      }
+      if (payload.slot && slotTooSoon(payload.slot, payload.scheduledFor)) {
+        throw new ApiError(400, `Orders must be placed at least ${SLOT_LEAD_MINUTES} minutes before their time slot. Choose a later slot.`);
       }
       if (payload.payment === "cash" && !payload.preOrder && new Date().getHours() >= db.settings.cashCutoffHour) {
         throw new ApiError(400, `Cash orders close at ${db.settings.cashCutoffHour}:00. Use wallet or card.`);

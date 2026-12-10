@@ -197,6 +197,8 @@ def _before_closing_time(monkeypatch):
     import catalog
 
     monkeypatch.setattr(catalog, "closed_for_today", lambda row, now=None: False)
+    # ... and every slot counts as far enough ahead (tests/test_opening_hours.py puts the real 30-minute rule back with `real_slot_lead`).
+    monkeypatch.setattr(catalog, "slot_too_soon", lambda slot, day, now=None: False)
 
 
 @pytest.fixture
@@ -218,13 +220,29 @@ def real_closing_hours(monkeypatch):
     return clock
 
 
+@pytest.fixture
+def real_slot_lead(monkeypatch, real_closing_hours):
+    """Put the real 30-minute slot lead rule back; returns the same clock(hour, minute) setter."""
+    import catalog
+    import routes.menu as menu_routes
+
+    monkeypatch.setattr(catalog, "slot_too_soon", REAL_SLOT_TOO_SOON)
+
+    def clock(hour: int, minute: int = 0):
+        fixed = real_closing_hours(hour, minute)
+        monkeypatch.setattr(menu_routes, "local_now", lambda: fixed)
+        return fixed
+
+    return clock
+
+
 def _real_closed_for_today():
     import catalog
 
-    return catalog.closed_for_today
+    return catalog.closed_for_today, catalog.slot_too_soon
 
 
-REAL_CLOSED_FOR_TODAY = _real_closed_for_today()
+REAL_CLOSED_FOR_TODAY, REAL_SLOT_TOO_SOON = _real_closed_for_today()
 
 
 # ---------------------------------------------------------------- Joe (assistant/)
