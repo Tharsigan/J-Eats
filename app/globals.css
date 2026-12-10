@@ -143,3 +143,111 @@ body {
   background: rgba(251, 113, 133, 0.16);
   color: #fda4af;
 }
+
+/* ------------------------------------------------------------ Campus Events
+   Deep navy and blue variations for the events area, in both themes.
+   Stalls lean ocean blue, movies lean indigo, so the two tabs are told apart
+   at a glance while sharing one family. */
+.events-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(56, 189, 248, 0.28) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, rgba(99, 102, 241, 0.35) 0%, transparent 60%),
+    linear-gradient(135deg, #0b1b3a 0%, #102a5c 55%, #13306b 100%);
+  color: #f1f6ff;
+}
+
+.event-card {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.event-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 22px 44px rgba(11, 27, 58, 0.18);
+}
+
+.event-card-stall {
+  background: linear-gradient(160deg, #f4f8ff 0%, #e6f0ff 100%);
+  border: 1px solid rgba(37, 99, 235, 0.14);
+}
+
+.event-card-movie {
+  background: linear-gradient(160deg, #0e1631 0%, #1b1f4b 100%);
+  border: 1px solid rgba(129, 140, 248, 0.25);
+  color: #eef0ff;
+}
+
+.dark .event-card-stall {
+  background: linear-gradient(160deg, #0f2140 0%, #0c1a33 100%);
+  border-color: rgba(96, 165, 250, 0.18);
+}
+
+.dark .event-card-movie {
+  background: linear-gradient(160deg, #141537 0%, #0b0c24 100%);
+}
+
+.event-media {
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  box-shadow: 0 12px 26px rgba(11, 27, 58, 0.22);
+}
+
+.event-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* fills the 3:4 frame without stretching */
+  transition: transform 0.5s ease;
+}
+
+.event-card:hover .event-media img {
+  transform: scale(1.04);
+}
+
+.event-placeholder-stall {
+  background: linear-gradient(150deg, #2563eb 0%, #1e3a8a 100%);
+}
+
+.event-placeholder-movie {
+  background: linear-gradient(150deg, #6366f1 0%, #1e1b4b 100%);
+}
+
+.events-tab[aria-selected="true"] {
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(29, 78, 216, 0.3);
+}
+
+.events-tab[data-kind="movie"][aria-selected="true"] {
+  background: linear-gradient(135deg, #4f46e5 0%, #312e81 100%);
+  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.3);
+}
+
+.events-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
+  color: #fff;
+}
+
+.events-primary:hover {
+  filter: brightness(1.08);
+}
+
+.slot-blocked {
+  background: #feecec;
+  color: #b91c1c;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.dark .slot-blocked {
+  background: rgba(251, 113, 133, 0.12);
+  color: #fda4af;
+}
+
+.slot-open:hover {
+  border-color: #2563eb;
+}
+
+.slot-picked {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff;
+}

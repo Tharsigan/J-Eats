@@ -283,6 +283,18 @@ PROTECTED = [
     ("PATCH", "/api/admin/stalls/x", {"admin"}),
     ("GET", "/api/admin/stalls/x/donations", {"admin"}),
     ("DELETE", "/api/admin/stalls/x", {"admin"}),
+    # Campus Events (students register, admins decide)
+    ("POST", "/api/events", {"customer"}),
+    ("GET", "/api/events/mine", {"customer"}),
+    ("POST", "/api/events/x/cancel", {"customer"}),
+    ("GET", "/api/events/conflicts", {"customer", "admin"}),
+    ("GET", "/api/admin/events", {"admin"}),
+    ("GET", "/api/admin/events/history", {"admin"}),
+    ("GET", "/api/admin/events/x", {"admin"}),
+    ("POST", "/api/admin/events/x/approve", {"admin"}),
+    ("POST", "/api/admin/events/x/reject", {"admin"}),
+    ("POST", "/api/admin/events/x/cancel", {"admin"}),
+    ("POST", "/api/admin/events/x/keep", {"admin"}),
     # Any signed-in user.
     ("GET", "/api/auth/me", None),
     ("PATCH", "/api/auth/me", None),
@@ -350,6 +362,8 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("POST", "/payments/payhere/notify"),  # PayHere's server calls it; checked by its md5sig
         ("GET", "/notifications/stream"),  # signed in by a short-lived ticket in the URL (tested in test_notifications)
         ("GET", "/static/<p>"),  # Flask's built-in static folder (unused)
+        ("GET", "/events"), ("GET", "/events/rules"),  # approved campus events only
+        ("GET", "/events/<p>/image"),  # public once approved; otherwise the owner's or an admin's token is checked
     }
     unlisted = _flask_paths(app) - covered - public
     assert not unlisted, f"routes missing from the role matrix: {sorted(unlisted)}"

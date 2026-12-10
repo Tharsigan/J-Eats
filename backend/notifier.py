@@ -55,7 +55,9 @@ CATEGORIES: dict[str, Category] = {c.id: c for c in (
     Category("payouts", "Earnings and payouts", "Delivery earnings, payout decisions and payments from J Eats.",
              ("courier", "cafeteria"), email=True, email_default=True),
     Category("announcements", "Announcements", "Queue updates and ordering opening or pausing.", ("customer",)),
-    Category("admin", "Admin alerts", "New applications, payout requests, card refunds to send and locked handovers.",
+    Category("events", "Campus events", "Your stall and movie registrations being received, approved, rejected or cancelled.",
+             ("customer",), email=True, email_default=True, locked=True),
+    Category("admin", "Admin alerts", "New applications, event registrations, payout requests, card refunds to send and locked handovers.",
              ("admin",)),
 )}
 GENERAL = "general"  # anything without a type: always shown, not listed in preferences
@@ -86,7 +88,11 @@ TYPES: dict[str, str] = {
     "queue_update": "announcements", "ordering_status": "announcements",
     # admins
     "application_new": "admin", "payout_request": "admin", "refund_to_send": "admin", "handover_locked": "admin",
-    "assistant_alert": "admin",  # Joe: usage cap reached, many Gemini failures
+    "assistant_alert": "admin",
+    "event_submitted": "admin",
+    # campus events (stall and movie registrations)
+    "event_received": "events", "event_approved": "events", "event_rejected": "events",
+    "event_cancelled": "events", "event_cancel_requested": "admin",  # Joe: usage cap reached, many Gemini failures
 }
 
 

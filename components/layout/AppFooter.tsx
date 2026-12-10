@@ -21,7 +21,7 @@ export function AppFooter() {
               <Link href="/login">My Orders</Link>
             </li>
             <li>
-              <Link href="/customer/stalls">Become a vendor</Link>
+              <Link href="/customer/stalls">Campus Events</Link>
             </li>
           </ul>
         </div>

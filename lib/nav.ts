@@ -3,9 +3,10 @@ import {
   Banknote,
   BarChart3,
   Bike,
+  CalendarCheck,
+  CalendarDays,
   ClipboardCheck,
   ClipboardList,
-  HeartHandshake,
   LayoutGrid,
   MapPin,
   ScrollText,
@@ -28,7 +29,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/customer/pre-orders", label: "Pre-Orders", icon: ShoppingBag },
     { href: "/customer/wallet", label: "Wallet", icon: Wallet },
     { href: "/customer/track", label: "Track Order", icon: MapPin },
-    { href: "/customer/stalls", label: "Fundraising Stalls", icon: HeartHandshake },
+    { href: "/customer/stalls", label: "Campus Events", icon: CalendarDays },
     { href: "/customer/profile", label: "Profile", icon: UserRound },
   ],
   courier: [
@@ -47,6 +48,7 @@ export const NAV: Record<Role, NavItem[]> = {
   admin: [
     { href: "/admin", label: "Overview", icon: LayoutGrid },
     { href: "/admin/approvals", label: "Pending Approvals", icon: ClipboardCheck },
+    { href: "/admin/events", label: "Events Approval", icon: CalendarCheck },
     { href: "/admin/users", label: "Users", icon: Users },
     { href: "/admin/ledger", label: "Transactions", icon: ScrollText },
     { href: "/admin/finance", label: "Finance", icon: Banknote },
