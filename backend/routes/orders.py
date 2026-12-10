@@ -237,7 +237,12 @@ def place_order():
             if not cfg["ordering_open"]:
                 raise OrderError(423, "Ordering is temporarily paused by the campus administrator.")
             if payment == "cash" and not pre_order and local_now().hour >= cfg["cash_cutoff_hour"]:
-                raise OrderError(400, f"Cash orders close at {cfg['cash_cutoff_hour']}:00. Use wallet or card.")
+                raise OrderError(
+                    400,
+                    f"Cash orders close at {cfg['cash_cutoff_hour']}:00 for same-day orders. Pay with "
+                    f"{'your wallet' if payments.gateway() == 'unavailable' else 'card or your wallet'}"
+                    ", or pre-order to pay cash for a later day.",
+                )
 
             marks = ", ".join(["%s"] * len(wanted))
             items = {

@@ -11,6 +11,10 @@ proposal is documented. Those changes are listed under
 ## [Unreleased]
 
 ### Changed
+- **Checkout says why cash is off.** After the daily cash cutoff the checkout
+  now shows the reason under the payment buttons (not only on hover), the
+  button reads "closed after 11:00", and the error no longer suggests card
+  when online payments are unavailable.
 - **Zero commission.** J Eats charges cafeterias no commission: new orders are
   fixed at 0% while `platform_settings.commission_enabled` is FALSE (the
   default). Cafeterias' configured rates and orders already placed are left

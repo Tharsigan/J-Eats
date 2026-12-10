@@ -170,7 +170,10 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         throw new ApiError(400, `Orders must be placed at least ${SLOT_LEAD_MINUTES} minutes before their time slot. Choose a later slot.`);
       }
       if (payload.payment === "cash" && !payload.preOrder && new Date().getHours() >= db.settings.cashCutoffHour) {
-        throw new ApiError(400, `Cash orders close at ${db.settings.cashCutoffHour}:00. Use wallet or card.`);
+        throw new ApiError(
+          400,
+          `Cash orders close at ${db.settings.cashCutoffHour}:00 for same-day orders. Pay with card or your wallet, or pre-order to pay cash for a later day.`,
+        );
       }
 
       // Validate stock for every line before changing anything.
