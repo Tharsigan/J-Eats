@@ -58,6 +58,7 @@ export function DocumentUploadField({
       <input
         className="field mt-2"
         type="file"
+        aria-invalid={message ? true : undefined}
         accept={ACCEPT}
         onChange={(e) => {
           const next = e.target.files?.[0] ?? null;
