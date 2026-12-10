@@ -18,6 +18,7 @@ GET  /api/cafeteria/stats?range=today|week|month
 
 Every status change goes through order_flow.change_status.
 """
+import contextlib
 import random
 import re
 from decimal import ROUND_HALF_UP, Decimal
@@ -117,6 +118,12 @@ def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float
     if promo["max_discount"] is not None:
         discount = min(discount, finance.dec(promo["max_discount"]))
     return finance.dec(min(discount, subtotal + delivery_fees)), c
+
+
+def payment_label(o: dict) -> str:
+    """paymentStatus for people: a cancelled order that was never paid reads "not charged", not "pending"."""
+    status = o.get("paymentStatus", "paid")
+    return "not charged" if status == "pending" and o.get("status") == "cancelled" else status
 
 
 class _Reader:
@@ -327,8 +334,11 @@ def place_order():
 
             marks = ", ".join(["%s"] * len(created_ids))
             # One journal for the checkout: the wallet debit and every order's sale row balance out.
-            with finance.journal(tx, f"checkout:{payment_ref}", "checkout", order_id=created_ids[0],
-                                 created_by=user["id"]):
+            # A cash order moves no money until delivery (its delivery journal), so it gets none here.
+            checkout_journal = (contextlib.nullcontext() if pay_status != "paid" else
+                                finance.journal(tx, f"checkout:{payment_ref}", "checkout", order_id=created_ids[0],
+                                                created_by=user["id"]))
+            with checkout_journal:
                 if payment == "wallet" and grand_total > 0:
                     try:
                         finance.wallet(tx, user["id"], "debit", grand_total, label=f"Order {', '.join(created_ids)}",
@@ -477,7 +487,7 @@ def receipt(order_id: str):
             "-" * 52,
             f"Order      {o['id']}",
             f"Receipt    RC-{o['id'][3:]}",
-            f"Payment    {o.get('paymentRef', '-')} · {o['payment']} · {o.get('paymentStatus', 'paid')}",
+            f"Payment    {o.get('paymentRef', '-')} · {o['payment']} · {payment_label(o)}",
             f"Vendor     {o.get('vendorName', '-')}",
             f"Customer   {o['customerName']}",
             f"Placed     {placed.strftime('%d/%m/%Y, %H:%M:%S')}",
