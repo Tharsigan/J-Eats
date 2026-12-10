@@ -11,6 +11,10 @@ proposal is documented. Those changes are listed under
 ## [Unreleased]
 
 ### Added
+- Admin **document viewer**: on Pending Approvals, View (or a click on a
+  thumbnail) opens an applicant's uploaded document in a centred panel over
+  the page, with the page blurred behind it, instead of a new tab. Images
+  and PDFs are shown in place; it closes with ×, Esc or a click outside.
 - Admin **Pending Approvals page** (`/admin/approvals`) with buttons for
   role, customer type and faculty (with counts), search, an "Email not
   verified" label, a Resend verification email action, and "Approve all
@@ -39,6 +43,11 @@ proposal is documented. Those changes are listed under
 - This change log.
 
 ### Changed
+- Customer → Student registration accepts only the **university student ID
+  card** as proof. The "university record book" option is gone from the
+  form, and the API refuses an upload labelled as a record book and files
+  every student upload as "University Student ID Card". Earlier
+  applications keep their stored label and file and can still be viewed.
 - Applicants who haven't confirmed their email are now shown to admins
   (labelled "Email not verified") instead of hidden; they still cannot be
   approved until they confirm. Overview pending counts use the same list as

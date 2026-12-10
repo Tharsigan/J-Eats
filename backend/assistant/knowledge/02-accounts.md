@@ -8,7 +8,7 @@ last_verified: 2026-12-09
 
 ## Creating an account
 1. Open Register (/register) and choose Customer, Rider or Cafeteria.
-2. Customers choose Student, Academic Staff or Non-Academic Staff, enter name, email, password and their ID number (for students, the university registration number), and upload a verification document (for students, the student ID card or university record book; for academic staff, a staff ID or appointment letter).
+2. Customers choose Student, Academic Staff or Non-Academic Staff, enter name, email, password and their ID number (for students, the university registration number), and upload a verification document (for students, the university student ID card only, as record books are not accepted; for academic staff, a staff ID or appointment letter).
 3. Riders upload an NIC or student ID and a driving licence or vehicle proof.
 4. Cafeterias upload the university canteen tender approval letter and a food handling or business registration certificate.
 5. J-Eats emails a confirmation link. Click it to confirm your email.

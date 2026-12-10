@@ -1,6 +1,7 @@
 "use client";
 
 import { CategoryFilters, FilterButton } from "@/components/admin/CategoryFilters";
+import { DocumentViewer } from "@/components/admin/DocumentViewer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -26,7 +27,7 @@ import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { VerificationApplication, VerificationDocument, VerificationStatus } from "@/lib/types";
 import { cn, formatWhen } from "@/lib/utils";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const STATUSES = ["pending", "approved", "rejected", "all"] as const;
 type StatusFilter = (typeof STATUSES)[number];
@@ -60,21 +61,6 @@ function ProtectedThumbnail({ doc }: { doc: VerificationDocument }) {
   return src ? <img src={src} alt="" className="mt-2 h-20 w-20 rounded-lg object-cover" /> : null;
 }
 
-async function openProtectedDocument(doc: VerificationDocument) {
-  // Open the tab straight away (inside the click) so pop-up blockers allow it.
-  const tab = window.open("", "_blank");
-  try {
-    const blob = await fetchVerificationDocument(doc.url);
-    const objectUrl = URL.createObjectURL(blob);
-    if (tab) tab.location.href = objectUrl;
-    else window.location.assign(objectUrl);
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-  } catch (err) {
-    tab?.close();
-    throw err;
-  }
-}
-
 function parseStatus(value: string | null): StatusFilter {
   return (STATUSES as readonly string[]).includes(value ?? "") ? (value as StatusFilter) : "pending";
 }
@@ -94,6 +80,8 @@ export function PendingApprovals() {
   const [q, setQ] = useState("");
   const [focusId, setFocusId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [viewing, setViewing] = useState<VerificationDocument | null>(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
   const { busy: busyId, error, message, run, setError } = useAction();
   const focusRef = useRef<HTMLDivElement | null>(null);
   const focusParam = params.get("focus");
@@ -280,32 +268,29 @@ export function PendingApprovals() {
                     <p className="font-medium">{doc.kind}</p>
                     <p className="text-xs text-muted">
                       {doc.name}
-                      {isProtectedDocument(doc.url) ? (
-                        <button
-                          type="button"
-                          className="ml-2 text-brand"
-                          onClick={() =>
-                            void openProtectedDocument(doc).catch((err) =>
-                              setError(err instanceof Error ? err.message : "Could not open the document."),
-                            )
-                          }
-                        >
-                          Open ↗
+                      {isProtectedDocument(doc.url) || doc.url ? (
+                        <button type="button" className="ml-2 text-brand" onClick={() => setViewing(doc)}>
+                          View
                         </button>
-                      ) : doc.url ? (
-                        <a href={doc.url} target="_blank" rel="noreferrer" className="ml-2 text-brand">
-                          Open ↗
-                        </a>
                       ) : (
                         <span className="ml-2">· file preview not stored in demo</span>
                       )}
                     </p>
-                    {isProtectedDocument(doc.url) ? (
-                      <ProtectedThumbnail doc={doc} />
-                    ) : doc.url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={doc.url} alt="" className="mt-2 h-20 w-20 rounded-lg object-cover" />
-                    ) : null}
+                    {(isProtectedDocument(doc.url) || doc.url) && (
+                      <button
+                        type="button"
+                        aria-label={`View ${doc.kind}`}
+                        className="block rounded-lg transition hover:opacity-80"
+                        onClick={() => setViewing(doc)}
+                      >
+                        {isProtectedDocument(doc.url) ? (
+                          <ProtectedThumbnail doc={doc} />
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={doc.url} alt="" className="mt-2 h-20 w-20 rounded-lg object-cover" />
+                        )}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -336,6 +321,7 @@ export function PendingApprovals() {
           );
         })}
       </div>
+      {viewing && <DocumentViewer key={viewing.url} doc={viewing} onClose={closeViewer} />}
     </div>
   );
 }

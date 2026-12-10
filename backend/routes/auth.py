@@ -429,6 +429,9 @@ def change_password():
 # ---------------------------------------------------------------- register
 # Which documents each role must upload (matches the three registration forms).
 REQUIRED_DOCS = {"customer": 1, "courier": 2, "cafeteria": 2}
+# Students prove enrolment with their university student ID card only (record books are not
+# accepted). The server sets this label, so a client cannot file the upload as anything else.
+STUDENT_DOC_KIND = "University Student ID Card"
 
 
 @bp.post("/auth/register")
@@ -492,6 +495,12 @@ def register():
         return _error(400, str(exc))
     if len(docs) < REQUIRED_DOCS[role]:
         return _error(400, "Attach every required verification document.")
+    if sub_role == "student":
+        claimed = (form.get("verificationDocKind") or "").lower()
+        if "record book" in claimed:
+            return _error(400, "Upload your university student ID card. Record books are not accepted.")
+        for doc in docs:
+            doc.kind = STUDENT_DOC_KIND
 
     saved_paths: list[str] = []
     try:
