@@ -11,6 +11,10 @@ proposal is documented. Those changes are listed under
 ## [Unreleased]
 
 ### Changed
+- **Checkout says why cash is off.** After the daily cash cutoff the checkout
+  now shows the reason under the payment buttons (not only on hover), the
+  button reads "closed after 11:00", and the error no longer suggests card
+  when online payments are unavailable.
 - **Zero commission.** J Eats charges cafeterias no commission: new orders are
   fixed at 0% while `platform_settings.commission_enabled` is FALSE (the
   default). Cafeterias' configured rates and orders already placed are left
@@ -22,6 +26,11 @@ proposal is documented. Those changes are listed under
   customers pay by wallet or cash. Simulated payments are allowed only in the
   test suite and are kept out of finance totals.
 - Money amounts from requests are Decimal with at most 2 decimal places.
+- **30-minute order lead.** An order (or a reschedule) must be at least 30
+  minutes before its time slot; slots closer than that are not offered. The
+  11:00 cash cutoff stays until COD deposits are built.
+- Cash orders no longer write an empty checkout journal, and a cancelled
+  order that was never paid reads "not charged".
 
 ### Added
 - Migration 013 (finance foundations): `orders.money_model`,

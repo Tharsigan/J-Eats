@@ -25,6 +25,7 @@ import diet
 from auth import current_user, optional_user, require_auth, require_role
 from common import error, has_column, local_now, log_event, money, new_id, notify_vendor, settings, short_name, utcnow
 from db import query, query_one, transaction
+import catalog
 from catalog import DEFAULT_IMAGE, menu_item_json, service_averages, vendor_json
 from kitchen_queue import live_queue, live_queues
 from serializers import iso
@@ -247,10 +248,12 @@ def list_slots():
     for t in SLOT_TIMES:
         h, m = (int(x) for x in t.split(":"))
         past = day == today and h * 60 + m <= minutes_now + 10
+        too_soon = not past and catalog.slot_too_soon(t, day, now)
         n = booked.get(t, 0)
         full = n >= SLOT_CAPACITY
-        hint = "Past" if past else "Fully booked" if full else f"{SLOT_CAPACITY - n} left" if n else "Available"
-        out.append({"id": t, "label": slot_label(t), "hint": hint, "available": not past and not full})
+        hint = ("Past" if past else f"Order {catalog.SLOT_LEAD_MINUTES} min ahead" if too_soon else "Fully booked" if full
+                else f"{SLOT_CAPACITY - n} left" if n else "Available")
+        out.append({"id": t, "label": slot_label(t), "hint": hint, "available": not past and not too_soon and not full})
     return jsonify(out)
 
 

@@ -18,6 +18,7 @@ GET  /api/cafeteria/stats?range=today|week|month
 
 Every status change goes through order_flow.change_status.
 """
+import contextlib
 import random
 import re
 from decimal import ROUND_HALF_UP, Decimal
@@ -117,6 +118,12 @@ def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float
     if promo["max_discount"] is not None:
         discount = min(discount, finance.dec(promo["max_discount"]))
     return finance.dec(min(discount, subtotal + delivery_fees)), c
+
+
+def payment_label(o: dict) -> str:
+    """paymentStatus for people: a cancelled order that was never paid reads "not charged", not "pending"."""
+    status = o.get("paymentStatus", "paid")
+    return "not charged" if status == "pending" and o.get("status") == "cancelled" else status
 
 
 class _Reader:
@@ -230,7 +237,12 @@ def place_order():
             if not cfg["ordering_open"]:
                 raise OrderError(423, "Ordering is temporarily paused by the campus administrator.")
             if payment == "cash" and not pre_order and local_now().hour >= cfg["cash_cutoff_hour"]:
-                raise OrderError(400, f"Cash orders close at {cfg['cash_cutoff_hour']}:00. Use wallet or card.")
+                raise OrderError(
+                    400,
+                    f"Cash orders close at {cfg['cash_cutoff_hour']}:00 for same-day orders. Pay with "
+                    f"{'your wallet' if payments.gateway() == 'unavailable' else 'card or your wallet'}"
+                    ", or pre-order to pay cash for a later day.",
+                )
 
             marks = ", ".join(["%s"] * len(wanted))
             items = {
@@ -239,6 +251,9 @@ def place_order():
             }
             vendors = {v["id"]: v for v in tx.query("SELECT * FROM vendors")}
             campus_now = local_now()
+            if slot and catalog.slot_too_soon(slot, scheduled_for, campus_now):
+                raise OrderError(400, f"Orders must be placed at least {catalog.SLOT_LEAD_MINUTES} minutes before "
+                                      "their time slot. Choose a later slot.")
             # A pre-order for a later day may be placed after closing time; anything for today may not.
             for_today = not pre_order or not scheduled_for or scheduled_for <= campus_now.date()
             for item_id, qty in wanted.items():
@@ -327,8 +342,11 @@ def place_order():
 
             marks = ", ".join(["%s"] * len(created_ids))
             # One journal for the checkout: the wallet debit and every order's sale row balance out.
-            with finance.journal(tx, f"checkout:{payment_ref}", "checkout", order_id=created_ids[0],
-                                 created_by=user["id"]):
+            # A cash order moves no money until delivery (its delivery journal), so it gets none here.
+            checkout_journal = (contextlib.nullcontext() if pay_status != "paid" else
+                                finance.journal(tx, f"checkout:{payment_ref}", "checkout", order_id=created_ids[0],
+                                                created_by=user["id"]))
+            with checkout_journal:
                 if payment == "wallet" and grand_total > 0:
                     try:
                         finance.wallet(tx, user["id"], "debit", grand_total, label=f"Order {', '.join(created_ids)}",
@@ -451,6 +469,8 @@ def reschedule_order(order_id: str):
             return error(404, "Order not found.")
         if order["status"] != "placed":
             return error(409, "Only orders the kitchen has not accepted can be rescheduled.")
+        if catalog.slot_too_soon(slot, scheduled_for or order["scheduled_for"], local_now()):
+            return error(400, f"Choose a slot at least {catalog.SLOT_LEAD_MINUTES} minutes from now.")
         tx.execute(
             "UPDATE orders SET slot = %s, scheduled_for = COALESCE(%s, scheduled_for) WHERE id = %s",
             (slot, scheduled_for, order_id),
@@ -477,7 +497,7 @@ def receipt(order_id: str):
             "-" * 52,
             f"Order      {o['id']}",
             f"Receipt    RC-{o['id'][3:]}",
-            f"Payment    {o.get('paymentRef', '-')} · {o['payment']} · {o.get('paymentStatus', 'paid')}",
+            f"Payment    {o.get('paymentRef', '-')} · {o['payment']} · {payment_label(o)}",
             f"Vendor     {o.get('vendorName', '-')}",
             f"Customer   {o['customerName']}",
             f"Placed     {placed.strftime('%d/%m/%Y, %H:%M:%S')}",

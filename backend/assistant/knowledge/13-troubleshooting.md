@@ -13,7 +13,7 @@ An administrator has not approved your registration yet. Make sure you clicked t
 Check spam. You can ask for the confirmation email again from the "check your email" screen shown after registering or when signing in to an unconfirmed account. Reset links expire after 30 minutes and only the newest one works.
 
 ## "Cash orders close at 11:00"
-After the daily cash cutoff, pay with your wallet or card, or make it a pre-order.
+Same-day cash orders close at the daily cash cutoff (11:00 by default). After it, pay with your wallet (card only where online payments are switched on), or make it a pre-order for a later day and pay cash then. The checkout shows this reason under the payment buttons. Cash on delivery with a deposit, which will replace this cutoff, is planned but not available yet.
 
 ## "Wallet balance is too low"
 Top up on the Wallet page, or choose card or cash.

@@ -127,6 +127,9 @@ export default function CheckoutPage() {
   const balance = wallet?.balance ?? 0;
   const cutoff = settings?.cashCutoffHour ?? 11;
   const cashOk = preorder || new Date().getHours() < cutoff;
+  const cashClosedReason = `Cash isn't available now: cash orders close at ${cutoff}:00 for same-day orders. Pay with ${
+    cardOk ? "card or your wallet" : "your wallet"
+  }, or choose Pre-order to pay cash for a later day.`;
 
   const problems = useMemo(
     () =>
@@ -180,7 +183,7 @@ export default function CheckoutPage() {
       return;
     }
     if (method === "cash" && !cashOk) {
-      setError(`Cash orders close at ${cutoff}:00. Use ${cardOk ? "card or wallet" : "your wallet"}.`);
+      setError(cashClosedReason);
       return;
     }
     if (method === "card" && !cardOk) {
@@ -455,11 +458,12 @@ export default function CheckoutPage() {
                 variant={method === "cash" ? "soft" : "outline"}
                 onClick={() => setMethod("cash")}
                 disabled={!cashOk}
-                title={cashOk ? "" : `Cash orders close at ${cutoff}:00`}
+                title={cashOk ? "" : cashClosedReason}
               >
-                Cash {cashOk ? "" : `· closes ${cutoff}:00`}
+                Cash {cashOk ? "" : `· closed after ${cutoff}:00`}
               </Button>
             </div>
+            {!cashOk && <p className="mt-2 text-xs text-muted">{cashClosedReason}</p>}
             <Badge tone="soft" className="mt-3">
               {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : pay === "unavailable" ? "Card · not available yet" : "Card · test payment, no charge") : "Cash on pickup / delivery"}
             </Badge>

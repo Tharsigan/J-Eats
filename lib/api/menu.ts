@@ -57,6 +57,18 @@ export async function listReviews(itemId?: string): Promise<Review[]> {
   return apiFetch(itemId ? `/menu/${itemId}/reviews` : "/reviews");
 }
 
+/** Orders must be placed at least this many minutes before their slot (same rule as the API). */
+export const SLOT_LEAD_MINUTES = 30;
+
+/** True when `slot` ("HH:MM") on `day` (yyyy-mm-dd, default today) starts less than SLOT_LEAD_MINUTES from now. */
+export function slotTooSoon(slot: string, day?: string | null, now = new Date()): boolean {
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const d = day || today;
+  if (d !== today) return d < today;
+  const [h, m] = slot.split(":").map(Number);
+  return h * 60 + m - (now.getHours() * 60 + now.getMinutes()) < SLOT_LEAD_MINUTES;
+}
+
 const SLOT_TIMES = ["08:30", "10:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"];
 
 export function slotLabel(time: string) {
@@ -83,11 +95,12 @@ export async function listSlots(date?: string): Promise<TimeSlot[]> {
         (o) => o.slot === t && (o.scheduledFor ?? today) === day && o.status !== "cancelled" && o.status !== "delivered",
       ).length;
       const full = booked >= 6;
+      const tooSoon = !past && slotTooSoon(t, day, now);
       return {
         id: t,
         label: slotLabel(t),
-        hint: past ? "Past" : full ? "Fully booked" : booked ? `${6 - booked} left` : "Available",
-        available: !past && !full,
+        hint: past ? "Past" : tooSoon ? `Order ${SLOT_LEAD_MINUTES} min ahead` : full ? "Fully booked" : booked ? `${6 - booked} left` : "Available",
+        available: !past && !tooSoon && !full,
       };
     });
   }

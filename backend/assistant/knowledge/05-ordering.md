@@ -21,16 +21,16 @@ A cart with items from several cafeterias becomes one order per cafeteria. Price
 - Pre-order: order now for a time slot on another day (pickup or delivery). You get a reminder before the slot.
 
 ## Time slots
-Orders use time slots through the day (for example 12:00 or 12:30). Each slot takes a limited number of orders. If today's slots are full, choose Pre-order for another day.
+Orders use time slots through the day (for example 12:00 or 12:30). Each slot takes a limited number of orders. An order must be placed at least 30 minutes before its slot, so the kitchen has time to prepare it; slots closer than that are not offered. If today's slots are full or too soon, choose a later slot or Pre-order for another day.
 
 ## Cash orders
-Cash orders (pay on collection or delivery) close at the cash cutoff hour set by J-Eats each day (11:00 by default). After that, pay by wallet or card. Pre-orders can still use cash.
+Cash orders (pay on collection or delivery) close at the cash cutoff hour set by J-Eats each day (11:00 by default). After that, pay by wallet. Pre-orders can still use cash.
 
 ## Ordering paused
 An administrator can pause all ordering, for example during a campus event. Then new orders are refused until it reopens.
 
 ## Changing an order
-You cannot change the items in an order after placing it. While the order is still "placed" (the cafeteria has not accepted it), you can change its time slot (reschedule) on My Orders (/customer/orders). Otherwise cancel it, if still allowed, and order again.
+You cannot change the items in an order after placing it. While the order is still "placed" (the cafeteria has not accepted it), you can change its time slot (reschedule) on My Orders (/customer/orders), to a slot at least 30 minutes away. Otherwise cancel it, if still allowed, and order again.
 
 ## Cancelling an order
 Customers can cancel while the order is "placed" or "accepted". Once the cafeteria starts preparing it, only the cafeteria or an administrator can cancel it. Cancel from My Orders (/customer/orders) or Track Order (/customer/track). A paid order (wallet or card) is refunded automatically when cancelled; cash orders had no charge. The cafeteria can also reject an order, which cancels and refunds it.

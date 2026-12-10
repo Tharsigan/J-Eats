@@ -9,7 +9,7 @@ import { getVendorQueue } from "@/lib/api/menu";
 import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
-import { formatRs, formatWhen } from "@/lib/utils";
+import { formatRs, formatWhen, paymentLabel } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -129,7 +129,7 @@ export function TrackOrderView() {
               <p className="text-xs text-muted">
                 {order.preOrder && order.scheduledFor ? `Pre-order for ${order.scheduledFor} · ` : ""}
                 {order.slot ? `Slot ${order.slot} · ` : ""}
-                Paid by {order.payment} · {order.paymentStatus}
+                Paid by {order.payment} · {paymentLabel(order)}
               </p>
             </div>
           </div>

@@ -73,6 +73,22 @@ def closed_for_today(row: dict, now: datetime | None = None) -> bool:
     return (now or local_now()).time() >= closes
 
 
+# Orders must be placed at least this long before their pickup or delivery slot,
+# so the kitchen has time to prepare (owner's decision, 10 Dec 2026).
+SLOT_LEAD_MINUTES = 30
+
+
+def slot_too_soon(slot: str, day, now: datetime | None = None) -> bool:
+    """True when `slot` ("HH:MM") on `day` starts less than SLOT_LEAD_MINUTES from now.
+
+    Slots on later days are never too soon. A day in the past always is."""
+    now = now or local_now()
+    if day is None or day == now.date():
+        h, m = (int(x) for x in slot.split(":"))
+        return (h * 60 + m) - (now.hour * 60 + now.minute) < SLOT_LEAD_MINUTES
+    return day < now.date()
+
+
 def is_open(row: dict, now: datetime | None = None) -> bool:
     """Open right now: the cafeteria's own open switch is on and it is not past closing time."""
     return bool(row["open_now"]) and not closed_for_today(row, now)

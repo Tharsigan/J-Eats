@@ -563,3 +563,17 @@ def test_amounts_with_more_than_two_decimals_are_refused(client, customer_header
     rider_h = headers(client, "courier", "ari@sjp.ac.lk")
     res = client.post("/api/courier/withdraw", json={"amount": "1.001"}, headers=rider_h)
     assert res.status_code == 400
+
+
+def test_a_cash_order_writes_no_journal_until_delivery_and_reads_not_charged_once_cancelled(
+        client, customer_headers, caf, sql, no_cutoff):
+    o = place(client, customer_headers, payment="cash")["orders"][0]
+    assert sql("SELECT COUNT(*) n FROM journal_entries")[0]["n"] == 0  # no money moved, no empty journal
+    res = client.post(f"/api/orders/{o['id']}/cancel", json={"reason": "Plans changed"}, headers=customer_headers)
+    assert res.status_code == 200 and res.get_json()["paymentStatus"] == "pending"
+    receipt = client.get(f"/api/orders/{o['id']}/receipt", headers=customer_headers)
+    assert receipt.status_code == 200 and "not charged" in receipt.get_data(as_text=True)
+    assert sql("SELECT COUNT(*) n FROM journal_entries")[0]["n"] == 0
+    o2 = place(client, customer_headers, payment="cash")["orders"][0]
+    advance(client, caf, o2["id"], 4)
+    assert [r["idempotency_key"] for r in sql("SELECT idempotency_key FROM journal_entries")] == [f"deliver:{o2['id']}"]
