@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app components lib proxy.ts"
+    "lint": "eslint app components lib proxy.ts",
+    "test": "node --import tsx --test tests/frontend/*.test.ts",
+    "test:e2e": "node tests/e2e/admin-approvals.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.544.0",
@@ -25,6 +27,7 @@
     "eslint": "^9.38.0",
     "eslint-config-next": "^16.4.6",
     "tailwindcss": "^4.1.16",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   }
 }

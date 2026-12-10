@@ -11,6 +11,19 @@ proposal is documented. Those changes are listed under
 ## [Unreleased]
 
 ### Added
+- Admin **Pending Approvals page** (`/admin/approvals`) with buttons for
+  role, customer type and faculty (with counts), search, an "Email not
+  verified" label, a Resend verification email action, and "Approve all
+  shown" with a confirmation dialog. Bulk approval only approves pending
+  applicants whose email is confirmed and is recorded in the activity log.
+- Faculty for Customer → Student registration: a required list of the 11
+  faculties of the University of Sri Jayewardenepura, stored in
+  `users.faculty` (migration 011). Staff, riders and cafeterias are not
+  asked. Students who registered earlier show as "Faculty not set".
+- The Users page has the same role, customer type, faculty and status
+  buttons. Overview cards link to their pages, with a Pending approvals card.
+- `npm test` (frontend unit and integration tests) and `npm run test:e2e`
+  (browser end-to-end check of registration and approvals).
 - Joe, the AI assistant (Google Gemini): a chat panel in every signed-in
   workspace that answers questions about food available now,
   recommendations by budget and diet, the user's own orders, payments and
@@ -26,6 +39,13 @@ proposal is documented. Those changes are listed under
 - This change log.
 
 ### Changed
+- Applicants who haven't confirmed their email are now shown to admins
+  (labelled "Email not verified") instead of hidden; they still cannot be
+  approved until they confirm. Overview pending counts use the same list as
+  the Pending Approvals page, so the two always agree.
+- Review links and notifications open `/admin/approvals` instead of a
+  section at the bottom of Overview (old `/admin#pending-approvals` links
+  redirect).
 - Python 3.11 or newer is now required (for the `google-genai` SDK).
 - Shared read helpers moved out of route files into `catalog.py`,
   `order_views.py`, `wallet_views.py` and `courier_views.py`, so Joe and

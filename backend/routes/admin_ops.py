@@ -228,12 +228,15 @@ def stats():
                    SUM(role = 'cafeteria' AND verification_status = 'pending') AS cafeterias_pending
             FROM users""")
     n = {k: int(v or 0) for k, v in people.items()}
-    # Same rule as the approvals list: only applicants who confirmed their email.
+    # Ready for review = pending and the applicant confirmed their email (only those can be approved).
+    # Pending applicants still waiting to confirm are counted apart, in awaitingEmail.
     pending = query(
-        """SELECT a.role, COUNT(*) AS n FROM verification_applications a JOIN users u ON u.id = a.user_id
-           WHERE a.verification_status = 'pending' AND u.email_verified_at IS NOT NULL GROUP BY a.role"""
+        """SELECT a.role, (u.email_verified_at IS NOT NULL) AS verified, COUNT(*) AS n
+           FROM verification_applications a JOIN users u ON u.id = a.user_id
+           WHERE a.verification_status = 'pending' GROUP BY a.role, verified"""
     )
-    pending_by = {p_["role"]: p_["n"] for p_ in pending}
+    pending_by = {p_["role"]: int(p_["n"]) for p_ in pending if p_["verified"]}
+    awaiting_email = sum(int(p_["n"]) for p_ in pending if not p_["verified"])
     active_jobs = query_one("SELECT COUNT(*) AS n FROM courier_jobs WHERE status IN ('accepted', 'picked')")["n"]
     return jsonify(
         customers={"total": n["customers"], "student": n["student"], "academic": n["academic"],
@@ -247,6 +250,7 @@ def stats():
             "courier": pending_by.get("courier", 0),
             "cafeteria": pending_by.get("cafeteria", 0),
             "customer": pending_by.get("customer", 0),
+            "awaitingEmail": awaiting_email,
         },
         byHour=analytics.by_hour(query, p),
         byVendor=analytics.by_vendor(query, p),

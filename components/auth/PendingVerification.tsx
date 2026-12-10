@@ -31,7 +31,7 @@ export function PendingVerification({
     setBusy(true);
     const { user, token } = await loginAsRole("admin");
     setSession(user, token);
-    router.push("/admin#pending-approvals");
+    router.push("/admin/approvals");
   }
 
   return (
@@ -42,7 +42,7 @@ export function PendingVerification({
         <div className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
           <p>
             <span className="font-semibold">Step 1: check your email.</span> We sent a confirmation link to{" "}
-            <span className="font-semibold">{email}</span>. Your application reaches an administrator after you click it.
+            <span className="font-semibold">{email}</span>. An administrator can approve your account once you have clicked it.
           </p>
           <button
             type="button"

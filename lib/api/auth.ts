@@ -2,6 +2,7 @@ import { readDb, writeDb } from "../mock-db/db";
 import { logEvent, notify } from "../mock-db/events";
 import type { CustomerSubRole, Role, User, VerificationApplication, VerificationDocument } from "../types";
 import { delay, uid } from "../utils";
+import { isFacultyCode } from "../faculties";
 import { ApiError, apiFetch, currentSession, isLive } from "./client";
 
 export type LoginPayload = {
@@ -148,6 +149,11 @@ export async function registerWithDocuments(formData: FormData): Promise<{ statu
     const idNumber = String(formData.get("idNumber") || formData.get("campusId") || "").trim();
     const extra = String(formData.get("extra") || "");
     const customerSubRole = (formData.get("customerSubRole") as CustomerSubRole | null) || undefined;
+    const faculty = customerSubRole === "student" ? String(formData.get("faculty") ?? "").trim() : "";
+    if (role === "customer" && customerSubRole === "student") {
+      if (!faculty) throw new ApiError(400, "Choose your faculty.");
+      if (!isFacultyCode(faculty)) throw new ApiError(400, "Choose a faculty from the list.");
+    }
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new ApiError(400, "Enter a valid email address.");
     const documents = (
       await Promise.all([
@@ -177,8 +183,10 @@ export async function registerWithDocuments(formData: FormData): Promise<{ statu
         email,
         role,
         customerSubRole,
+        faculty: faculty || undefined,
         idNumber,
         extra: extra || undefined,
+        emailVerified: true,
         documents,
         verificationStatus: "pending",
         submittedAt: new Date().toISOString(),
@@ -192,6 +200,7 @@ export async function registerWithDocuments(formData: FormData): Promise<{ statu
         role,
         campusId: idNumber || userId,
         customerSubRole,
+        faculty: faculty || undefined,
         idNumber,
         verificationStatus: "pending",
         verificationDocName: documents[0]?.name,
@@ -200,7 +209,7 @@ export async function registerWithDocuments(formData: FormData): Promise<{ statu
         createdAt: application.submittedAt,
       });
       const label = role === "courier" ? "rider" : role;
-      notify(db, { role: "admin" }, `New ${label} application`, `${name} · ${email} submitted ${documents.length} document(s).`, "/admin#pending-approvals");
+      notify(db, { role: "admin" }, `New ${label} application`, `${name} · ${email} submitted ${documents.length} document(s).`, "/admin/approvals");
       logEvent(db, "info", `${label[0].toUpperCase()}${label.slice(1)} application submitted: ${name}`);
     });
     return { status: "pending" };

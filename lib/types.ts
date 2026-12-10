@@ -9,8 +9,12 @@ export type User = {
   role: Role;
   campusId: string;
   customerSubRole?: CustomerSubRole;
+  /** Customer -> Student only: a faculty code from lib/faculties.ts. Older student accounts may have none. */
+  faculty?: string;
   idNumber?: string;
   verificationStatus?: VerificationStatus;
+  /** Admin views only: false while the account has not confirmed its email address. */
+  emailVerified?: boolean;
   verificationDocUrl?: string;
   verificationDocName?: string;
   /** Cafeteria operators manage exactly one vendor. */
@@ -34,10 +38,14 @@ export type VerificationApplication = {
   email: string;
   role: Exclude<Role, "admin">;
   customerSubRole?: CustomerSubRole;
+  /** Customer -> Student only: a faculty code from lib/faculties.ts. */
+  faculty?: string;
   idNumber?: string;
   extra?: string;
   documents: VerificationDocument[];
   verificationStatus: VerificationStatus;
+  /** False until the applicant confirms their email; approval needs it. Missing means confirmed (demo data). */
+  emailVerified?: boolean;
   submittedAt: string;
 };
 

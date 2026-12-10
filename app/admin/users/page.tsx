@@ -1,70 +1,106 @@
 "use client";
 
+import { CategoryFilters, FilterButton } from "@/components/admin/CategoryFilters";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { categoryFromParams, categoryQuery, matchesCategory, ROLE_LABEL, type CategoryState } from "@/lib/admin/categories";
 import { listUsers, setUserStatus } from "@/lib/api/admin";
+import { facultyLabel } from "@/lib/faculties";
 import { useAction, useApi } from "@/lib/hooks/useApi";
-import type { Role } from "@/lib/types";
-import { useMemo, useState } from "react";
+import type { User } from "@/lib/types";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 
-const ROLE_LABEL: Record<Role, string> = { customer: "Customer", courier: "Rider", cafeteria: "Cafeteria", admin: "Admin" };
+const STATUSES = ["all", "pending", "approved", "rejected", "suspended"] as const;
+type StatusFilter = (typeof STATUSES)[number];
+
+function matchesStatus(u: User, status: StatusFilter) {
+  if (status === "all") return true;
+  if (status === "suspended") return u.status === "suspended";
+  return (u.verificationStatus ?? "approved") === status;
+}
 
 export default function AdminUsersPage() {
-  const { data: users, loading, reload } = useApi(listUsers);
-  const [q, setQ] = useState("");
-  const [role, setRole] = useState<Role | "all">("all");
-  const [status, setStatus] = useState<"all" | "approved" | "pending" | "rejected" | "suspended">("all");
-  const { busy, error, message, run } = useAction();
-
-  const rows = useMemo(
-    () =>
-      (users ?? []).filter((u) => {
-        const hay = `${u.name} ${u.email} ${u.idNumber ?? ""} ${u.campusId}`.toLowerCase();
-        if (!hay.includes(q.toLowerCase())) return false;
-        if (role !== "all" && u.role !== role) return false;
-        if (status === "suspended") return u.status === "suspended";
-        if (status !== "all" && (u.verificationStatus ?? "approved") !== status) return false;
-        return true;
-      }),
-    [users, q, role, status],
-  );
-
   return (
     <div className="space-y-4">
       <PageIntro
         crumb="Admin / Users"
         title="Every account on the platform."
-        subtitle="Search, filter and suspend or reactivate customer, rider and cafeteria accounts."
+        subtitle="Jump to a role, customer type or faculty, then suspend or reactivate customer, rider and cafeteria accounts."
       />
-      <Card className="flex flex-wrap items-end gap-3">
-        <label className="text-sm font-semibold">
-          Search
-          <input className="field mt-1 w-64" placeholder="Name, email or ID" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <label className="text-sm font-semibold">
-          Role
-          <select className="field mt-1" value={role} onChange={(e) => setRole(e.target.value as Role | "all")}>
-            <option value="all">All roles</option>
-            {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
+      {/* Filters live in the URL (?role=&group=&faculty=&status=), so Overview cards can link straight to a category. */}
+      <Suspense
+        fallback={
+          <Card>
+            <p className="text-sm text-muted">Loading accounts…</p>
+          </Card>
+        }
+      >
+        <UsersDirectory />
+      </Suspense>
+    </div>
+  );
+}
+
+function UsersDirectory() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const { data: users, loading, reload } = useApi(listUsers);
+  const [q, setQ] = useState("");
+  const [category, setCategory] = useState<CategoryState>(() => categoryFromParams(params));
+  const [status, setStatus] = useState<StatusFilter>(() =>
+    (STATUSES as readonly string[]).includes(params.get("status") ?? "") ? (params.get("status") as StatusFilter) : "all",
+  );
+  const { busy, error, message, run } = useAction();
+
+  function updateUrl(nextCategory: CategoryState, nextStatus: StatusFilter) {
+    router.replace(`${pathname}${categoryQuery(nextCategory, { status: nextStatus === "all" ? undefined : nextStatus })}`, { scroll: false });
+  }
+
+  const searched = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (users ?? []).filter((u) => `${u.name} ${u.email} ${u.idNumber ?? ""} ${u.campusId}`.toLowerCase().includes(needle));
+  }, [users, q]);
+  const byStatus = useMemo(() => searched.filter((u) => matchesStatus(u, status)), [searched, status]);
+  const rows = useMemo(() => byStatus.filter((u) => matchesCategory(u, category)), [byStatus, category]);
+  const inCategory = useMemo(() => searched.filter((u) => matchesCategory(u, category)), [searched, category]);
+
+  return (
+    <>
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Account status">
+            {STATUSES.map((s) => (
+              <FilterButton
+                key={s}
+                active={status === s}
+                onClick={() => {
+                  setStatus(s);
+                  updateUrl(category, s);
+                }}
+              >
+                <span className="capitalize">{s}</span> · {inCategory.filter((u) => matchesStatus(u, s)).length}
+              </FilterButton>
             ))}
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Status
-          <select className="field mt-1" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-            {["all", "approved", "pending", "rejected", "suspended"].map((s) => (
-              <option key={s} value={s}>
-                {s[0].toUpperCase() + s.slice(1)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="ml-auto text-sm text-muted">
+          </div>
+          <label className="ml-auto text-sm font-semibold">
+            <span className="sr-only">Search accounts</span>
+            <input className="field w-64" placeholder="Search name, email or ID" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+        </div>
+        <CategoryFilters
+          rows={byStatus}
+          value={category}
+          onChange={(next) => {
+            setCategory(next);
+            updateUrl(next, status);
+          }}
+        />
+        <p className="text-sm text-muted">
           {rows.length} of {users?.length ?? 0} accounts
         </p>
       </Card>
@@ -90,11 +126,19 @@ export default function AdminUsersPage() {
                 </td>
               </tr>
             )}
+            {users && rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-3 text-muted">
+                  No accounts in this category.
+                </td>
+              </tr>
+            )}
             {rows.map((u) => {
               const v = u.verificationStatus ?? "approved";
               const suspended = u.status === "suspended";
+              const unverified = u.emailVerified === false;
               return (
-                <tr key={u.id} className="border-t border-border">
+                <tr key={u.id} className="border-t border-border" data-testid="user-row">
                   <td className="px-4 py-3">
                     <p className="font-semibold">{u.name}</p>
                     <p className="text-xs text-muted">{u.email}</p>
@@ -102,10 +146,16 @@ export default function AdminUsersPage() {
                   <td>
                     {ROLE_LABEL[u.role]}
                     {u.customerSubRole ? <span className="block text-xs capitalize text-muted">{u.customerSubRole.replace("-", " ")}</span> : null}
+                    {u.role === "customer" && u.customerSubRole === "student" ? (
+                      <span className="block text-xs text-muted">{facultyLabel(u.faculty) ?? "Faculty not set"}</span>
+                    ) : null}
                   </td>
                   <td className="text-muted">{u.idNumber ?? u.campusId}</td>
                   <td>
-                    <Badge tone={v === "approved" ? "brand" : v === "rejected" ? "danger" : "warn"}>{v}</Badge>
+                    <div className="flex flex-wrap gap-1">
+                      <Badge tone={v === "approved" ? "brand" : v === "rejected" ? "danger" : "warn"}>{v}</Badge>
+                      {unverified && v === "pending" && <Badge tone="danger">Email not verified</Badge>}
+                    </div>
                   </td>
                   <td>
                     <Badge tone={suspended ? "danger" : "soft"}>{suspended ? "Suspended" : "Active"}</Badge>
@@ -114,9 +164,9 @@ export default function AdminUsersPage() {
                     {u.role === "admin" ? (
                       <span className="text-xs text-muted">Protected</span>
                     ) : v === "pending" ? (
-                      <a href="/admin#pending-approvals" className="text-sm font-semibold text-brand">
+                      <Link href={`/admin/approvals?user=${encodeURIComponent(u.id)}`} className="text-sm font-semibold text-brand">
                         Review →
-                      </a>
+                      </Link>
                     ) : (
                       <Button
                         size="sm"
@@ -139,6 +189,6 @@ export default function AdminUsersPage() {
           </tbody>
         </table>
       </Card>
-    </div>
+    </>
   );
 }

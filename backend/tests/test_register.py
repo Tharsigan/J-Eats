@@ -57,7 +57,7 @@ def test_rider_registration_is_stored_in_the_database(client, sql, app):
 def test_customer_and_cafeteria_registration(client, sql):
     res = post(client, {
         "role": "customer", "name": "New Student", "email": "new.student@sjp.ac.lk", "password": "secret12",
-        "idNumber": "SJP-2026-001", "customerSubRole": "student",
+        "idNumber": "SJP-2026-001", "customerSubRole": "student", "faculty": "applied-sciences",
         "verificationDoc": (io.BytesIO(PDF), "id.pdf"), "verificationDocKind": "Student ID Card / Record Book",
     })
     assert res.status_code == 201

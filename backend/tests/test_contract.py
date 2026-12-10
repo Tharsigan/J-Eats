@@ -203,6 +203,8 @@ PROTECTED = [
     # (method, path, roles allowed)
     ("GET", "/api/admin/approvals", {"admin"}),
     ("POST", "/api/admin/approvals/x", {"admin"}),
+    ("POST", "/api/admin/approvals/bulk", {"admin"}),
+    ("POST", "/api/admin/approvals/x/resend-verification", {"admin"}),
     ("GET", "/api/admin/documents/1", {"admin"}),
     ("GET", "/api/admin/users", {"admin"}),
     ("POST", "/api/admin/users/x/status", {"admin"}),
