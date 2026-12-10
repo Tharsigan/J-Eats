@@ -251,3 +251,117 @@ def settlement_paid(name: str, vendor: str, amount, reference: str | None, metho
         PREFS_FOOTER,
     )
     return subject, text, html
+
+
+# ---------------------------------------------------------------- campus events
+EVENT_TYPE_LABEL = {"stall": "Stall", "movie": "Movie screening"}
+
+
+def _event_rows(ev: dict) -> list[tuple[str, str]]:
+    """ev: reference, type, title, date, time, location (already formatted strings)."""
+    return [
+        ("Registration ID", ev["reference"]),
+        ("Event", ev["title"]),
+        ("Type", EVENT_TYPE_LABEL.get(ev["type"], ev["type"])),
+        ("Date", ev["date"]),
+        ("Time", ev["time"]),
+        ("Location", ev["location"]),
+    ]
+
+
+def _event_table(rows: list[tuple[str, str]]) -> str:
+    body = "".join(
+        f'<tr><td style="padding:4px 12px 4px 0;color:#666;white-space:nowrap">{escape(a)}</td>'
+        f'<td style="padding:4px 0;font-weight:600">{escape(b)}</td></tr>'
+        for a, b in rows
+    )
+    return f'<table style="border-collapse:collapse;font-size:14px">{body}</table>'
+
+
+def _event_text(rows: list[tuple[str, str]]) -> str:
+    return "\n".join(f"  {a + ':':<17} {b}" for a, b in rows)
+
+
+def event_received(name: str, ev: dict, url: str) -> tuple[str, str, str]:
+    rows = _event_rows(ev) + [("Status", "Pending approval")]
+    subject = "J-Eats – Event Registration Received"
+    text = (
+        f"Hi {name},\n\nWe received your campus event registration. An administrator will review it "
+        "and you will get another email once it is approved or rejected.\n\n"
+        f"{_event_text(rows)}\n\nSee your registrations: {url}\n\n- J Eats"
+    )
+    html = _html(
+        "Event registration received",
+        [f"Hi {escape(name)},",
+         "We received your campus event registration. An administrator will review it and you will get "
+         "another email once it is approved or rejected.",
+         _event_table(rows)],
+        ("View my registrations", url),
+    )
+    return subject, text, html
+
+
+def event_approved(name: str, ev: dict, url: str) -> tuple[str, str, str]:
+    rows = _event_rows(ev) + [("Status", "Approved")]
+    subject = "J-Eats – Your Event Has Been Approved!"
+    text = (
+        f"Hi {name},\n\nGood news: your event has been approved and is now listed on Campus Events "
+        f"for everyone on campus.\n\n{_event_text(rows)}\n\nSee it here: {url}\n\n- J Eats"
+    )
+    html = _html(
+        "Your event has been approved!",
+        [f"Hi {escape(name)},",
+         "Good news: your event has been approved and is now listed on Campus Events for everyone on campus.",
+         _event_table(rows)],
+        ("View Campus Events", url),
+    )
+    return subject, text, html
+
+
+def event_rejected(name: str, ev: dict, reason: str, url: str) -> tuple[str, str, str]:
+    rows = _event_rows(ev) + [("Status", "Rejected")]
+    subject = "J-Eats – Event Registration Update"
+    text = (
+        f"Hi {name},\n\nAn administrator reviewed your event registration and could not approve it.\n\n"
+        f"Reason: {reason}\n\n{_event_text(rows)}\n\n"
+        f"You can register again with the changes: {url}\n\n- J Eats"
+    )
+    html = _html(
+        "Your event registration was not approved",
+        [f"Hi {escape(name)},",
+         "An administrator reviewed your event registration and could not approve it.",
+         f"<strong>Reason:</strong> {escape(reason)}",
+         _event_table(rows)],
+        ("View my registrations", url),
+    )
+    return subject, text, html
+
+
+def event_cancelled(name: str, ev: dict, reason: str | None, url: str) -> tuple[str, str, str]:
+    rows = _event_rows(ev) + [("Status", "Cancelled")]
+    subject = "J-Eats – Event Registration Update"
+    why = f"\n\nReason: {reason}" if reason else ""
+    text = (
+        f"Hi {name},\n\nYour event has been cancelled and is no longer listed on Campus Events.{why}\n\n"
+        f"{_event_text(rows)}\n\nSee your registrations: {url}\n\n- J Eats"
+    )
+    paragraphs = [f"Hi {escape(name)},", "Your event has been cancelled and is no longer listed on Campus Events."]
+    if reason:
+        paragraphs.append(f"<strong>Reason:</strong> {escape(reason)}")
+    html = _html("Your event was cancelled", paragraphs + [_event_table(rows)], ("View my registrations", url))
+    return subject, text, html
+
+
+def event_admin_new(admin_name: str, student: str, ev: dict, url: str) -> tuple[str, str, str]:
+    rows = _event_rows(ev) + [("Submitted by", student)]
+    subject = f"J-Eats – New event registration to review ({ev['reference']})"
+    text = (
+        f"Hi {admin_name},\n\nA new campus event registration is waiting for approval.\n\n"
+        f"{_event_text(rows)}\n\nReview it: {url}\n\n- J Eats"
+    )
+    html = _html(
+        "New event registration to review",
+        [f"Hi {escape(admin_name)},", "A new campus event registration is waiting for approval.", _event_table(rows)],
+        ("Review registrations", url),
+    )
+    return subject, text, html

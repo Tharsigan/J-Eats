@@ -156,3 +156,104 @@ def menu_photo_path(name: str) -> Path:
         raise UploadError("Unknown photo.")
     return path
 
+
+
+# ---------------------------------------------------------------- campus event images (3:4)
+EVENT_SUBDIR = "events"
+EVENT_NAME = re.compile(r"^events/[0-9a-f]{32}\.(png|jpg|webp)$")
+EVENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+EVENT_RATIO = (3, 4)            # width : height, the same for stall images and movie posters
+EVENT_RATIO_TOLERANCE = 0.01    # 1%: a 1080x1440 crop rounded by a pixel still passes
+EVENT_MIN_SIZE = (300, 400)     # smaller than this looks blurry on the cards
+
+
+def image_size(data: bytes) -> tuple[int, int] | None:
+    """(width, height) read from a PNG, JPEG or WebP header, without decoding the image."""
+    import struct
+
+    if data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", data[16:24])
+        return w, h
+    if data.startswith(b"\xff\xd8"):
+        i = 2
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            if marker == 0xFF:
+                i += 1
+                continue
+            (length,) = struct.unpack(">H", data[i + 2:i + 4])
+            # SOF0-SOF15, except DHT (C4), JPG (C8) and DAC (CC)
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                return w, h
+            i += 2 + length
+        return None
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        chunk = data[12:16]
+        if chunk == b"VP8X" and len(data) >= 30:
+            w = 1 + int.from_bytes(data[24:27], "little")
+            h = 1 + int.from_bytes(data[27:30], "little")
+            return w, h
+        if chunk == b"VP8 " and len(data) >= 30:
+            w, h = struct.unpack("<HH", data[26:30])
+            return w & 0x3FFF, h & 0x3FFF
+        if chunk == b"VP8L" and len(data) >= 25:
+            b = data[21:25]
+            w = 1 + (((b[1] & 0x3F) << 8) | b[0])
+            h = 1 + (((b[3] & 0xF) << 10) | (b[2] << 2) | ((b[1] & 0xC0) >> 6))
+            return w, h
+    return None
+
+
+def read_event_image(file: FileStorage | None) -> tuple[bytes, str] | None:
+    """Check an uploaded stall image or movie poster. Returns (data, ext), or None when none was sent.
+
+    Rules: JPG, PNG or WebP (by content, matching the file name), at most 5 MB,
+    at least 300x400 pixels and a 3:4 portrait ratio (within 1%).
+    """
+    if file is None or not file.filename:
+        return None
+    data = file.read(EVENT_IMAGE_MAX_BYTES + 1)
+    if not data:
+        return None
+    if len(data) > EVENT_IMAGE_MAX_BYTES:
+        raise UploadError("The image must be 5 MB or smaller.")
+    claimed = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+    claimed = EXT_ALIASES.get(claimed, claimed)
+    actual = _detect(data)
+    if actual not in ("jpg", "png", "webp") or claimed != actual:
+        raise UploadError("The image must be a JPG, JPEG, PNG or WebP file.")
+    size = image_size(data)
+    if not size or not all(size):
+        raise UploadError("That image could not be read. Try another file.")
+    w, h = size
+    if w < EVENT_MIN_SIZE[0] or h < EVENT_MIN_SIZE[1]:
+        raise UploadError("The image is too small. Use at least 300 x 400 pixels (1080 x 1440 recommended).")
+    want = EVENT_RATIO[0] / EVENT_RATIO[1]
+    if abs(w / h - want) / want > EVENT_RATIO_TOLERANCE:
+        raise UploadError(f"The image must be a 3:4 portrait (e.g. 1080 x 1440). This one is {w} x {h}.")
+    return data, actual
+
+
+def save_event_image(data: bytes, ext: str) -> str:
+    folder = _root() / EVENT_SUBDIR
+    folder.mkdir(parents=True, exist_ok=True)
+    rel = f"{EVENT_SUBDIR}/{uuid.uuid4().hex}.{ext}"
+    with open(_root() / rel, "xb") as fh:
+        fh.write(data)
+    return rel
+
+
+def event_image_path(rel: str) -> Path:
+    if not EVENT_NAME.match(rel or ""):
+        raise UploadError("Unknown image.")
+    path = (_root() / rel).resolve()
+    if _root() not in path.parents:
+        raise UploadError("Unknown image.")
+    return path

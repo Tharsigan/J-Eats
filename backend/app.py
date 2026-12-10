@@ -6,6 +6,7 @@ from flask import Flask, jsonify
 from flask_cors import CORS
 
 import auth
+import campus_events
 import background
 import db
 from assistant import retention
@@ -34,6 +35,7 @@ def create_app(config_class=Config) -> Flask:
     db.init_app(app)
     register_routes(app)
     background.register_job("assistant", retention.cleanup)  # Joe's retention, inside the locked pass
+    background.register_job("campus_events", campus_events.background_job)  # approved events -> completed
 
     # Joe (assistant/): a friendly message and a short code, never Gemini's own error text.
     @app.errorhandler(AssistantError)
