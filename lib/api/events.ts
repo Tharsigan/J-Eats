@@ -109,7 +109,7 @@ export type RegistrationInput = {
   purpose: string;
   description: string;
   faculty: string;
-  organizerType: OrganizerType;
+  /** Every registration is made for a club or society. */
   clubName: string;
   declaration: boolean;
   /** The 3:4 crop (JPEG) made in the browser, if the student added an image. */
@@ -218,11 +218,8 @@ function validate(input: RegistrationInput, nowMs: number) {
   if (purpose.length > 500) fieldError("The purpose can be at most 500 characters.", "purpose");
   if (input.description.trim().length > 1000) fieldError("The description can be at most 1000 characters.", "description");
   if (!isFacultyCode(input.faculty)) fieldError("Choose your faculty.", "faculty");
-  if (input.organizerType !== "individual" && input.organizerType !== "club") {
-    fieldError("Choose Individual / Personal or Club / Society.", "organizerType");
-  }
   const club = input.clubName.replace(/\s+/g, " ").trim();
-  if (input.organizerType === "club" && !club) fieldError("Club / Society name is required.", "clubName");
+  if (!club) fieldError("Club / Society name is required.", "clubName");
   if (!input.declaration) fieldError("Please confirm the student declaration.", "declaration");
   const schedule = checkSchedule(input, nowMs);
   if (schedule) fieldError(schedule.message, schedule.field);
@@ -309,9 +306,9 @@ export async function registerEvent(input: RegistrationInput): Promise<{ event: 
         id: uid("ev"), reference: ref, type: input.type, title: clean.title,
         description: input.description.trim(), location: clean.location, date: input.date,
         startTime: input.startTime, endTime: input.endTime, startsAt, endsAt: iso(input.date, input.endTime),
-        organizerType: input.organizerType, organizer: input.organizerType === "club" ? clean.club : "Individual / Personal",
+        organizerType: "club", organizer: clean.club,
         faculty: facultyLabel(input.faculty) ?? input.faculty, facultyCode: input.faculty,
-        clubName: input.organizerType === "club" ? clean.club : undefined,
+        clubName: clean.club,
         hasImage: !!imageData, imageData, daysAway: 0, status: "pending", purpose: clean.purpose, createdAt: at,
         userId, student: { id: userId, name: user.name, studentId: user.campusId, email: user.email }, history: [],
       };

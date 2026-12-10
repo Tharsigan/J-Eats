@@ -54,7 +54,7 @@ def form(when: datetime | None = None, end: str | None = None, **over):
         "purpose": "Raising money for the annual hackathon.",
         "description": "Cakes, cookies and tea.",
         "faculty": "computing",
-        "organizerType": "individual",
+        "clubName": "Computing Society",
         "declaration": "true",
     }
     data.update(over)
@@ -161,7 +161,7 @@ def test_student_registers_a_movie(client, customer_headers):
     assert res.get_json()["event"]["reference"].startswith("MOV-")
 
 
-@pytest.mark.parametrize("field", ["title", "location", "purpose", "faculty"])
+@pytest.mark.parametrize("field", ["title", "location", "purpose", "faculty", "clubName"])
 def test_required_fields(client, customer_headers, field):
     res = register(client, customer_headers, form(**{field: ""}))
     assert res.status_code == 400 and res.get_json()["field"] == field
@@ -171,15 +171,17 @@ def test_location_whitespace_only_is_rejected(client, customer_headers):
     assert register(client, customer_headers, form(location="   ")).status_code == 400
 
 
-def test_club_name_is_free_text_and_individual_needs_none(client, customer_headers, sql):
-    res = register(client, customer_headers, form(organizerType="club", clubName="Rotaract Club of USJ – Photography Wing"))
+def test_every_registration_is_for_a_club(client, customer_headers, sql):
+    res = register(client, customer_headers, form(clubName="Rotaract Club of USJ – Photography Wing"))
     assert res.status_code == 201
     assert res.get_json()["event"]["organizer"] == "Rotaract Club of USJ – Photography Wing"
-    res = register(client, customer_headers, form(organizerType="club", clubName="", title="Other"))
+    res = register(client, customer_headers, form(clubName="   ", title="Other"))
     assert res.status_code == 400 and res.get_json()["field"] == "clubName"
-    res = register(client, customer_headers, form(organizerType="individual", clubName="ignored", title="Solo"))
+    # An old client that still says "individual" is registered as its club.
+    res = register(client, customer_headers, form(organizerType="individual", clubName="Gavel Club", title="Solo"))
     assert res.status_code == 201
-    assert sql("SELECT club_name FROM campus_events WHERE id = %s", (res.get_json()["event"]["id"],))[0]["club_name"] is None
+    row = sql("SELECT organizer_type, club_name FROM campus_events WHERE id = %s", (res.get_json()["event"]["id"],))[0]
+    assert row["organizer_type"] == "club" and row["club_name"] == "Gavel Club"
 
 
 def test_declaration_is_required(client, customer_headers):
@@ -303,7 +305,7 @@ def test_non_admin_cannot_approve_or_reject(client, customer_headers):
 
 
 def test_admin_list_shows_student_details_and_history(client, customer_headers, admin_headers):
-    ev = register(client, customer_headers, form(organizerType="club", clubName="Gavel Club"), image=png()).get_json()["event"]
+    ev = register(client, customer_headers, form(clubName="Gavel Club"), image=png()).get_json()["event"]
     body = client.get("/api/admin/events?status=pending&type=stall", headers=admin_headers).get_json()
     item = body["items"][0]
     assert item["student"] == {"id": "u_cus", "name": "Mira Sen", "studentId": "SJP-2024-441", "email": "mira.demo@example.edu"}
@@ -336,7 +338,8 @@ def test_today_and_upcoming_windows(client, customer_headers, admin_headers, clo
     assert [e["id"] for e in client.get("/api/events?type=movie").get_json()["upcoming"]] == [d["id"]]
     assert client.get("/api/events?q=seven").get_json()["upcoming"][0]["id"] == b["id"]
     assert len(client.get("/api/events?location=library").get_json()["upcoming"]) == 3
-    assert client.get("/api/events?organizer=club").get_json()["upcoming"] == []
+    assert client.get("/api/events?organizer=individual").get_json()["upcoming"] == []
+    assert len(client.get("/api/events?organizer=club").get_json()["upcoming"]) == 3
     clock(NOW + timedelta(days=1, hours=6))  # "Tomorrow" ended at 15:00
     body = client.get("/api/events").get_json()
     assert body["today"] == []

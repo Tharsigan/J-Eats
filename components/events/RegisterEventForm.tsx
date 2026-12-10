@@ -9,7 +9,6 @@ import {
   type EventConflict,
   type EventType,
   type MyEvent,
-  type OrganizerType,
 } from "@/lib/api/events";
 import { ApiError } from "@/lib/api/client";
 import { checkSchedule, clock12, longDate } from "@/lib/events/rules";
@@ -17,7 +16,7 @@ import { FACULTIES, isFacultyCode } from "@/lib/faculties";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useNotifyStore } from "@/lib/stores/notifications";
 import { cn } from "@/lib/utils";
-import { BadgeCheck, CircleAlert, Clapperboard, Loader2, ShieldCheck, Store, TriangleAlert, User, Users } from "lucide-react";
+import { BadgeCheck, CircleAlert, Clapperboard, Loader2, ShieldCheck, Store, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ImageCropField, type CroppedImage } from "./ImageCropField";
@@ -58,7 +57,6 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
   const [tick, setTick] = useState(() => Date.now());
   const nowMs = tick + skew;
 
-  const [organizerType, setOrganizerType] = useState<OrganizerType>("individual");
   const [clubName, setClubName] = useState("");
   const [faculty, setFaculty] = useState(isFacultyCode(user?.faculty) ? user!.faculty! : "");
   const [title, setTitle] = useState("");
@@ -103,7 +101,7 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
     if (!location.trim()) e.location = "Event location is required.";
     if (!purpose.trim()) e.purpose = `${copy.purposeLabel.split(" / ")[0]} is required.`;
     if (!faculty) e.faculty = "Choose your faculty.";
-    if (organizerType === "club" && !clubName.trim()) e.clubName = "Enter your club or society name.";
+    if (!clubName.trim()) e.clubName = "Enter your club or society name.";
     if (!declaration) e.declaration = "Please confirm the declaration.";
     if (!schedule.date) e.date = "Choose the event date.";
     else if (!schedule.startTime) e.startTime = "Choose a start time.";
@@ -132,7 +130,7 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
     setBusy(true);
     try {
       const result = await registerEvent({
-        type, title, location, purpose, description, faculty, organizerType, clubName, declaration,
+        type, title, location, purpose, description, faculty, clubName, declaration,
         ...schedule, image: image?.blob ?? null,
       });
       setDone(result);
@@ -225,28 +223,12 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
 
           {/* Organisation */}
           <section>
-            <h3 className="text-sm font-semibold">Registering as *</h3>
-            <div className="mt-2 grid grid-cols-2 gap-3" role="radiogroup">
-              {([
-                ["individual", "Individual / Personal", User],
-                ["club", "Club / Society", Users],
-              ] as const).map(([v, label, I]) => (
-                <button key={v} type="button" role="radio" aria-checked={organizerType === v}
-                  onClick={() => setOrganizerType(v)}
-                  className={cn("flex items-center gap-2 rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition",
-                    organizerType === v ? "border-blue-600 bg-blue-600/10" : "border-border text-muted hover:text-text")}>
-                  <I className="h-4 w-4" /> {label}
-                </button>
-              ))}
-            </div>
-            {organizerType === "club" && (
-              <label className="mt-3 block text-sm font-semibold">
-                Enter Club / Society Name *
-                <input className="field mt-1" value={clubName} maxLength={120} onChange={(e) => setClubName(e.target.value)}
-                  placeholder="Type your club or society's name" aria-invalid={errors.clubName ? true : undefined} />
-                {errors.clubName && <span role="alert" className="field-error mt-1 block text-xs">{errors.clubName}</span>}
-              </label>
-            )}
+            <label className="block text-sm font-semibold">
+              Enter Club / Society Name *
+              <input className="field mt-1" value={clubName} maxLength={120} onChange={(e) => setClubName(e.target.value)}
+                placeholder="Type your club or society's name" aria-invalid={errors.clubName ? true : undefined} />
+              {errors.clubName && <span role="alert" className="field-error mt-1 block text-xs">{errors.clubName}</span>}
+            </label>
           </section>
 
           {/* Event details */}

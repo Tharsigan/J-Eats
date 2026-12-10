@@ -128,10 +128,10 @@ def parse_registration(form, now: datetime) -> dict:
     if faculty not in FACULTIES:
         raise EventError("Choose your faculty.", "faculty")
 
-    organizer = str(form.get("organizerType") or "").strip().lower()
-    if organizer not in ORGANIZER_TYPES:
-        raise EventError("Choose Individual / Personal or Club / Society.", "organizerType")
-    club = _text(form, "clubName", "Club / Society name", organizer == "club") if organizer == "club" else None
+    # Every registration is made for a club or society, so its name is required.
+    # Older "individual" rows stay readable; new ones are always "club".
+    organizer = "club"
+    club = _text(form, "clubName", "Club / Society name", True)
 
     if str(form.get("declaration") or "").strip().lower() not in ("true", "1", "yes", "on"):
         raise EventError("Please confirm the student declaration.", "declaration")
