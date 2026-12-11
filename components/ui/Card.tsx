@@ -45,8 +45,15 @@ export function SectionHeader({
   return (
     <div className={cn("flex flex-wrap items-end justify-between gap-3", className)}>
       <div className="min-w-0">
-        <Tag className={cn("font-bold", Tag === "h2" ? "text-xl sm:text-[1.375rem]" : "text-base")}>{title}</Tag>
-        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+        <Tag
+          className={cn(
+            "border-l-[3px] border-brand pl-3 font-extrabold leading-tight",
+            Tag === "h2" ? "text-xl sm:text-[1.5rem]" : "text-base",
+          )}
+        >
+          {title}
+        </Tag>
+        {description && <p className="mt-1.5 pl-[15px] text-sm text-muted">{description}</p>}
       </div>
       {action}
     </div>

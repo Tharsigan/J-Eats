@@ -11,13 +11,13 @@ export function buttonClass({
   className,
 }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
   return cn(
-    "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-semibold",
+    "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold",
     "transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out active:translate-y-px",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]",
     "disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
-    size === "sm" && "h-9 px-3.5 text-[13px]",
-    size === "md" && "h-10 px-4 text-sm",
-    size === "lg" && "h-12 px-6 text-[15px]",
+    size === "sm" && "h-9 px-4 text-[13px]",
+    size === "md" && "h-10 px-5 text-sm",
+    size === "lg" && "h-12 px-7 text-[15px]",
     variant === "primary" && "bg-brand text-on-brand shadow-[0_1px_0_rgba(255,255,255,0.18)_inset,0_1px_2px_rgba(15,29,58,0.18)] hover:bg-brand-hover",
     variant === "navy" && "bg-navy text-on-navy hover:bg-[color-mix(in_srgb,var(--navy)_85%,var(--blue))] dark:bg-surface-3 dark:hover:bg-surface-2",
     variant === "ghost" && "bg-transparent text-text hover:bg-surface-2",

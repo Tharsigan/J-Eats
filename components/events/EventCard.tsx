@@ -16,7 +16,7 @@ export function EventCard({ event, nowMs }: { event: CampusEvent; nowMs: number 
         <EventImage event={event} />
         <span
           className={cn(
-            "absolute left-3 top-3 rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide shadow",
+            "absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide shadow",
             movie ? "bg-[#0d1f45]/90 text-white" : "bg-white/95 text-[#0d1f45]",
           )}
         >
@@ -24,7 +24,7 @@ export function EventCard({ event, nowMs }: { event: CampusEvent; nowMs: number 
         </span>
         <span
           className={cn(
-            "absolute bottom-3 left-3 rounded-lg px-2.5 py-1 text-[11px] font-semibold backdrop-blur",
+            "absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-semibold backdrop-blur",
             status === "Happening now" ? "bg-[#17873a] text-white" : "bg-black/55 text-white",
           )}
         >

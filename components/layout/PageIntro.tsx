@@ -30,7 +30,7 @@ export function PageIntro({
             ))}
           </nav>
         )}
-        <h1 className="mt-1.5 text-[1.625rem] font-bold sm:text-[1.875rem]">{title}</h1>
+        <h1 className="mt-1.5 text-[1.75rem] font-extrabold text-navy sm:text-[2rem] dark:text-text">{title}</h1>
         {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-muted">{subtitle}</p>}
         {!anyLive() && (
           <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">

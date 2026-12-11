@@ -7,39 +7,37 @@ import { cn } from "@/lib/utils";
 
 const emptySubscribe = () => () => {};
 
-/** Two-state switch: the active theme's icon sits on a raised thumb. */
+/** Labelled switch: icon and theme name, then a green track whose knob slides to dark. */
 export function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
   const ready = useSyncExternalStore(emptySubscribe, () => true, () => false);
   if (!ready) {
-    return <span className={cn("inline-flex h-9 w-[4.25rem] rounded-lg border border-border", className)} />;
+    return <span className={cn("inline-flex h-9 w-[5.5rem]", className)} />;
   }
   const dark = theme === "dark";
+  const Icon = dark ? Moon : Sun;
   return (
     <button
       type="button"
       role="switch"
       aria-checked={dark}
-      aria-label={dark ? "Dark theme on. Switch to light theme" : "Light theme on. Switch to dark theme"}
+      aria-label="Dark theme"
       title={dark ? "Switch to light theme" : "Switch to dark theme"}
       onClick={() => setTheme(dark ? "light" : "dark")}
       className={cn(
-        "relative inline-flex h-9 w-[4.25rem] shrink-0 items-center rounded-lg border border-border bg-surface-2 p-0.5 transition-colors hover:border-border-strong",
+        "inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-1.5 text-[13px] font-medium text-muted transition-colors hover:text-text",
         className,
       )}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "absolute top-0.5 h-[calc(100%-4px)] w-[calc(50%-2px)] rounded-md bg-surface shadow-[var(--shadow)] transition-transform duration-200 ease-out",
-          dark ? "translate-x-[calc(100%)]" : "translate-x-0",
-        )}
-      />
-      <span className="relative z-10 grid w-1/2 place-items-center">
-        <Sun className={cn("h-4 w-4 transition-colors", dark ? "text-subtle" : "text-warn")} />
-      </span>
-      <span className="relative z-10 grid w-1/2 place-items-center">
-        <Moon className={cn("h-4 w-4 transition-colors", dark ? "text-blue" : "text-subtle")} />
+      <Icon aria-hidden className="h-4 w-4" />
+      <span className="w-8 text-left">{dark ? "Dark" : "Light"}</span>
+      <span aria-hidden className="relative inline-flex h-6 w-11 items-center rounded-full bg-brand transition-colors">
+        <span
+          className={cn(
+            "absolute left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out",
+            dark ? "translate-x-0" : "translate-x-5",
+          )}
+        />
       </span>
     </button>
   );

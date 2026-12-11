@@ -143,7 +143,7 @@ export function ExploreFood({
               aria-pressed={on}
               onClick={() => setCat(c)}
               className={cn(
-                "h-9 shrink-0 rounded-lg border px-3.5 text-sm font-medium transition-colors",
+                "h-9 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors",
                 on ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
               )}
             >
@@ -219,7 +219,7 @@ export function ExploreFood({
                   aria-pressed={on}
                   onClick={() => setQuick((prev) => (on ? prev.filter((x) => x !== t) : [...prev, t]))}
                   className={cn(
-                    "h-8 rounded-md border px-2.5 text-xs font-medium transition-colors",
+                    "h-8 rounded-full border px-3 text-xs font-medium transition-colors",
                     on ? "border-brand bg-brand-soft text-brand" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
                   )}
                 >

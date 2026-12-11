@@ -59,14 +59,14 @@ export default function CampusEventsPage() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Link href="/customer/my-events"
-              className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/25 px-5 text-sm font-semibold text-white transition hover:bg-white/10">
+              className="inline-flex h-12 items-center gap-2 rounded-full border border-white/25 px-5 text-sm font-semibold text-white transition hover:bg-white/10">
               <ClipboardList className="h-4 w-4" /> My registrations
             </Link>
             <RegisterEventMenu />
           </div>
         </div>
 
-        <div className="relative mt-8 inline-flex rounded-xl bg-white/10 p-1 backdrop-blur" role="tablist" aria-label="Event type">
+        <div className="relative mt-8 inline-flex rounded-full bg-white/10 p-1 backdrop-blur" role="tablist" aria-label="Event type">
           {TABS.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -140,7 +140,7 @@ function EventSection({ title, subtitle, events, loading, empty, nowMs, kind }: 
           <h2 id={title} className="text-xl font-bold tracking-tight">{title}</h2>
           {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
         </div>
-        {!!events?.length && <span className="rounded-lg bg-surface-2 px-3 py-1 text-xs font-semibold text-muted">{events.length}</span>}
+        {!!events?.length && <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold text-muted">{events.length}</span>}
       </div>
       {loading ? (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">

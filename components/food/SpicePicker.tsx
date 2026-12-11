@@ -23,7 +23,7 @@ export function SpicePicker({
           type="button"
           onClick={() => onChange(l.value)}
           className={cn(
-            "inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium",
+            "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium",
             value === l.value
               ? "border-brand bg-brand/15 text-text"
               : "border-border text-muted hover:text-text",

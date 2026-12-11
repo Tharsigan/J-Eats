@@ -1,6 +1,7 @@
 "use client";
 
 import { Logo } from "./Logo";
+import { CampusBanner } from "./CampusBanner";
 import { JoeLauncher } from "@/components/assistant/JoeLauncher";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -72,7 +73,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
       {role === "customer" && (
         <Link
           href="/customer/pre-orders"
-          className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text"
+          className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text"
           aria-label={`Cart${count ? ` (${count} items)` : ""}`}
         >
           <ShoppingBag className="h-4 w-4" />
@@ -107,8 +108,8 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
             <Link href={`/${role}`} className="flex min-w-0 items-center gap-3" aria-label={`J Eats ${meta.crumb} home`}>
               <Logo compact />
               <span className="hidden min-w-0 leading-tight sm:block">
-                <span className="block truncate font-display text-[15px] font-bold">
-                  <span className="text-blue">J</span> <span className="text-brand">Eats</span>
+                <span className="block truncate font-display text-lg font-extrabold leading-tight text-navy dark:text-text">
+                  J-Eats
                   <span className="ml-2 font-sans text-xs font-medium text-muted">{meta.crumb}</span>
                 </span>
                 <span className="block truncate text-xs text-muted">University of Sri Jayewardenepura</span>
@@ -126,6 +127,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
             </ul>
           </nav>
         </header>
+        {role === "customer" && <CampusBanner />}
 
         <main id="main" className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-6 lg:py-8">
           {children}
@@ -190,24 +192,22 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
   const sidebar = (
     <div className="flex h-full flex-col">
       <Link href={`/${role}`} className="flex items-center gap-3 px-4 pb-5 pt-5" aria-label={`J Eats ${meta.crumb} home`}>
-        <Logo compact inverted />
+        <Logo compact />
         <span className="min-w-0 leading-tight">
-          <span className="block font-display text-[15px] font-bold text-white">
-            <span className="text-[#8fb0ff]">J</span> <span className="text-[#6fd68f]">Eats</span>
-          </span>
-          <span className="block truncate text-xs text-white/60">{meta.workspace}</span>
+          <span className="block font-display text-lg font-extrabold text-navy dark:text-text">J-Eats</span>
+          <span className="block truncate text-xs text-muted">{meta.workspace}</span>
         </span>
       </Link>
       <div className="flex-1 overflow-y-auto px-3 pb-4">
-        <SideLinks items={items} isActive={isActive} tone="navy" />
+        <SideLinks items={items} isActive={isActive} tone="light" />
       </div>
-      <div className="border-t border-white/10 px-4 py-4 text-xs text-white/55">
+      <div className="border-t border-border px-4 py-4 text-xs text-muted">
         <p className="leading-relaxed">{statusNote}</p>
         <div className="mt-3 flex items-center gap-4">
-          <a href="mailto:hello@jeats.lk" className="inline-flex items-center gap-1.5 text-white/70 hover:text-white">
+          <a href="mailto:hello@jeats.lk" className="inline-flex items-center gap-1.5 hover:text-text">
             <CircleHelp className="h-3.5 w-3.5" /> Help & support
           </a>
-          <button type="button" className="inline-flex items-center gap-1.5 text-white/70 hover:text-white" onClick={() => void signOut()}>
+          <button type="button" className="inline-flex items-center gap-1.5 hover:text-text" onClick={() => void signOut()}>
             <LogOut className="h-3.5 w-3.5" /> Sign out
           </button>
         </div>
@@ -217,7 +217,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
 
   return (
     <div className="min-h-screen bg-bg lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-      <aside className="hidden bg-navy lg:sticky lg:top-0 lg:block lg:h-screen dark:border-r dark:border-border">
+      <aside className="hidden border-r border-border bg-bg-elevated lg:sticky lg:top-0 lg:block lg:h-screen">
         {sidebar}
       </aside>
       <div className="min-w-0">
@@ -225,7 +225,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
           <div className="flex h-16 items-center justify-between gap-3 px-4 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface lg:hidden"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface lg:hidden"
                 onClick={() => setOpen(true)}
                 aria-label="Open menu"
                 aria-expanded={open}
@@ -248,7 +248,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
         </main>
       </div>
       {open && (
-        <Sheet onClose={() => setOpen(false)} title={meta.workspace} side="left" navy>
+        <Sheet onClose={() => setOpen(false)} title={meta.workspace} side="left">
           {sidebar}
         </Sheet>
       )}
@@ -266,10 +266,10 @@ function TopLink({ item, active }: { item: NavItem; active: boolean }) {
       className={cn(
         "relative inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-t-md px-3 text-sm font-medium transition-colors",
         "after:absolute after:inset-x-3 after:bottom-0 after:h-[2px] after:rounded-full after:transition-colors",
-        active ? "text-text after:bg-brand" : "text-muted after:bg-transparent hover:text-text",
+        active ? "font-semibold text-brand after:bg-brand" : "text-text/80 after:bg-transparent hover:text-brand",
       )}
     >
-      <Icon className={cn("h-4 w-4", active ? "text-brand" : "text-subtle")} />
+      <Icon className={cn("h-4 w-4", active ? "text-brand" : "text-muted")} />
       {item.label}
     </Link>
   );
@@ -321,8 +321,8 @@ function SideLinks({
                           ? "bg-white/[0.08] text-white before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#6fd68f]"
                           : "text-white/65 hover:bg-white/[0.05] hover:text-white"
                         : active
-                          ? "bg-[var(--nav-active)] text-text"
-                          : "text-muted hover:bg-surface-2 hover:text-text",
+                          ? "bg-[var(--nav-active)] font-semibold text-brand before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand"
+                          : "text-text/80 hover:bg-surface-2 hover:text-brand",
                     )}
                   >
                     <Icon
@@ -369,7 +369,7 @@ function Sheet({
           "rise-in absolute overflow-y-auto shadow-[var(--shadow-raised)]",
           side === "bottom"
             ? "inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl border-t border-border bg-surface px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3"
-            : "inset-y-0 left-0 w-[17rem]",
+            : "inset-y-0 left-0 w-[17rem] bg-bg-elevated",
           navy ? "bg-navy" : "",
         )}
       >
@@ -444,9 +444,9 @@ function AccountMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Account: ${name ? `${name} · ` : ""}${account}`}
-        className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface pl-1 pr-1 transition-colors hover:border-border-strong sm:pr-3"
+        className="flex h-9 items-center gap-2 rounded-full border border-border bg-surface pl-1 pr-1 transition-colors hover:border-border-strong sm:pr-3"
       >
-        <span className="grid h-7 w-7 place-items-center rounded-md bg-navy font-display text-[11px] font-bold text-on-navy dark:bg-blue-soft dark:text-blue">
+        <span className="grid h-7 w-7 place-items-center rounded-full bg-navy font-display text-[11px] font-bold text-on-navy dark:bg-blue-soft dark:text-blue">
           {initials}
         </span>
         <span className="hidden max-w-[11rem] text-left leading-tight sm:block">

@@ -55,7 +55,7 @@ export function NotificationBell({ className }: { className?: string }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text",
+          "relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text",
           className,
         )}
         aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}

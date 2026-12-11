@@ -10,7 +10,7 @@ import { useAuthStore } from "@/lib/stores/auth";
 import { cartCount, useCartStore } from "@/lib/stores/cart";
 import { ROLE_HOME } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
-import { Menu, ShoppingBag, X } from "lucide-react";
+import { BriefcaseBusiness, Menu, ShoppingBag, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -31,14 +31,13 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-bg">
-      <CampusBanner />
       <header className="glass-header sticky top-0 z-40">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 lg:px-6">
           <Link href="/" className="shrink-0" aria-label="J Eats home">
             <Logo compact className="sm:hidden" />
             <Logo className="hidden sm:flex" />
           </Link>
-          <nav aria-label="Main" className="hidden items-center gap-1 text-sm font-medium lg:flex">
+          <nav aria-label="Main" className="hidden items-center gap-1 text-[15px] font-medium lg:flex">
             {MARKETING_NAV.map((item) => {
               const active = pathname === item.href && item.href !== "/login";
               return (
@@ -48,11 +47,11 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-lg px-3 py-2 transition-colors",
-                    active ? "text-text" : "text-muted hover:bg-surface-2 hover:text-text",
+                    active ? "font-semibold text-brand" : "text-text/80 hover:text-brand",
                   )}
                 >
                   {item.label}
-                  {active && <span aria-hidden className="mx-auto mt-0.5 block h-[2px] w-4 rounded-full bg-brand" />}
+                  <span aria-hidden className={cn("mx-auto mt-1 block h-[2px] rounded-full", active ? "w-full bg-brand" : "w-0")} />
                 </Link>
               );
             })}
@@ -61,7 +60,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
             <ThemeToggle className="hidden sm:inline-flex" />
             <Link
               href={user ? "/customer/pre-orders" : "/login"}
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text"
               aria-label={`Cart${count ? ` (${count} items)` : ""}`}
             >
               <ShoppingBag className="h-4 w-4" />
@@ -73,6 +72,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
             </Link>
             {user ? (
               <Link href={ROLE_HOME[user.role]} className={buttonClass({ size: "sm" })}>
+                <BriefcaseBusiness aria-hidden className="h-4 w-4" />
                 Workspace
               </Link>
             ) : (
@@ -81,7 +81,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               </Link>
             )}
             <button
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface lg:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface lg:hidden"
               onClick={() => setOpen((v) => !v)}
               aria-label="Menu"
               aria-expanded={open}
@@ -109,6 +109,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
           </nav>
         )}
       </header>
+      <CampusBanner />
       <main id="main" className="relative z-10">{children}</main>
       <AppFooter />
     </div>

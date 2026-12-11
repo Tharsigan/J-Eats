@@ -39,13 +39,13 @@ export default function MyEventsPage() {
           <h1 className="mt-1 text-3xl font-bold tracking-tight">My registrations</h1>
           <p className="mt-1 text-sm text-muted">Every stall and movie you have registered, and where each one stands.</p>
         </div>
-        <div className="events-hero rounded-xl p-1"><RegisterEventMenu /></div>
+        <div className="events-hero rounded-full p-1"><RegisterEventMenu /></div>
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by status">
         {FILTERS.map((f) => (
           <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}
-            className={cn("rounded-lg border px-3.5 py-1.5 text-xs font-semibold capitalize transition",
+            className={cn("rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition",
               filter === f ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border text-muted hover:text-text")}>
             {f} <span className="opacity-70">· {count(f)}</span>
           </button>

@@ -107,12 +107,12 @@ export function ScheduleField({
         <div className="rounded-2xl border border-border p-3">
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => shiftMonth(-1)} disabled={!canGoBack} aria-label="Previous month"
-              className="rounded-xl p-1.5 hover:bg-surface-2 disabled:opacity-30">
+              className="rounded-full p-1.5 hover:bg-surface-2 disabled:opacity-30">
               <ChevronLeft className="h-4 w-4" />
             </button>
             <span className="text-sm font-semibold">{monthLabel}</span>
             <button type="button" onClick={() => shiftMonth(1)} disabled={!canGoOn} aria-label="Next month"
-              className="rounded-xl p-1.5 hover:bg-surface-2 disabled:opacity-30">
+              className="rounded-full p-1.5 hover:bg-surface-2 disabled:opacity-30">
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>

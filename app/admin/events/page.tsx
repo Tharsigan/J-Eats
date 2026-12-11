@@ -73,10 +73,10 @@ export default function AdminEventsPage() {
           const n = t.value === "all" ? undefined : data?.counts[t.value];
           return (
             <button key={t.value} type="button" role="tab" aria-selected={status === t.value} onClick={() => setStatus(t.value)}
-              className={cn("rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition",
+              className={cn("rounded-full border px-3.5 py-1.5 text-xs font-semibold transition",
                 status === t.value ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border text-muted hover:text-text")}>
               {t.label}
-              {!!n && <span className={cn("ml-1.5 rounded-lg px-1.5 py-0.5 text-[10px]",
+              {!!n && <span className={cn("ml-1.5 rounded-full px-1.5 py-0.5 text-[10px]",
                 status === t.value ? "bg-white/20" : t.value === "pending" || t.value === "cancel_requested" ? "bg-warn-soft text-warn" : "bg-surface-2")}>{n}</span>}
             </button>
           );

@@ -156,7 +156,7 @@ export default function OrdersPage() {
                 <h2 className="text-lg font-bold">Upcoming · {selected.id}</h2>
                 {upcoming.length > 1 && (
                   <select
-                    className="rounded-lg border border-border bg-surface px-3 py-1 text-sm"
+                    className="rounded-full border border-border bg-surface px-3 py-1 text-sm"
                     value={selected.id}
                     onChange={(e) => {
                       setSelectedId(e.target.value);

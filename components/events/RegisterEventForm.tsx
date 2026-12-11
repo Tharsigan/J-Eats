@@ -181,7 +181,7 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
             </p>
           )}
           <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <Link href="/customer/my-events" className="events-primary inline-flex h-10 items-center rounded-lg px-5 text-sm font-semibold">
+            <Link href="/customer/my-events" className="events-primary inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold">
               View my registrations
             </Link>
             <Button variant="outline" onClick={onClose}>Back to Campus Events</Button>
@@ -303,7 +303,7 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
           <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
             <button type="submit" disabled={busy}
-              className="events-primary inline-flex h-11 items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold disabled:opacity-60">
+              className="events-primary inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold disabled:opacity-60">
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {busy ? "Submitting…" : `Submit ${copy.noun.toLowerCase()} for approval`}
             </button>

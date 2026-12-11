@@ -81,6 +81,7 @@
   --shadow-raised: 0 2px 4px rgba(15, 29, 58, 0.06), 0 18px 40px -16px rgba(15, 29, 58, 0.22);
   --nav-active: #e3f1e3;
   --focus: #1f4fc7;
+  --heading: #0d1f45;
   color-scheme: light;
 }
 
@@ -115,6 +116,7 @@
   --shadow-raised: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 22px 48px -18px rgba(0, 0, 0, 0.75);
   --nav-active: rgba(69, 196, 108, 0.14);
   --focus: #7aa2ff;
+  --heading: #f3f6fc;
   color-scheme: dark;
 }
 
@@ -469,5 +471,14 @@ td:first-child {
 @layer base {
   .grid > * {
     min-width: 0;
+  }
+}
+
+/* Headings use the deep brand navy in light mode, as in the homepage. Base layer, so a text-* utility still wins. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    color: var(--heading);
   }
 }

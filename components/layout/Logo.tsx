@@ -85,12 +85,8 @@ export function Logo({
       </span>
       {!compact && (
         <span className="leading-tight">
-          <span className="block font-display text-[15px] font-extrabold tracking-tight">
-            <span className={inverted ? "text-[#8fb0ff]" : "text-blue"}>J</span>{" "}
-            <span className={inverted ? "text-[#6fd68f]" : "text-brand"}>Eats</span>
-          </span>
-          <span className={cn("block text-[10px] font-medium uppercase tracking-[0.14em]", inverted ? "text-white/60" : "text-muted")}>
-            Campus bites
+          <span className={cn("block font-display text-[1.375rem] font-extrabold tracking-tight", inverted ? "text-white" : "text-navy dark:text-text")}>
+            J-Eats
           </span>
         </span>
       )}
