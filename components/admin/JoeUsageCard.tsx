@@ -56,7 +56,7 @@ export function JoeUsageCard({ range }: { range: "today" | "week" | "month" }) {
           </Button>
         )}
       </div>
-      {action.error && <p className="text-xs text-rose-600">{action.error}</p>}
+      {action.error && <p className="text-xs text-danger">{action.error}</p>}
       <div className="grid gap-3 text-sm sm:grid-cols-4">
         <div>
           <p className="text-xs text-muted">Messages</p>

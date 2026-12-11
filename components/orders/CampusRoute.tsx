@@ -37,15 +37,15 @@ export function CampusRoute({ from, to, progress = 0 }: { from?: string; to?: st
       role="img"
       aria-label={a && b ? `Route from ${a.name} to ${b.name}` : "Campus route"}
     >
-      <rect x="8" y="12" width="84" height="76" rx="8" className="fill-emerald-900/10 stroke-border" />
+      <rect x="8" y="12" width="84" height="76" rx="8" className="fill-[color-mix(in_srgb,var(--brand)_8%,transparent)] stroke-border" />
       <path d="M12 40 H88 M40 16 V84 M70 16 V84" className="stroke-border" fill="none" />
       {a && b ? (
         <>
           <polyline points={`${a.x},${a.y} ${b.x},${b.y}`} className="stroke-brand" fill="none" strokeWidth="1.4" strokeDasharray="2 1" />
           <circle cx={a.x} cy={a.y} r="3" className="fill-brand" />
-          <circle cx={b.x} cy={b.y} r="3" className="fill-cyan-500" />
+          <circle cx={b.x} cy={b.y} r="3" className="fill-blue" />
           {t > 0 && t < 1 && (
-            <circle cx={a.x + (b.x - a.x) * t} cy={a.y + (b.y - a.y) * t} r="2.2" className="fill-amber-400 stroke-white" strokeWidth="0.6" />
+            <circle cx={a.x + (b.x - a.x) * t} cy={a.y + (b.y - a.y) * t} r="2.2" className="fill-star stroke-white" strokeWidth="0.6" />
           )}
           <text x={a.x + 3.5} y={a.y + 1} className="fill-current text-[3px]">
             {a.name}

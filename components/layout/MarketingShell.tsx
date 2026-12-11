@@ -33,9 +33,10 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-bg">
       <CampusBanner />
       <header className="glass-header sticky top-0 z-40">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 lg:px-6">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 lg:px-6">
           <Link href="/" className="shrink-0" aria-label="J Eats home">
-            <Logo />
+            <Logo compact className="sm:hidden" />
+            <Logo className="hidden sm:flex" />
           </Link>
           <nav aria-label="Main" className="hidden items-center gap-1 text-sm font-medium lg:flex">
             {MARKETING_NAV.map((item) => {

@@ -3,7 +3,6 @@
 import { VendorCard } from "@/components/food/VendorCard";
 import { FoodCard } from "@/components/food/FoodCard";
 import { SpicePicker } from "@/components/food/SpicePicker";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
@@ -90,20 +89,21 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
 
       <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr]">
         <div>
-          <div className="relative overflow-hidden rounded-3xl">
+          <div className="relative overflow-hidden rounded-2xl bg-surface-2 shadow-[var(--shadow)]">
             <div className="relative aspect-[4/3] w-full">
-              <Image src={item.image} alt={item.name} fill className="object-cover" priority />
+              <Image src={item.image} alt={item.name} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" priority />
             </div>
             {item.favourite && (
-              <Badge className="absolute left-4 top-4">Campus favourite</Badge>
+              <span className="absolute left-4 top-4 rounded-md bg-white/95 px-2 py-0.5 text-xs font-semibold text-[#0f1d3a] shadow-sm">Campus favourite</span>
             )}
             <button
               type="button"
               onClick={() => void toggleLoved()}
-              className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-black/40 text-white"
-              aria-label="Save"
+              className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#0f1d3a] shadow-sm transition-transform active:scale-95"
+              aria-label={loved ? "Remove from favourites" : "Save to favourites"}
+              aria-pressed={loved}
             >
-              <Heart className={`h-5 w-5 ${loved ? "fill-rose-400 text-rose-400" : ""}`} />
+              <Heart className={`h-5 w-5 ${loved ? "fill-[#e0453a] text-[#e0453a]" : ""}`} />
             </button>
           </div>
           {vendor && <VendorCard vendor={vendor} />}

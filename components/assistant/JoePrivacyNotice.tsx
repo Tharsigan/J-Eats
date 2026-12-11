@@ -26,7 +26,7 @@ export function JoePrivacyNotice({ onAccept }: { onAccept: () => Promise<void> }
           are the final word.
         </li>
       </ul>
-      {error && <p className="text-xs text-rose-600">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
       <Button
         className="w-full"
         disabled={busy}

@@ -92,7 +92,7 @@ export function ScheduleField({
   return (
     <fieldset className="space-y-4">
       <legend className="text-sm font-semibold">Event date and time *</legend>
-      <p className="flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:bg-blue-500/10 dark:text-blue-100">
+      <p className="flex items-start gap-2 note-info rounded-lg px-3 py-2 text-xs">
         <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
           Register at least 24 hours before the start. The earliest you can choose right now is{" "}
@@ -107,12 +107,12 @@ export function ScheduleField({
         <div className="rounded-2xl border border-border p-3">
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => shiftMonth(-1)} disabled={!canGoBack} aria-label="Previous month"
-              className="rounded-full p-1.5 hover:bg-surface-2 disabled:opacity-30">
+              className="rounded-xl p-1.5 hover:bg-surface-2 disabled:opacity-30">
               <ChevronLeft className="h-4 w-4" />
             </button>
             <span className="text-sm font-semibold">{monthLabel}</span>
             <button type="button" onClick={() => shiftMonth(1)} disabled={!canGoOn} aria-label="Next month"
-              className="rounded-full p-1.5 hover:bg-surface-2 disabled:opacity-30">
+              className="rounded-xl p-1.5 hover:bg-surface-2 disabled:opacity-30">
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
@@ -137,20 +137,20 @@ export function ScheduleField({
                     state === "blocked" && "slot-blocked border-transparent",
                     state !== "blocked" && !picked && "slot-open border-border",
                     picked && "slot-picked",
-                    date === today && !picked && "ring-1 ring-blue-400",
+                    date === today && !picked && "ring-1 ring-blue",
                   )}
                 >
                   {Number(date.slice(8))}
                   {state === "partial" && !picked && (
-                    <span className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-red-500" />
+                    <span className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-danger" />
                   )}
                 </button>
               );
             })}
           </div>
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
-            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-red-200 dark:bg-red-400/40" />Unavailable</span>
-            <span><span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-500" />Some times unavailable</span>
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-danger-soft ring-1 ring-danger/30" />Unavailable</span>
+            <span><span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-danger" />Some times unavailable</span>
           </p>
         </div>
 
@@ -163,7 +163,7 @@ export function ScheduleField({
             <>
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold">Start time · {longDate(value.date)}</p>
-                <button type="button" className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
+                <button type="button" className="text-xs font-semibold text-blue hover:underline"
                   onClick={() => setAllHours((v) => !v)}>
                   {allHours ? "Hide early hours" : "Show early hours"}
                 </button>

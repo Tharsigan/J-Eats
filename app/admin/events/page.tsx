@@ -73,11 +73,11 @@ export default function AdminEventsPage() {
           const n = t.value === "all" ? undefined : data?.counts[t.value];
           return (
             <button key={t.value} type="button" role="tab" aria-selected={status === t.value} onClick={() => setStatus(t.value)}
-              className={cn("rounded-full border px-3.5 py-1.5 text-xs font-semibold transition",
-                status === t.value ? "border-blue-800 bg-blue-800 text-white" : "border-border text-muted hover:text-text")}>
+              className={cn("rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition",
+                status === t.value ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border text-muted hover:text-text")}>
               {t.label}
-              {!!n && <span className={cn("ml-1.5 rounded-full px-1.5 py-0.5 text-[10px]",
-                status === t.value ? "bg-white/20" : t.value === "pending" || t.value === "cancel_requested" ? "bg-amber-100 text-amber-800" : "bg-surface-2")}>{n}</span>}
+              {!!n && <span className={cn("ml-1.5 rounded-lg px-1.5 py-0.5 text-[10px]",
+                status === t.value ? "bg-white/20" : t.value === "pending" || t.value === "cancel_requested" ? "bg-warn-soft text-warn" : "bg-surface-2")}>{n}</span>}
             </button>
           );
         })}
@@ -104,7 +104,7 @@ export default function AdminEventsPage() {
             <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Loading registrations…</p>
           ) : !data?.items.length ? (
             <div className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted">
-              <CalendarCheck className="mx-auto mb-2 h-7 w-7 text-blue-500" />
+              <CalendarCheck className="mx-auto mb-2 h-7 w-7 text-blue" />
               {status === "pending" ? "No registrations are waiting for approval." : "Nothing here."}
             </div>
           ) : (
@@ -116,7 +116,7 @@ export default function AdminEventsPage() {
           <ol className="mt-3 space-y-3">
             {(history ?? []).map((h) => (
               <li key={h.id} className="text-xs">
-                <p><strong>{h.actor}</strong> {ACTION_LABEL[h.action]} <button type="button" className="font-semibold text-blue-700 hover:underline dark:text-blue-300" onClick={() => setOpenId(h.eventId)}>{h.title}</button></p>
+                <p><strong>{h.actor}</strong> {ACTION_LABEL[h.action]} <button type="button" className="font-semibold text-blue hover:underline" onClick={() => setOpenId(h.eventId)}>{h.title}</button></p>
                 <p className="text-muted">{h.reference} · {new Date(h.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo" })}</p>
                 {h.note && <p className="mt-0.5 line-clamp-2 text-muted">“{h.note}”</p>}
               </li>
@@ -135,7 +135,7 @@ function Row({ event: e, onOpen }: { event: AdminEvent; onOpen: () => void }) {
   const Icon = e.type === "movie" ? Clapperboard : Store;
   return (
     <button type="button" onClick={onOpen}
-      className="flex w-full gap-4 rounded-2xl border border-border bg-surface p-3 text-left shadow-[var(--shadow)] transition hover:border-blue-400">
+      className="flex w-full gap-4 rounded-2xl border border-border bg-surface p-3 text-left shadow-[var(--shadow)] transition hover:border-blue">
       <EventImage event={e} restricted className="w-20 shrink-0 sm:w-24" rounded="rounded-xl" />
       <div className="min-w-0 flex-1 py-0.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -143,9 +143,9 @@ function Row({ event: e, onOpen }: { event: AdminEvent; onOpen: () => void }) {
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
             <Icon className="h-3.5 w-3.5" /> {e.type === "movie" ? "Movie" : "Stall"} · {e.reference}
           </span>
-          {e.cancelRequested && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Cancellation requested</span>}
+          {e.cancelRequested && <span className="rounded-lg bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn">Cancellation requested</span>}
           {!!e.conflicts?.length && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">
+            <span className="inline-flex items-center gap-1 rounded-md bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn">
               <TriangleAlert className="h-3 w-3" /> Location conflict
             </span>
           )}
@@ -255,7 +255,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                 <div className="flex flex-wrap gap-2">
                   {e.status === "pending" && !mode && (
                     <>
-                      <Button disabled={!!busy} onClick={() => void act("approve")} className="bg-emerald-600 hover:bg-emerald-700">
+                      <Button disabled={!!busy} onClick={() => void act("approve")}>
                         {busy === "approve" && <Loader2 className="h-4 w-4 animate-spin" />} Approve
                       </Button>
                       <Button variant="outline" onClick={() => { setMode("reject"); setError(""); }}>Reject…</Button>

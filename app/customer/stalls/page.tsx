@@ -49,25 +49,24 @@ export default function CampusEventsPage() {
   return (
     <div className="space-y-8">
       <section className="events-hero relative overflow-hidden rounded-3xl px-6 py-8 shadow-[0_24px_60px_rgba(11,27,58,0.28)] sm:px-10 sm:py-10">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-sky-400/20 blur-3xl" />
         <div className="relative flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-sky-200/90">
+            <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#8fe3a8]">
               <Sparkles className="h-3.5 w-3.5" /> J Eats · Campus life
             </p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Campus Events</h1>
-            <p className="mt-2 max-w-md text-sm text-blue-100/85 sm:text-base">Discover what&apos;s happening around your campus.</p>
+            <p className="mt-2 max-w-md text-sm text-white/75 sm:text-base">Discover what&apos;s happening around your campus.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Link href="/customer/my-events"
-              className="inline-flex h-12 items-center gap-2 rounded-full border border-white/25 px-5 text-sm font-semibold text-white transition hover:bg-white/10">
+              className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/25 px-5 text-sm font-semibold text-white transition hover:bg-white/10">
               <ClipboardList className="h-4 w-4" /> My registrations
             </Link>
             <RegisterEventMenu />
           </div>
         </div>
 
-        <div className="relative mt-8 inline-flex rounded-full bg-white/10 p-1 backdrop-blur" role="tablist" aria-label="Event type">
+        <div className="relative mt-8 inline-flex rounded-xl bg-white/10 p-1 backdrop-blur" role="tablist" aria-label="Event type">
           {TABS.map(({ value, label, icon: Icon }) => (
             <button
               key={value}
@@ -76,7 +75,7 @@ export default function CampusEventsPage() {
               data-kind={value}
               aria-selected={tab === value}
               onClick={() => setTab(value)}
-              className="events-tab inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-bold uppercase tracking-wider text-blue-100 transition hover:text-white"
+              className="events-tab inline-flex h-11 items-center gap-2 rounded-lg px-6 text-sm font-bold uppercase tracking-wider text-white/75 transition hover:text-white"
             >
               <Icon className="h-4 w-4" /> {label}
             </button>
@@ -141,7 +140,7 @@ function EventSection({ title, subtitle, events, loading, empty, nowMs, kind }: 
           <h2 id={title} className="text-xl font-bold tracking-tight">{title}</h2>
           {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
         </div>
-        {!!events?.length && <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold text-muted">{events.length}</span>}
+        {!!events?.length && <span className="rounded-lg bg-surface-2 px-3 py-1 text-xs font-semibold text-muted">{events.length}</span>}
       </div>
       {loading ? (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
@@ -159,7 +158,7 @@ function EventSection({ title, subtitle, events, loading, empty, nowMs, kind }: 
         </div>
       ) : (
         <div className={cn("flex items-center gap-3 rounded-2xl border border-dashed border-border px-5 py-6 text-sm text-muted")}>
-          <CalendarDays className={cn("h-6 w-6 shrink-0", kind === "movie" ? "text-indigo-500" : "text-blue-500")} />
+          <CalendarDays className={cn("h-6 w-6 shrink-0", kind === "movie" ? "text-navy dark:text-blue" : "text-blue")} />
           {empty}
         </div>
       )}

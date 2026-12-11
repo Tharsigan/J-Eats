@@ -31,10 +31,10 @@ function StarRow({ label, value, onChange }: { label: string; value: number; onC
           type="button"
           onClick={() => onChange(n === value ? 0 : n)}
           onMouseEnter={() => setHover(n)}
-          className="text-amber-400"
+          className="text-star"
           aria-label={`${label} ${n} star${n > 1 ? "s" : ""}`}
         >
-          <Star className={`h-5 w-5 ${n <= (hover || value) ? "fill-amber-400" : "fill-transparent text-muted"}`} />
+          <Star className={`h-5 w-5 ${n <= (hover || value) ? "fill-star" : "fill-transparent text-muted"}`} />
         </button>
       ))}
       <span className="ml-2 text-xs text-muted">{value ? `${value}/5` : "optional"}</span>
@@ -232,10 +232,10 @@ export function ProfileView() {
                 type="button"
                 onClick={() => setRating(n)}
                 onMouseEnter={() => setHover(n)}
-                className="text-amber-400"
+                className="text-star"
                 aria-label={`${n} star${n > 1 ? "s" : ""}`}
               >
-                <Star className={`h-6 w-6 ${n <= (hover || rating) ? "fill-amber-400" : "fill-transparent text-muted"}`} />
+                <Star className={`h-6 w-6 ${n <= (hover || rating) ? "fill-star" : "fill-transparent text-muted"}`} />
               </button>
             ))}
             <span className="ml-2 self-center text-sm text-muted">{rating}/5</span>

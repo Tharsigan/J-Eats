@@ -221,7 +221,7 @@ export function ImageCropField({
                   step={0.01}
                   value={zoom}
                   onChange={(e) => setZoom(Number(e.target.value))}
-                  className="w-full accent-blue-700"
+                  className="w-full accent-[var(--blue)]"
                   aria-label="Zoom the image"
                 />
               </label>

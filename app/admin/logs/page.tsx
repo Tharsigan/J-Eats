@@ -205,7 +205,7 @@ export default function LogsPage() {
       {rows.slice(0, 100).map((l) => (
         <Card key={l.id} className="flex items-start justify-between gap-3 py-3">
           <div>
-            <p className={`text-xs uppercase tracking-wide ${l.level === "warn" ? "text-amber-600" : l.level === "ok" ? "text-brand" : "text-muted"}`}>
+            <p className={`text-xs uppercase tracking-wide ${l.level === "warn" ? "text-warn" : l.level === "ok" ? "text-brand" : "text-muted"}`}>
               {l.level}
             </p>
             <p>{l.msg}</p>

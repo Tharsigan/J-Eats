@@ -68,22 +68,25 @@ export default function WalletPage() {
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
-          <Card>
-            <h2 className="text-lg font-bold">Available wallet balance</h2>
-            <p className="mt-2 text-4xl font-bold">{formatRs(wallet?.available ?? balance)}</p>
+          <Card tone="navy" className="relative overflow-hidden p-6">
+            <h2 className="text-sm font-semibold text-white/70">Available wallet balance</h2>
+            <p className="num mt-2 font-display text-[2.75rem] font-bold leading-none text-white">{formatRs(wallet?.available ?? balance)}</p>
             {!!wallet?.riderFeeHeld && (
-              <p className="mt-1 text-sm">
+              <p className="mt-1 text-sm text-white/80">
                 {formatRs(wallet.riderFeeHeld)} set aside for rider fees on your deliveries (balance {formatRs(balance)}). It frees up
                 24 hours after delivery. Pay your rider in cash.
               </p>
             )}
-            <p className="mt-1 text-sm text-muted">{pay === "demo" ? "Updated live · demo balance" : "Updated live"}</p>
+            <p className="mt-2 text-sm text-white/60">{pay === "demo" ? "Updated live · demo balance" : "Updated live"}</p>
             {lastPayment && (
-              <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
+              <p className="mt-5 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2 text-sm text-white/85">
                 Last payment: {lastPayment.label} · {formatRs(lastPayment.amount)} · {formatWhen(lastPayment.createdAt, lastPayment.at)}
               </p>
             )}
-            <p className="mt-4 text-sm font-semibold">Top-up amount · Rs.</p>
+          </Card>
+          <Card>
+            <h2 className="text-base font-bold">Top up</h2>
+            <p className="mt-3 text-sm font-semibold">Top-up amount · Rs.</p>
             <input
               className="field mt-1"
               type="number"

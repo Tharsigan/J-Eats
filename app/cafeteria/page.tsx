@@ -185,7 +185,7 @@ export default function CafeteriaHome() {
               {lowStock.map((i) => (
                 <tr key={i.id} className="border-t border-border">
                   <td className="py-2">{i.name}</td>
-                  <td className={i.stock === 0 ? "font-semibold text-danger" : i.stock <= 5 ? "font-semibold text-amber-600" : ""}>{i.stock}</td>
+                  <td className={i.stock === 0 ? "font-semibold text-danger" : i.stock <= 5 ? "font-semibold text-warn" : ""}>{i.stock}</td>
                   <td>{!i.available ? "Hidden" : i.stock === 0 ? "Sold out" : "Available"}</td>
                 </tr>
               ))}
