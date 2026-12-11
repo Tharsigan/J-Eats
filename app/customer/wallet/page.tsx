@@ -152,6 +152,7 @@ export default function WalletPage() {
                 </Button>
               ))}
             </div>
+            <div className="-mx-1 overflow-x-auto px-1">
             <table className="mt-4 w-full text-left text-sm">
               <thead className="text-muted">
                 <tr>
@@ -181,6 +182,7 @@ export default function WalletPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </Card>
           <Card>
             <h2 className="text-lg font-bold">Provider status</h2>

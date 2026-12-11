@@ -3,7 +3,7 @@
 import { CampusRoute } from "@/components/orders/CampusRoute";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { PROBLEM_REASONS, completeJob, getActiveJob, pickUpJob, reportDeliveryProblem } from "@/lib/api/courier";
 import type { CourierJob, DeliveryProblemReason } from "@/lib/types";
@@ -28,12 +28,8 @@ export default function NavigatePage() {
         <Card className="space-y-3">
           <p className="text-sm text-muted">Open jobs appear as soon as a kitchen marks a delivery order ready.</p>
           <div className="flex gap-2">
-            <Link href="/courier/jobs">
-              <Button>Find delivery jobs</Button>
-            </Link>
-            <Link href="/courier/earnings">
-              <Button variant="soft">View earnings</Button>
-            </Link>
+            <Link href="/courier/jobs" className={buttonClass()}>Find delivery jobs</Link>
+            <Link href="/courier/earnings" className={buttonClass({ variant: "soft" })}>View earnings</Link>
           </div>
         </Card>
       </div>

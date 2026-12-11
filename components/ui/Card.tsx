@@ -10,10 +10,13 @@ export function Card({
   tone = "default",
   ...props
 }: HTMLAttributes<HTMLDivElement> & { tone?: "default" | "muted" | "navy" | "flat" }) {
+  // cn() does not resolve conflicts, so a padding passed in replaces the default instead of fighting it.
+  const ownPadding = /(^|\s)p-(\d|\[)/.test(className ?? "");
   return (
     <div
       className={cn(
-        "rounded-2xl border p-5",
+        "rounded-2xl border",
+        !ownPadding && "p-5",
         tone === "default" && "border-border bg-surface shadow-[var(--shadow)]",
         tone === "muted" && "border-border bg-surface-2",
         tone === "flat" && "border-border bg-surface",

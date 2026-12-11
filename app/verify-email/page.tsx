@@ -2,7 +2,7 @@
 
 import { AuthShell } from "@/components/layout/AuthShell";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { resendVerification, verifyEmail } from "@/lib/api/auth";
 import { useAction } from "@/lib/hooks/useApi";
@@ -40,9 +40,7 @@ function VerifyEmail() {
           <p className="mt-3 text-sm text-muted">
             An administrator will now review your documents. You can sign in once they approve your account.
           </p>
-          <Link href="/login" className="mt-6 inline-block">
-            <Button variant="soft">Back to login</Button>
-          </Link>
+          <Link href="/login" className={buttonClass({ variant: "soft", className: "mt-6" })}>Back to login</Link>
         </>
       )}
       {(state === "failed" || state === "idle") && (

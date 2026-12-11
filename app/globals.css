@@ -457,3 +457,17 @@ tbody tr:hover {
 .dark .slot-picked {
   color: #07101f;
 }
+
+/* Narrow screens: tables scroll inside their wrapper instead of squeezing references and money onto two lines. */
+th,
+td:first-child {
+  white-space: nowrap;
+}
+
+/* Grid items default to min-width: auto, so one wide table or chart pushed whole
+   single-column grids past the phone screen. Layered as base so utilities still win. */
+@layer base {
+  .grid > * {
+    min-width: 0;
+  }
+}

@@ -4,7 +4,7 @@ import { NotificationPreferencesCard } from "@/components/layout/NotificationPre
 import { anyLive } from "@/lib/api/client";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { getCafeteriaAnalytics, mins, pct } from "@/lib/api/analytics";
@@ -27,11 +27,11 @@ const RANGES: { id: StatsRange; label: string }[] = [
 function Bars({ data, label }: { data: { k: string; v: number }[]; label: (v: number) => string }) {
   const max = Math.max(1, ...data.map((p) => p.v));
   return (
-    <div className="mt-4 flex h-40 items-end gap-2">
+    <div className="mt-4 flex h-40 items-end gap-1 sm:gap-2">
       {data.map((p) => (
-        <div key={p.k} className="group flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${p.k}: ${label(p.v)}`}>
+        <div key={p.k} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${p.k}: ${label(p.v)}`}>
           <span className="text-[10px] text-muted opacity-0 transition group-hover:opacity-100">{label(p.v)}</span>
-          <div className="w-full rounded-t-lg bg-brand" style={{ height: `${Math.max(2, (p.v / max) * 100)}%` }} />
+          <div className="w-full rounded-t-md bg-brand transition-[filter] group-hover:brightness-110" style={{ height: `${Math.max(2, (p.v / max) * 100)}%` }} />
           <span className="text-[10px] text-muted">{p.k}</span>
         </div>
       ))}
@@ -173,6 +173,7 @@ export default function CafeteriaHome() {
         </Card>
         <Card>
           <h2 className="font-bold">Stock & operational alerts</h2>
+          <div className="-mx-1 overflow-x-auto px-1">
           <table className="mt-3 w-full text-left text-sm">
             <thead className="text-muted">
               <tr>
@@ -191,14 +192,11 @@ export default function CafeteriaHome() {
               ))}
             </tbody>
           </table>
+          </div>
           {lowStock.some((i) => i.stock <= 5) && (
             <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">Some items are low. Restock before the lunch rush.</p>
           )}
-          <Link href="/cafeteria/menu" className="mt-3 inline-block">
-            <Button variant="soft" size="sm">
-              Menu Management & Inventory
-            </Button>
-          </Link>
+          <Link href="/cafeteria/menu" className={buttonClass({ variant: "soft", size: "sm", className: "mt-3" })}>Menu Management & Inventory</Link>
         </Card>
         <Card>
           <h2 className="font-bold">Order queue</h2>
@@ -215,9 +213,7 @@ export default function CafeteriaHome() {
               </li>
             ))}
           </ul>
-          <Link href="/cafeteria/orders" className="mt-4 inline-block">
-            <Button>Open orders</Button>
-          </Link>
+          <Link href="/cafeteria/orders" className={buttonClass({ className: "mt-4" })}>Open orders</Link>
         </Card>
         {insight && (
           <Card>
@@ -238,6 +234,7 @@ export default function CafeteriaHome() {
               </li>
               <li className="flex justify-between gap-2"><span>Busiest</span><span className="text-muted">{insight.busiest.peakDay ? `${insight.busiest.peakDay}s around ${insight.busiest.peakHour}:00` : "—"}</span></li>
             </ul>
+            <div className="-mx-1 overflow-x-auto px-1">
             <table className="mt-4 w-full text-left text-sm">
               <thead className="text-muted">
                 <tr>
@@ -258,6 +255,7 @@ export default function CafeteriaHome() {
                 ))}
               </tbody>
             </table>
+            </div>
           </Card>
         )}
         <Card>

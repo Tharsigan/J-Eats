@@ -316,6 +316,7 @@ function Cafeterias() {
           <h2 className="font-bold">Cafeteria balances and commission</h2>
           <p className="text-sm text-muted">A commission change applies to orders placed from now on. Record a payment after you pay a cafeteria.</p>
         </div>
+        <div className="-mx-1 overflow-x-auto px-1">
         <table className="mt-3 w-full text-left text-sm">
           <thead className="bg-bg text-muted">
             <tr>
@@ -335,6 +336,7 @@ function Cafeterias() {
             ))}
           </tbody>
         </table>
+        </div>
       </Card>
       <Card>
         <h2 className="font-bold">Payments to cafeterias</h2>

@@ -78,7 +78,7 @@ export default function LogsPage() {
           >
             <div className="text-sm sm:col-span-2">
               <p className="font-semibold">Weather (rider fee)</p>
-              <div className="mt-1 flex gap-2">
+              <div className="mt-1 flex flex-wrap gap-2">
                 {(["normal", "rainy"] as const).map((w) => (
                   <Button key={w} type="button" size="sm" variant={(form.weatherMode ?? "normal") === w ? "primary" : "outline"} onClick={() => set("weatherMode", w)}>
                     {w === "normal" ? "Normal season" : "Rainy season"}
@@ -223,6 +223,7 @@ function RateGrid({ rates, onChange }: { rates: FeeRate[]; onChange: (r: FeeRate
     onChange(rates.map((r, j) => (j === i ? { ...r, [key]: value === "" ? Number.NaN : Number(value) } : r)));
   if (rates.length === 0) return null;
   return (
+    <div className="-mx-1 overflow-x-auto px-1">
     <table className="mt-2 w-full max-w-lg text-sm">
       <thead>
         <tr className="text-left text-xs text-muted">
@@ -255,6 +256,7 @@ function RateGrid({ rates, onChange }: { rates: FeeRate[]; onChange: (r: FeeRate
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 

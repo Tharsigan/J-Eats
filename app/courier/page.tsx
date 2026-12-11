@@ -3,7 +3,7 @@
 import { JobCard } from "@/components/orders/JobCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { acceptJob, declineJob, getOnline, getRiderStats, listJobs, setOnline } from "@/lib/api/courier";
@@ -98,9 +98,7 @@ export default function CourierHome() {
               <p className="text-sm text-muted">
                 {Math.max(6, Math.round(active.distanceM / 70))} min walking estimate · {formatRs(active.payout)} on completion
               </p>
-              <Link href="/courier/navigate" className="mt-4 inline-block">
-                <Button>Open active delivery →</Button>
-              </Link>
+              <Link href="/courier/navigate" className={buttonClass({ className: "mt-4" })}>Open active delivery →</Link>
             </>
           ) : (
             <p className="mt-2 text-sm text-muted">No active delivery. Accept a job to get started.</p>
@@ -108,6 +106,7 @@ export default function CourierHome() {
         </Card>
         <Card>
           <h2 className="text-lg font-bold">History & notifications</h2>
+          <div className="-mx-1 overflow-x-auto px-1">
           <table className="mt-3 w-full text-left text-sm">
             <thead className="text-muted">
               <tr>
@@ -146,6 +145,7 @@ export default function CourierHome() {
               })}
             </tbody>
           </table>
+          </div>
         </Card>
       </div>
     </div>

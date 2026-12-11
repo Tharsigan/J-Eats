@@ -1,7 +1,7 @@
 import { RoleHub } from "@/components/auth/RoleHub";
 import { AuthShell } from "@/components/layout/AuthShell";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { buttonClass } from "@/components/ui/Button";
 import { Bike, Shield, Store, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 
@@ -49,9 +49,7 @@ export default function RegisterHubPage() {
               <p className="mt-1 text-sm text-muted">
                 No public administrator registration. Access is issued by secure invitation and approval.
               </p>
-              <Link href="/login/admin" className="mt-3 inline-block">
-                <Button variant="soft">Secure administrator login</Button>
-              </Link>
+              <Link href="/login/admin" className={buttonClass({ variant: "soft", className: "mt-3" })}>Secure administrator login</Link>
             </div>
             <p className="mt-5 text-sm text-muted">
               Already part of J Eats?{" "}
