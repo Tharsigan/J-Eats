@@ -10,7 +10,8 @@ import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useCartStore } from "@/lib/stores/cart";
 import type { PlatformSettings } from "@/lib/types";
-import { formatWhen } from "@/lib/utils";
+import { RIDER_FEE_CATEGORY } from "@/lib/riderFee";
+import { formatRs, formatWhen } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -68,12 +69,27 @@ export default function LogsPage() {
               void run("save", () => saveSettings(form), "Settings saved. Checkout and rider payouts use the new values.").then((r) => r && setForm(null));
             }}
           >
+            <div className="text-sm sm:col-span-2">
+              <p className="font-semibold">Weather (rider fee)</p>
+              <div className="mt-1 flex gap-2">
+                {(["normal", "rainy"] as const).map((w) => (
+                  <Button key={w} type="button" size="sm" variant={(form.weatherMode ?? "normal") === w ? "primary" : "outline"} onClick={() => set("weatherMode", w)}>
+                    {w === "normal" ? "Normal season" : "Rainy season"}
+                  </Button>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                Customers pay the rider in cash; J Eats takes nothing.{" "}
+                {(form.riderFees ?? []).map((r) => `${RIDER_FEE_CATEGORY[r.category]} ${formatRs(r.normal)} / ${formatRs(r.rainy)}`).join(" · ")}{" "}
+                (normal / rainy). New orders use the rate in force when they are placed.
+              </p>
+            </div>
             <label className="text-sm font-semibold">
-              Delivery fee (Rs.)
+              Delivery fee, older orders only (Rs.)
               <input className="field mt-1" type="number" min={0} value={form.deliveryFee} onChange={(e) => set("deliveryFee", Number(e.target.value))} />
             </label>
             <label className="text-sm font-semibold">
-              Rider payout per delivery (Rs.)
+              Rider payout, older orders only (Rs.)
               <input className="field mt-1" type="number" min={0} value={form.riderPayout} onChange={(e) => set("riderPayout", Number(e.target.value))} />
             </label>
             <label className="text-sm font-semibold">

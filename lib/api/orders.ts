@@ -1,6 +1,7 @@
 import { nextOrderId, nextRef, readDb, writeDb, type MockDb } from "../mock-db/db";
 import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from "../mock-db/events";
 import { closesAtMinutes, hoursText, opensAtMinutes, slotOutsideHours } from "../hours";
+import { riderFeeFor } from "../riderFee";
 import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod, Vendor } from "../types";
 import { delay, formatRs, paymentLabel } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
@@ -38,44 +39,33 @@ export type PlaceOrderResult = {
   dietWarnings?: DietWarning[];
 };
 
-export const PROMOS: Record<string, string> = {
-  FIRSTBITE: "20% off your first order, up to Rs. 350",
-  CAMPUSCREW: "Free delivery on orders over Rs. 1,500",
-};
+/** J Eats offers no promo codes (11 Dec 2026): discounts come from cafeterias, on the live API. */
+const NO_PLATFORM_PROMOS = "Discounts come from cafeterias: use a code your cafeteria gave you.";
 
-/** Work out a promo discount. Throws a friendly error when the code does not apply. */
-export function promoDiscount(
-  db: MockDb,
-  userId: string,
-  code: string | undefined,
-  subtotal: number,
-  deliveryFees: number,
-): { discount: number; code?: string } {
+/** Work out a promo discount in the browser demo. Throws a friendly error when the code does not apply. */
+export function promoDiscount(code: string | undefined): { discount: number; code?: string } {
   const c = (code ?? "").trim().toUpperCase();
   if (!c) return { discount: 0 };
-  if (c === "FIRSTBITE") {
-    const ordered = db.orders.some((o) => o.customerId === userId && o.status !== "cancelled");
-    if (ordered) throw new ApiError(400, "FIRSTBITE is only valid on your first order.");
-    return { discount: Math.min(350, Math.round(subtotal * 0.2)), code: c };
-  }
-  if (c === "CAMPUSCREW") {
-    if (subtotal < 1500) throw new ApiError(400, "CAMPUSCREW needs a meal subtotal of Rs. 1,500 or more.");
-    if (!deliveryFees) throw new ApiError(400, "CAMPUSCREW gives free delivery — choose delivery to use it.");
-    return { discount: deliveryFees, code: c };
-  }
-  throw new ApiError(400, `Promo code “${c}” is not valid.`);
+  // The demo has no cafeteria codes, and J Eats' own codes no longer exist.
+  throw new ApiError(400, `Promo code “${c}” is not valid. ${NO_PLATFORM_PROMOS}`);
+}
+
+/** Rider fees this customer's wallet is guaranteeing in the demo: active delivery orders. */
+export function riderFeeHeld(db: MockDb, userId: string): number {
+  return db.orders
+    .filter((o) => o.customerId === userId && o.riderFeeCash && !["delivered", "cancelled"].includes(o.status))
+    .reduce((n, o) => n + (o.deliveryFee ?? 0), 0);
 }
 
 /** Preview a promo code at checkout without placing an order. */
-export async function checkPromo(code: string, subtotal: number, deliveryFees: number) {
+export async function checkPromo(code: string, lines: { itemId: string; quantity: number }[]) {
   if (!isLive("orders")) {
-    const { userId } = requireSession();
-    const r = promoDiscount(readDb(), userId, code, subtotal, deliveryFees);
-    return { ...r, description: r.code ? PROMOS[r.code] : "" };
+    requireSession();
+    return { ...promoDiscount(code), description: "" };
   }
   return apiFetch<{ discount: number; code?: string; description: string }>("/promos/check", {
     method: "POST",
-    body: JSON.stringify({ code, subtotal, deliveryFees }),
+    body: JSON.stringify({ code, lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity })) }),
   });
 }
 
@@ -202,18 +192,24 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         const vendorId = db.menu.find((m) => m.id === l.itemId)!.vendorId;
         byVendor.set(vendorId, [...(byVendor.get(vendorId) ?? []), l]);
       });
-      const fee = payload.fulfillment === "delivery" ? db.settings.deliveryFee : 0;
-      const cartSubtotal = payload.lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0);
-      const promo = promoDiscount(db, user.id, payload.promoCode, cartSubtotal, fee * byVendor.size);
+      // The rider fee is paid to the rider in cash (one per cafeteria); the wallet only guarantees it.
+      const fee = payload.fulfillment === "delivery" ? riderFeeFor(user.customerSubRole, db.settings.weatherMode) : 0;
+      const promo = promoDiscount(payload.promoCode);
       let discountLeft = promo.discount;
       const grandTotal =
-        [...byVendor.values()].reduce((n, ls) => n + ls.reduce((m, l) => m + l.unitPrice * l.quantity, 0) + fee, 0) -
-        promo.discount;
-
-      if (payload.payment === "wallet") {
+        [...byVendor.values()].reduce((n, ls) => n + ls.reduce((m, l) => m + l.unitPrice * l.quantity, 0), 0) - promo.discount;
+      const feesTotal = fee * byVendor.size;
+      if (feesTotal > 0 || payload.payment === "wallet") {
         const wallet = walletFor(db, user.id);
-        if (wallet.balance < grandTotal) {
-          throw new ApiError(402, `Wallet balance ${formatRs(wallet.balance)} is too low for ${formatRs(grandTotal)}. Top up first.`);
+        const held = riderFeeHeld(db, user.id);
+        const food = payload.payment === "wallet" ? grandTotal : 0;
+        if (wallet.balance - held < food + feesTotal) {
+          throw new ApiError(
+            402,
+            feesTotal
+              ? `Your wallet has ${formatRs(Math.max(0, wallet.balance - held))} free. To order this you need to ${food ? `pay ${formatRs(food)} for the food and ` : ""}keep ${formatRs(feesTotal)} in your wallet for the rider's fee. You pay the rider in cash; the wallet only guarantees it. Top up first.`
+              : `Wallet balance ${formatRs(wallet.balance - held)} is too low for ${formatRs(grandTotal)}. Top up first.`,
+          );
         }
       }
 
@@ -236,7 +232,7 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
           item.stock -= l.qty;
         });
         const subtotal = lines.reduce((n, l) => n + l.unitPrice * l.qty, 0);
-        const discount = Math.min(discountLeft, subtotal + fee);
+        const discount = Math.min(discountLeft, subtotal);
         discountLeft -= discount;
         const order: Order = {
           id: nextOrderId(db),
@@ -246,8 +242,9 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
           vendorName: vendor?.name,
           items: lines.map((l) => ({ name: l.name, qty: l.qty, price: l.unitPrice * l.qty })),
           lines,
-          total: subtotal + fee - discount,
+          total: subtotal - discount,
           deliveryFee: fee,
+          riderFeeCash: payload.fulfillment === "delivery",
           discount: discount || undefined,
           promoCode: discount ? promo.code : undefined,
           status: "placed",
@@ -377,7 +374,9 @@ export async function getReceipt(id: string): Promise<string> {
       `Status     ${order.status.replaceAll("_", " ")}`,
       "".padEnd(52, "-"),
       ...lines,
-      `  Delivery fee${"".padEnd(29)} ${formatRs(order.deliveryFee ?? 0)}`,
+      order.riderFeeCash
+        ? `  Rider fee, paid to the rider in cash  ${formatRs(order.deliveryFee ?? 0)}`
+        : `  Delivery fee${"".padEnd(29)} ${formatRs(order.deliveryFee ?? 0)}`,
       ...(order.discount ? [`  Promo ${order.promoCode ?? ""}${"".padEnd(Math.max(1, 35 - (order.promoCode ?? "").length))}-${formatRs(order.discount)}`] : []),
       "".padEnd(52, "-"),
       `  TOTAL${"".padEnd(36)} ${formatRs(order.total)}`,

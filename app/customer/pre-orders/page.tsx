@@ -106,16 +106,18 @@ export default function CheckoutPage() {
   }, [rawSlots, vendors, menu, cart]);
   const selectedSlot = slot && slots?.find((s) => s.id === slot && s.available) ? slot : (slots?.find((s) => s.available)?.id ?? null);
   const vendorIds = new Set(cart.map((l) => menu?.find((m) => m.id === l.itemId)?.vendorId).filter(Boolean));
-  const fee = mode === "delivery" ? (settings?.deliveryFee ?? 100) : 0;
+  // Rider fee (11 Dec 2026): paid to the rider in cash, one per cafeteria; never part of what you pay here.
+  const fee = mode === "delivery" ? (settings?.myRiderFee ?? 20) : 0;
   const subtotal = cartTotal(cart);
   const fees = fee * Math.max(1, vendorIds.size);
   const discount = promo?.discount ?? 0;
-  const total = Math.max(0, subtotal + fees - discount);
+  const total = Math.max(0, subtotal - discount);
+  const promoLines = useMemo(() => cart.map((l) => ({ itemId: l.itemId, quantity: l.quantity })), [cart]);
 
   // Re-validate an applied promo whenever the cart or fulfilment changes.
   useEffect(() => {
     if (!promo) return;
-    checkPromo(promo.code, subtotal, mode === "delivery" ? fees : 0)
+    checkPromo(promo.code, promoLines)
       .then((r) => {
         if (r.discount !== promo.discount) setPromo(r.code ? { code: r.code, discount: r.discount, description: r.description } : null);
       })
@@ -123,19 +125,21 @@ export default function CheckoutPage() {
         setPromo(null);
         setPromoError(e.message);
       });
-  }, [subtotal, fees, mode, promo]);
+  }, [promoLines, promo]);
 
   async function applyPromo() {
     setPromoError("");
     try {
-      const r = await checkPromo(promoInput, subtotal, mode === "delivery" ? fees : 0);
+      const r = await checkPromo(promoInput, promoLines);
       setPromo(r.code ? { code: r.code, discount: r.discount, description: r.description } : null);
     } catch (e) {
       setPromo(null);
       setPromoError(e instanceof Error ? e.message : "Promo code not valid.");
     }
   }
-  const balance = wallet?.balance ?? 0;
+  // Spendable now: the balance minus rider fees already set aside for other deliveries.
+  const balance = wallet?.available ?? wallet?.balance ?? 0;
+  const needFromWallet = (method === "wallet" ? total : 0) + fees;
   const cutoff = settings?.cashCutoffHour ?? 11;
   const cashOk = preorder || new Date().getHours() < cutoff;
   const cashClosedReason = `Cash isn't available now: cash orders close at ${cutoff}:00 for same-day orders. Pay with ${
@@ -428,13 +432,26 @@ export default function CheckoutPage() {
           <Card>
             <h2 className="text-lg font-bold">Order summary</h2>
             <p className="mt-2 text-sm text-muted">
-              {cart.reduce((n, l) => n + l.quantity, 0)} × meals · Delivery fee · {formatRs(fees)}
+              {cart.reduce((n, l) => n + l.quantity, 0)} × meals
               {discount > 0 ? ` · Promo −${formatRs(discount)}` : ""}
             </p>
+            {mode === "delivery" && (
+              <div className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">
+                <p className="font-semibold">
+                  Rider fee: {formatRs(fee)}
+                  {vendorIds.size > 1 ? ` × ${vendorIds.size} cafeterias = ${formatRs(fees)}` : ""}, paid to the rider in cash
+                </p>
+                <p className="mt-1 text-xs">
+                  {settings?.weatherMode === "rainy" ? "Rainy-day rate. " : ""}It is not part of the total below, and J Eats
+                  takes nothing from it. Your wallet must keep {formatRs(fees)} free until 24 hours after delivery; if you
+                  don&apos;t pay the rider, J Eats can move it from your wallet to the rider.
+                </p>
+              </div>
+            )}
             <div className="mt-3 flex gap-2">
               <input
                 className="field h-9"
-                placeholder="Promo code (FIRSTBITE, CAMPUSCREW)"
+                placeholder="Cafeteria promo code"
                 value={promoInput}
                 onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
               />
@@ -478,13 +495,17 @@ export default function CheckoutPage() {
             <Badge tone="soft" className="mt-3">
               {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : pay === "unavailable" ? "Card · not available yet" : "Card · test payment, no charge") : "Cash on pickup / delivery"}
             </Badge>
-            {method === "wallet" && (
+            {(method === "wallet" || fees > 0) && (
               <>
-                <p className="mt-3 text-sm">Balance before: {formatRs(balance)}</p>
-                <p className={`text-sm font-semibold ${balance < total ? "text-danger" : ""}`}>
-                  Balance after payment: {formatRs(balance - total)}
+                <p className="mt-3 text-sm">
+                  Wallet free to use: {formatRs(balance)}
+                  {wallet?.riderFeeHeld ? ` (${formatRs(wallet.riderFeeHeld)} set aside for rider fees)` : ""}
                 </p>
-                {balance < total && (
+                <p className={`text-sm font-semibold ${balance < needFromWallet ? "text-danger" : ""}`}>
+                  {method === "wallet" ? `After paying ${formatRs(total)}` : "Free"}
+                  {fees > 0 ? ` and setting aside ${formatRs(fees)}` : ""}: {formatRs(balance - needFromWallet)}
+                </p>
+                {balance < needFromWallet && (
                   <Link href="/customer/wallet" className="mt-1 inline-block text-sm font-semibold text-brand">
                     Top up wallet →
                   </Link>

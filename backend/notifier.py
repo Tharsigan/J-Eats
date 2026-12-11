@@ -83,6 +83,7 @@ TYPES: dict[str, str] = {
     "review_new": "reviews", "cleanliness_rated": "reviews", "delivery_rated": "reviews",
     # earnings
     "delivery_earning": "payouts", "payout_approved": "payouts", "payout_rejected": "payouts",
+    "rider_fee_claim": "payouts",  # a rider says a cash fee was not paid, and the admin's answer
     "settlement_paid": "payouts", "commission_updated": "payouts",
     # broadcasts
     "queue_update": "announcements", "ordering_status": "announcements",

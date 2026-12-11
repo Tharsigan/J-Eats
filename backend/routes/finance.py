@@ -11,8 +11,11 @@ PATCH /api/admin/vendors/<id>/commission             {rate}  percent, for orders
 POST  /api/admin/vendors/<id>/settlements            {amount?, reference?, method?, note?}  pay a cafeteria
 GET   /api/admin/settlements?vendorId=           (+ date filters, ?limit=&offset=, ?format=csv)
 GET   /api/admin/promos
-POST  /api/admin/promos                              {code, description, kind, value, ...}
+POST  /api/admin/promos                              refused (409): J Eats offers no promo codes
 PATCH /api/admin/promos/<code>                       {active?, description?, value?, ...}
+GET   /api/cafeteria/promos                          my cafeteria's codes (it pays for their discounts)
+POST  /api/cafeteria/promos                          {code, description, kind: percent|fixed, value, ...}
+PATCH /api/cafeteria/promos/<code>                   {active?, description?, value?, ...}
 GET   /api/cafeteria/finance                         my cafeteria's balance, earnings and settlements
 
 The ledger itself is written by finance.py; see the top of that file for how
@@ -109,8 +112,14 @@ def summary():
     commission = kind_sum("platform", "platform_fee", "credit")
     rider = kind_sum("platform", "rider_earning", "debit")
     settled_since = "AND settled_at >= %s" if start else ""
+    # v1 (older orders): J Eats collected the delivery fee and funded discounts.
+    # v2 (from 11 Dec 2026): the fee is the rider's cash and discounts are the cafeteria's own.
     delivered = query_one(
-        f"""SELECT COUNT(*) AS n, COALESCE(SUM(delivery_fee), 0) AS fees, COALESCE(SUM(discount), 0) AS discounts
+        f"""SELECT COUNT(*) AS n,
+                   COALESCE(SUM(CASE WHEN money_model = 'v2' THEN 0 ELSE delivery_fee END), 0) AS fees,
+                   COALESCE(SUM(CASE WHEN money_model = 'v2' THEN 0 ELSE discount END), 0) AS discounts,
+                   COALESCE(SUM(CASE WHEN money_model = 'v2' AND fulfillment = 'delivery' THEN delivery_fee ELSE 0 END), 0) AS cash_fees,
+                   COALESCE(SUM(CASE WHEN money_model = 'v2' THEN discount ELSE 0 END), 0) AS vendor_discounts
             FROM orders WHERE settled_at IS NOT NULL {settled_since}""",
         p,
     )
@@ -133,6 +142,10 @@ def summary():
         commission=commission,
         deliveryFees=fees,
         discounts=discounts,
+        # Not J Eats money, shown for reference: rider fees customers paid riders in cash,
+        # and discounts cafeterias gave on their own promo codes.
+        riderFeesCash=money(delivered["cash_fees"]),
+        cafeteriaDiscounts=money(delivered["vendor_discounts"]),
         settlements=kind_sum("vendor", "settlement", "debit"),
         # J Eats' own income: commission only (0 while commission is off). Delivery fees
         # are collected for riders, so they are not J Eats revenue.
@@ -459,6 +472,8 @@ def promo_json(r: dict, uses: int = 0) -> dict:
         "minSubtotal": money(r["min_subtotal"]), "firstOrderOnly": bool(r["first_order_only"]),
         "perUserLimit": r["per_user_limit"], "maxUses": r["max_uses"], "startsAt": iso(r["starts_at"]),
         "endsAt": iso(r["ends_at"]), "active": bool(r["active"]), "uses": uses,
+        # The cafeteria that runs and pays for the code. None: an old J Eats code, no longer accepted.
+        "vendorId": r.get("vendor_id"),
     }
     return {k: v for k, v in out.items() if v is not None}
 
@@ -537,31 +552,87 @@ def _promo_values(body: dict, current: dict | None) -> tuple[dict | None, str | 
 @require_role("admin")
 def list_promos():
     uses = _promo_uses()
-    return jsonify([promo_json(r, uses.get(r["code"], 0)) for r in query("SELECT * FROM promo_codes ORDER BY code")])
+    rows = query("SELECT p.*, v.name AS vendor_name FROM promo_codes p LEFT JOIN vendors v ON v.id = p.vendor_id ORDER BY p.code")
+    return jsonify([{**promo_json(r, uses.get(r["code"], 0)), **({"vendorName": r["vendor_name"]} if r["vendor_name"] else {})}
+                    for r in rows])
 
 
 @bp.post("/admin/promos")
 @require_role("admin")
 def create_promo():
-    body = request.get_json(silent=True) or {}
+    # 11 Dec 2026: J Eats funds no discounts. Cafeterias create their own codes (POST /cafeteria/promos).
+    return error(409, "J Eats doesn't offer promo codes. Each cafeteria creates its own on its Promos page.")
+
+
+def _create_promo(body: dict, vendor_id: str, who: str):
     code = str(body.get("code") or "").strip().upper()
     if not code or len(code) > 20 or not code.isalnum():
         return error(400, "Codes are 1 to 20 letters and numbers.")
     if "description" not in body or "kind" not in body:
-        return error(400, "Give a description and a kind (percent, fixed or free_delivery).")
+        return error(400, "Give a description and a kind (percent or fixed).")
+    if body.get("kind") not in ("percent", "fixed"):
+        return error(400, "Cafeteria codes take a percent or a fixed amount off food. The rider fee is the rider's cash.")
     values, problem = _promo_values(body, {"value": 0})
     if problem:
         return error(400, problem)
-    admin = current_user()
     with transaction() as tx:
         if tx.query_one("SELECT 1 FROM promo_codes WHERE code = %s", (code,)):
-            return error(409, f"{code} already exists.")
-        cols = ["code", *values]
+            return error(409, f"{code} already exists. Choose another code.")
+        cols = ["code", "vendor_id", *values]
         tx.execute(f"INSERT INTO promo_codes ({', '.join(cols)}, created_at) VALUES ({', '.join(['%s'] * len(cols))}, %s)",
-                   (code, *values.values(), utcnow()))
-        log_event(tx, "ok", f"Admin {admin['name']} created promo code {code}")
+                   (code, vendor_id, *values.values(), utcnow()))
+        log_event(tx, "ok", f"{who} created promo code {code}")
         row = tx.query_one("SELECT * FROM promo_codes WHERE code = %s", (code,))
     return jsonify(promo_json(row)), 201
+
+
+def _my_vendor():
+    vid = current_user().get("vendor_id")
+    return vid
+
+
+@bp.get("/cafeteria/promos")
+@require_role("cafeteria")
+def my_promos():
+    vid = _my_vendor()
+    if not vid:
+        return error(404, "No cafeteria is linked to this account yet.")
+    uses = _promo_uses()
+    rows = query("SELECT * FROM promo_codes WHERE vendor_id = %s ORDER BY created_at DESC, code", (vid,))
+    return jsonify([promo_json(r, uses.get(r["code"], 0)) for r in rows])
+
+
+@bp.post("/cafeteria/promos")
+@require_role("cafeteria")
+def create_my_promo():
+    vid = _my_vendor()
+    if not vid:
+        return error(404, "No cafeteria is linked to this account yet.")
+    vendor = query_one("SELECT name FROM vendors WHERE id = %s", (vid,)) or {"name": "Cafeteria"}
+    return _create_promo(request.get_json(silent=True) or {}, vid, f"{vendor['name']} ({current_user()['name']})")
+
+
+@bp.patch("/cafeteria/promos/<code>")
+@require_role("cafeteria")
+def update_my_promo(code: str):
+    vid = _my_vendor()
+    body = request.get_json(silent=True) or {}
+    if body.get("kind") == "free_delivery":
+        return error(400, "Cafeteria codes take a percent or a fixed amount off food.")
+    with transaction() as tx:
+        current = tx.query_one("SELECT * FROM promo_codes WHERE code = %s AND vendor_id = %s FOR UPDATE",
+                               (code.upper()[:20], vid))
+        if not current:
+            return error(404, "Promo code not found.")
+        values, problem = _promo_values(body, current)
+        if problem:
+            return error(400, problem)
+        if values:
+            tx.execute(f"UPDATE promo_codes SET {', '.join(f'{c} = %s' for c in values)} WHERE code = %s",
+                       (*values.values(), current["code"]))
+            log_event(tx, "ok", f"{current_user()['name']} updated promo code {current['code']}: {', '.join(values)}")
+        row = tx.query_one("SELECT * FROM promo_codes WHERE code = %s", (current["code"],))
+    return jsonify(promo_json(row, _promo_uses().get(row["code"], 0)))
 
 
 @bp.patch("/admin/promos/<code>")

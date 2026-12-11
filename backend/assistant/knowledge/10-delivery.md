@@ -12,10 +12,10 @@ last_verified: 2026-12-09
 3. The job appears on the job board of every online, approved rider. The first rider to accept gets it.
 4. The rider collects the food (status out for delivery) and brings it to you.
 5. You tell the rider your 4-digit handover code; the rider enters it and the order is delivered.
-6. The rider is paid the rider fee, and you can rate the delivery.
+6. You pay the rider the rider fee in cash, and you can rate the delivery.
 
 ## Delivery fee
-A delivery fee set by J-Eats is added for each cafeteria in a delivery order. The current amount is shown at checkout.
+Delivery has a rider fee that you pay the rider in cash at the door, never online, even if the food was paid from your wallet. J-Eats takes nothing from it. It is Student Rs. 20 (rainy season Rs. 30), lecturer or academic staff Rs. 50 (rainy Rs. 60), non-academic staff Rs. 10 (rainy Rs. 30). A J-Eats administrator switches between normal and rainy-season rates. Several items from one cafeteria pay one fee; items from two cafeterias at the same time are two orders and two fees. Your wallet must keep the fee free as a guarantee from ordering until 24 hours after delivery. If you don't pay the rider, the rider can report it and an administrator can move the fee from your wallet to the rider.
 
 ## Delivery areas
 Deliveries go to campus locations (faculties, halls, the library and similar). Customers can save campus delivery addresses on their Profile page or at checkout.

@@ -219,7 +219,7 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
                       <Bike className="h-4 w-4" />
                       Delivery
                       <span className="block text-xs font-normal text-muted">
-                        {formatRs(item.deliveryFrom)} delivery fee
+                        Rider fee from Rs. 10, paid in cash
                       </span>
                     </span>
                   ),

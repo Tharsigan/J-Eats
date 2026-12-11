@@ -167,6 +167,8 @@ export type Order = {
   vendorName?: string;
   lines?: OrderLine[];
   deliveryFee?: number;
+  /** From 11 Dec 2026: deliveryFee is the rider's, paid in cash at the door, and is not part of total. */
+  riderFeeCash?: boolean;
   destination?: string;
   /** Scheduled pickup / delivery time, e.g. "12:30". */
   slot?: string;
@@ -251,6 +253,10 @@ export type CourierJob = {
   createdAt?: string;
   completedAt?: string;
   customerName?: string;
+  /** The customer pays this job's fee to the rider in cash (orders from 11 Dec 2026). */
+  cashFee?: boolean;
+  /** The rider's unpaid-fee report on this job, if any. */
+  feeClaim?: "open" | "approved" | "rejected";
 };
 
 export type InventoryRow = {
@@ -349,9 +355,41 @@ export type PlatformSettings = {
   deliveryTargetMinutes?: number;
   /** Read-only, from the API: "unavailable" (online payments off, the default), "simulated" (tests only) or "payhere". */
   paymentGateway?: "unavailable" | "simulated" | "payhere";
+  /** Rider fee (11 Dec 2026): set by the J Eats admin; picks the fee column. */
+  weatherMode?: WeatherMode;
+  riderFees?: { category: CustomerSubRole; normal: number; rainy: number }[];
+  /** The signed-in customer's rider fee right now (live API). */
+  myRiderFee?: number;
 };
 
-export type Wallet = { userId: string; balance: number; txns: WalletTxn[] };
+export type WeatherMode = "normal" | "rainy";
+
+export type Wallet = {
+  userId: string;
+  balance: number;
+  txns: WalletTxn[];
+  /** Rider fees this wallet guarantees for delivery orders (set aside, not spent). */
+  riderFeeHeld?: number;
+  /** balance - riderFeeHeld: what can be spent now. */
+  available?: number;
+};
+
+/** A rider's report that a customer did not pay the cash fee (GET /api/admin/rider-fee-claims). */
+export type RiderFeeClaim = {
+  id: string;
+  orderId: string;
+  amount: number;
+  status: "open" | "approved" | "rejected";
+  note?: string;
+  courierId: string;
+  courierName?: string;
+  customerId: string;
+  customerName?: string;
+  customerBalance?: number;
+  createdAt?: string;
+  resolvedAt?: string;
+  resolveNote?: string;
+};
 
 // ---------------------------------------------------------------- Joe, the AI assistant (/api/ai)
 /** GET /api/ai/status. noticeAccepted only when signed in. */

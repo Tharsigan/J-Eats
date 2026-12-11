@@ -22,6 +22,8 @@ def jobs_json(rows: list[dict], q=query) -> list[dict]:
     order_ids = tuple({r["order_id"] for r in rows})
     omarks = ", ".join(["%s"] * len(order_ids))
     orders = {o["id"]: o for o in orders_json(q(f"SELECT * FROM orders WHERE id IN ({omarks})", order_ids), q)}
+    claims = {c["order_id"]: c["status"] for c in
+              q(f"SELECT order_id, status FROM rider_fee_claims WHERE order_id IN ({omarks})", order_ids)}
     out = []
     for r in rows:
         order = orders.get(r["order_id"])
@@ -39,6 +41,9 @@ def jobs_json(rows: list[dict], q=query) -> list[dict]:
             "createdAt": iso(r["created_at"]),
             "completedAt": iso(r["completed_at"]),
             "customerName": order["customerName"] if order else None,
+            # The customer pays this job's fee to the rider in cash (orders from 11 Dec 2026).
+            "cashFee": bool(order and order.get("riderFeeCash")),
+            "feeClaim": claims.get(r["order_id"]),
             "order": order,
         }
         out.append({k: v for k, v in job.items() if v is not None})

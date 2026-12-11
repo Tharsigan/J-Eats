@@ -14,6 +14,8 @@ POST /api/courier/withdraw             {amount?} ask for a payout (default: the 
                                        -> {id, amount, status: "pending"}. An admin approves it and the
                                        money leaves the wallet then (routes/finance.py).
 GET  /api/courier/payouts              my payout requests, newest first
+POST /api/courier/jobs/<id>/fee-claim  {note?} the customer didn't pay my cash fee (within 24 hours of
+                                       delivery). A J Eats admin decides (routes/admin_ops.py).
 
 Accepting, declining and losing a job (background.py) each write a job_offers row,
 which GET /api/courier/performance (routes/analytics.py) turns into an acceptance rate.
@@ -39,6 +41,7 @@ from common import (
     utcnow,
 )
 import finance
+import rider_fee
 from db import query, query_one, transaction
 from order_flow import change_status
 from serializers import iso
@@ -275,3 +278,39 @@ def my_payouts():
     rows = query("SELECT * FROM payout_requests WHERE courier_id = %s ORDER BY seq DESC",
                  (current_user()["id"],))
     return jsonify([payout_json(r) for r in rows])
+
+
+@bp.post("/courier/jobs/<job_id>/fee-claim")
+@require_role("courier")
+def fee_claim(job_id: str):
+    """The customer didn't pay the rider's cash fee: ask a J Eats admin to take it from their wallet."""
+    rider = current_user()
+    note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:300] or None
+    with transaction() as tx:
+        job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s AND courier_id = %s FOR UPDATE", (job_id, rider["id"]))
+        if not job or job["status"] != "delivered":
+            return error(409, "You can report an unpaid fee only for a job you delivered.")
+        order = tx.query_one("SELECT * FROM orders WHERE id = %s", (job["order_id"],))
+        if not order or not finance.is_v2(order) or finance.dec(order["delivery_fee"]) <= 0:
+            return error(409, "This delivery has no cash fee to report.")
+        if job["completed_at"] and utcnow() > job["completed_at"] + rider_fee.CLAIM_WINDOW:
+            return error(409, "Unpaid fees must be reported within 24 hours of delivery.")
+        if tx.query_one("SELECT 1 FROM rider_fee_claims WHERE order_id = %s", (order["id"],)):
+            return error(409, "You have already reported this delivery.")
+        cid = new_id("rfc")
+        tx.execute(
+            """INSERT INTO rider_fee_claims (id, order_id, courier_id, customer_id, amount, note, status, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s, 'open', %s)""",
+            (cid, order["id"], rider["id"], order["customer_id"], order["delivery_fee"], note, utcnow()),
+        )
+        fee = rs(order["delivery_fee"])
+        notify(tx, role="admin", title="Rider fee not paid",
+               body=f"{rider['name']} says the customer of {order['id']} didn't pay the {fee} cash fee.",
+               href="/admin/rider-fees", type="rider_fee_claim")
+        notify(tx, user_id=order["customer_id"], title=f"Rider fee for {order['id']}",
+               body=f"Your rider reported that the {fee} delivery fee wasn't paid in cash. A J Eats admin will "
+                    f"review it; if it is approved, {fee} is moved from your wallet to the rider.",
+               href="/customer/wallet", type="rider_fee_claim")
+        log_event(tx, "warn", f"Rider {rider['name']} reported an unpaid {fee} fee on {order['id']} ({cid})")
+        out = _job_out(tx, job_id)
+    return jsonify(out), 201

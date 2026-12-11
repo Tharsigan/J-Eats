@@ -81,6 +81,8 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "lines": olines,
             "total": money(r["total"]),
             "deliveryFee": money(r["delivery_fee"]),
+            # v2 (from 11 Dec 2026): the delivery fee is the rider's, paid in cash at the door, not in total.
+            "riderFeeCash": r.get("money_model") == "v2" and r["fulfillment"] == "delivery",
             "discount": money(r["discount"]) or None,
             "promoCode": r["promo_code"],
             "status": r["status"],

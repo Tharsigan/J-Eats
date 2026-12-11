@@ -11,6 +11,10 @@ GET  /api/admin/settings   (any signed-in user: checkout needs the fee and cash 
 PUT  /api/admin/settings   {deliveryFee, riderPayout, cashCutoffHour, orderingOpen, maxActiveJobsPerRider,
                             acceptTimeoutMinutes?, jobAbandonMinutes?, preorderReminderMinutes?,
                             deliveryTargetMinutes?}
+                            weatherMode? ("normal" | "rainy": picks the rider fee column)
+GET  /api/admin/rider-fee-claims?status=open|approved|rejected   riders' unpaid-fee reports
+POST /api/admin/rider-fee-claims/<id>/approve  {note?}  move the fee: customer's wallet -> rider's earnings
+POST /api/admin/rider-fee-claims/<id>/reject   {note}   nothing moves; the customer's guarantee is freed
 POST /api/admin/reset      refused: the browser demo reset never touches MariaDB
 
 The lists (ledger, logs, orders) take the date filters, paging (?limit=&offset=,
@@ -19,9 +23,11 @@ X-Total-Count header) and ?format=csv described in listing.py.
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
-from common import error, has_column, log_event, money, notify, notify_vendor, rs, settings
+from common import InsufficientFunds, error, has_column, log_event, money, new_id, notify, notify_vendor, rs, settings, utcnow
 import analytics
+import finance
 import payments
+import rider_fee
 from db import query, query_one, transaction
 from listing import csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
 from order_flow import ACTIVE, STATUSES, change_status
@@ -52,6 +58,9 @@ def settings_json(row: dict) -> dict:
         **{name: int(row.get(col, default)) for name, (col, default, _lo, _hi) in TIMINGS.items()},
         # Read-only: how card payments and top-ups are taken (set by PAYMENT_GATEWAY in backend/.env).
         "paymentGateway": payments.gateway(),
+        # Rider fee (11 Dec 2026): paid by the customer to the rider in cash; J Eats takes nothing.
+        "weatherMode": rider_fee.weather(row),
+        "riderFees": rider_fee.table(),
     }
 
 
@@ -261,8 +270,12 @@ def stats():
 @bp.get("/admin/settings")
 @require_auth
 def get_settings():
-    # Read-only for every signed-in user: checkout shows the delivery fee and cash cutoff.
-    return jsonify(settings_json(settings()))
+    # Read-only for every signed-in user: checkout shows the rider fee and cash cutoff.
+    out = settings_json(settings())
+    user = current_user()
+    if user and user["role"] == "customer":
+        out["myRiderFee"] = money(rider_fee.fee_for(user, settings()))
+    return jsonify(out)
 
 
 @bp.put("/admin/settings")
@@ -283,6 +296,9 @@ def save_settings():
     if not 0 <= cutoff <= 23:
         return error(400, "Cash cutoff must be an hour between 0 and 23.")
     open_now = bool(body.get("orderingOpen"))
+    weather = body.get("weatherMode")
+    if weather is not None and weather not in rider_fee.WEATHER:
+        return error(400, "Weather must be normal or rainy.")
     timings = {}
     for name, (col, _default, lo, hi) in TIMINGS.items():
         if body.get(name) is None:
@@ -304,6 +320,10 @@ def save_settings():
                  max_active_jobs_per_rider = VALUES(max_active_jobs_per_rider)""",
             (fee, payout, cutoff, open_now, max_jobs),
         )
+        if weather is not None:
+            tx.execute("UPDATE platform_settings SET weather_mode = %s WHERE id = 1", (weather,))
+            if not before or before.get("weather_mode") != weather:
+                log_event(tx, "ok", f"Rider fees now on {weather} rates")
         if timings:
             tx.execute(f"UPDATE platform_settings SET {', '.join(f'{c} = %s' for c in timings)} WHERE id = 1",
                        tuple(timings.values()))
@@ -315,6 +335,105 @@ def save_settings():
                             f"ordering {'open' if open_now else 'paused'}")
         row = tx.query_one("SELECT * FROM platform_settings WHERE id = 1")
     return jsonify(settings_json(row))
+
+
+# ---------------------------------------------------------------- rider fee complaints
+def claim_json(row: dict) -> dict:
+    return {
+        "id": row["id"], "orderId": row["order_id"], "amount": money(row["amount"]), "status": row["status"],
+        "note": row["note"], "courierId": row["courier_id"], "courierName": row.get("courier_name"),
+        "customerId": row["customer_id"], "customerName": row.get("customer_name"),
+        "customerBalance": money(row["customer_balance"]) if row.get("customer_balance") is not None else None,
+        "createdAt": iso(row["created_at"]), "resolvedAt": iso(row["resolved_at"]), "resolveNote": row["resolve_note"],
+    }
+
+
+_CLAIM_SQL = """SELECT c.*, r.name AS courier_name, u.name AS customer_name, w.balance AS customer_balance
+                  FROM rider_fee_claims c
+                  LEFT JOIN users r ON r.id = c.courier_id
+                  LEFT JOIN users u ON u.id = c.customer_id
+                  LEFT JOIN wallets w ON w.user_id = c.customer_id"""
+
+
+@bp.get("/admin/rider-fee-claims")
+@require_role("admin")
+def rider_fee_claims():
+    status = request.args.get("status")
+    if status in ("open", "approved", "rejected"):
+        rows = query(_CLAIM_SQL + " WHERE c.status = %s ORDER BY c.created_at DESC", (status,))
+    else:
+        rows = query(_CLAIM_SQL + " ORDER BY c.status = 'open' DESC, c.created_at DESC")
+    return jsonify([claim_json(r) for r in rows])
+
+
+def _open_claim(tx, claim_id: str):
+    claim = tx.query_one("SELECT * FROM rider_fee_claims WHERE id = %s FOR UPDATE", (claim_id,))
+    if not claim:
+        return None, error(404, "Report not found.")
+    if claim["status"] != "open":
+        return None, error(409, f"This report was already {claim['status']}.")
+    return claim, None
+
+
+@bp.post("/admin/rider-fee-claims/<claim_id>/approve")
+@require_role("admin")
+def approve_rider_fee_claim(claim_id: str):
+    """The customer didn't pay the rider's cash fee: move it from their wallet to the rider's earnings."""
+    admin = current_user()
+    note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:300] or None
+    try:
+        with transaction() as tx:
+            claim, refusal = _open_claim(tx, claim_id)
+            if refusal:
+                return refusal
+            amount, oid = finance.dec(claim["amount"]), claim["order_id"]
+            names = {u["id"]: u["name"] for u in tx.query("SELECT id, name FROM users WHERE id IN (%s, %s)",
+                                                            (claim["customer_id"], claim["courier_id"]))}
+            order = tx.query_one("SELECT vendor_id FROM orders WHERE id = %s", (oid,)) or {}
+            link = dict(vendor_id=order.get("vendor_id"), order_id=oid, ref=oid, method="internal")
+            # One balanced journal, wallet to wallet; J Eats neither takes nor adds anything.
+            with finance.journal(tx, f"rider-fee-claim:{oid}", "rider_fee_claim", order_id=oid, created_by=admin["id"]):
+                finance.wallet(tx, claim["customer_id"], "debit", amount, label=f"Rider fee not paid in cash · {oid}",
+                               kind="payment", user_id=claim["customer_id"],
+                               party=names.get(claim["courier_id"], "Rider"), **link)
+                finance.wallet(tx, claim["courier_id"], "credit", amount, label=f"Unpaid cash fee recovered · {oid}",
+                               kind="rider_earning", wallet_kind="earning", ledger_type="payout",
+                               user_id=claim["courier_id"], party=names.get(claim["customer_id"], "Customer"), **link)
+            tx.execute("""UPDATE rider_fee_claims SET status = 'approved', resolved_at = %s, resolved_by = %s,
+                          resolve_note = %s WHERE id = %s""", (utcnow(), admin["id"], note, claim_id))
+            notify(tx, user_id=claim["courier_id"], title=f"Fee recovered · {oid}",
+                   body=f"{rs(amount)} from the customer's wallet is now in your earnings.", href="/courier/earnings",
+                   type="rider_fee_claim")
+            notify(tx, user_id=claim["customer_id"], title=f"Rider fee taken from your wallet · {oid}",
+                   body=f"{rs(amount)} was moved to your rider because the cash fee wasn't paid.",
+                   href="/customer/wallet", type="rider_fee_claim")
+            log_event(tx, "warn", f"Admin {admin['name']} approved rider fee report {claim_id}: {rs(amount)} for {oid}")
+            row = tx.query_one(_CLAIM_SQL + " WHERE c.id = %s", (claim_id,))
+    except InsufficientFunds:
+        return error(409, "The customer's wallet doesn't hold the fee any more. The report stays open.")
+    return jsonify(claim_json(row))
+
+
+@bp.post("/admin/rider-fee-claims/<claim_id>/reject")
+@require_role("admin")
+def reject_rider_fee_claim(claim_id: str):
+    admin = current_user()
+    note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:300]
+    if not note:
+        return error(400, "Say why the report is rejected.")
+    with transaction() as tx:
+        claim, refusal = _open_claim(tx, claim_id)
+        if refusal:
+            return refusal
+        tx.execute("""UPDATE rider_fee_claims SET status = 'rejected', resolved_at = %s, resolved_by = %s,
+                      resolve_note = %s WHERE id = %s""", (utcnow(), admin["id"], note, claim_id))
+        notify(tx, user_id=claim["courier_id"], title=f"Fee report declined · {claim['order_id']}",
+               body=f"J Eats admin: {note}", href="/courier/jobs", type="rider_fee_claim")
+        notify(tx, user_id=claim["customer_id"], title=f"Rider fee report closed · {claim['order_id']}",
+               body="Nothing was taken from your wallet.", href="/customer/wallet", type="rider_fee_claim")
+        log_event(tx, "info", f"Admin {admin['name']} rejected rider fee report {claim_id}: {note}")
+        row = tx.query_one(_CLAIM_SQL + " WHERE c.id = %s", (claim_id,))
+    return jsonify(claim_json(row))
 
 
 @bp.post("/admin/reset")

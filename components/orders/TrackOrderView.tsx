@@ -131,6 +131,9 @@ export function TrackOrderView() {
                 {order.slot ? `Slot ${order.slot} · ` : ""}
                 Paid by {order.payment} · {paymentLabel(order)}
               </p>
+              {order.riderFeeCash && !!order.deliveryFee && (
+                <p className="mt-1 text-sm font-semibold">Pay your rider {formatRs(order.deliveryFee)} in cash at the door.</p>
+              )}
             </div>
           </div>
           {order.status === "cancelled" ? (

@@ -161,7 +161,7 @@ export default function AdminHome() {
             Ordering · {settings?.orderingOpen === false ? "Paused" : "Open"}
           </Badge>
           <p className="mt-2 text-sm text-muted">
-            Delivery fee {formatRs(settings?.deliveryFee ?? 0)} · rider payout {formatRs(settings?.riderPayout ?? 0)} · cash until{" "}
+            Rider fees on {settings?.weatherMode === "rainy" ? "rainy" : "normal"} rates, paid in cash · J Eats takes nothing · cash until{" "}
             {settings?.cashCutoffHour ?? 11}:00
           </p>
           {paymentMode(settings) === "payhere" ? (

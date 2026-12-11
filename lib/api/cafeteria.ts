@@ -233,7 +233,9 @@ export async function advanceOrder(id: string, next?: OrderStatus): Promise<Orde
           id: uid("job"),
           from: order.vendorName ?? "Campus vendor",
           to: order.destination ?? "Campus pickup zone",
-          payout: db.settings.riderPayout,
+          // From 11 Dec 2026 the rider's pay is the customer's cash fee, not a J Eats payout.
+          payout: order.riderFeeCash ? (order.deliveryFee ?? 0) : db.settings.riderPayout,
+          cashFee: order.riderFeeCash,
           distanceM: 350 + Math.floor(Math.random() * 700),
           items: order.items.reduce((n, i) => n + i.qty, 0),
           status: "open",

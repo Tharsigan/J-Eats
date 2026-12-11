@@ -249,8 +249,16 @@ def refund_order(tx, order: dict) -> None:
     notifier.email_refund(tx, order, total)
 
 
+def is_v2(order: dict) -> bool:
+    """Orders placed under the 11 Dec 2026 rules: the rider fee is the rider's cash (not in
+    orders.total) and any promo discount is the cafeteria's own."""
+    return order.get("money_model") == "v2"
+
+
 def subtotal(order: dict) -> Decimal:
     """Food subtotal: what the cafeteria sold, before the delivery fee and discount."""
+    if is_v2(order):
+        return dec(order["total"]) + dec(order["discount"])
     return dec(order["total"]) - dec(order["delivery_fee"]) + dec(order["discount"])
 
 
@@ -287,7 +295,9 @@ def order_delivered(tx, order: dict) -> None:
     party = _names(tx, order["customer_id"]).get(order["customer_id"], "Customer")
     link = dict(user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"], ref=order["id"])
     cash = order["payment_method"] == "cash"
-    food = subtotal(order)
+    # v1: the cafeteria gets the full food price and J Eats funded any discount.
+    # v2: the cafeteria funds its own promo, so it gets food minus discount (= the order total).
+    food = subtotal(order) - (dec(order["discount"]) if is_v2(order) else 0)
     fee = commission(order, rate)
     with journal(tx, f"deliver:{order['id']}", "delivery", order_id=order["id"]):
         # Platform rows first, then the cafeteria's: every money change locks

@@ -7,7 +7,7 @@ last_verified: 2026-12-09
 ---
 
 ## What the wallet is
-Every account has a J-Eats wallet in rupees. Customers use it to pay for orders and support fundraising stalls. Riders receive their delivery earnings in it.
+Every account has a J-Eats wallet in rupees. Customers use it to pay for orders and support fundraising stalls. For delivery orders the wallet must keep the rider fee free as a guarantee until 24 hours after delivery; the Wallet page shows how much is set aside. Riders are paid their fee in cash; their wallet receives a fee only when an administrator approves an unpaid-fee report.
 
 ## Topping up
 Open Wallet (/customer/wallet), enter an amount between Rs. 100 and Rs. 50,000 and pay by card. The balance updates when the payment succeeds.

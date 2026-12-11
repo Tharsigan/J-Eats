@@ -1,5 +1,6 @@
 "use client";
 
+import { PromoCodes } from "@/components/finance/PromoCodes";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -7,21 +8,16 @@ import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import {
   approvePayout,
-  createPromo,
   getFinanceSummary,
   listPayouts,
-  listPromos,
   listSettlements,
   listVendorFinance,
   reconcileLedger,
   rejectPayout,
   setCommission,
   settleVendor,
-  updatePromo,
   type FinanceRange,
   type PayoutRequest,
-  type Promo,
-  type PromoKind,
   type ReconcileResult,
   type VendorFinance,
 } from "@/lib/api/finance";
@@ -76,10 +72,12 @@ function Summary() {
             <StatCard label="Rider payouts waiting" value={formatRs(s.pending.payoutAmount)} hint={`${s.pending.payoutRequests} request${s.pending.payoutRequests === 1 ? "" : "s"}`} />
           </div>
           <Card className="grid gap-2 text-sm sm:grid-cols-3">
-            <p className="flex justify-between gap-2"><span className="text-muted">Discounts given</span><span>{formatRs(s.discounts)}</span></p>
+            <p className="flex justify-between gap-2"><span className="text-muted">Discounts J Eats funded (older orders)</span><span>{formatRs(s.discounts)}</span></p>
+            <p className="flex justify-between gap-2"><span className="text-muted">Discounts cafeterias gave</span><span>{formatRs(s.cafeteriaDiscounts ?? 0)}</span></p>
+            <p className="flex justify-between gap-2"><span className="text-muted">Rider fees paid in cash (not J Eats money)</span><span>{formatRs(s.riderFeesCash ?? 0)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Refunds</span><span>{formatRs(s.refunds)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Wallet top-ups</span><span>{formatRs(s.topups)}</span></p>
-            <p className="flex justify-between gap-2"><span className="text-muted">Delivery fees collected for riders</span><span>{formatRs(s.deliveryFees)}</span></p>
+            <p className="flex justify-between gap-2"><span className="text-muted">Delivery fees collected (older orders)</span><span>{formatRs(s.deliveryFees)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Rider earnings</span><span>{formatRs(s.riderEarnings)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Rider withdrawals paid</span><span>{formatRs(s.withdrawals)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Stall donations</span><span>{formatRs(s.donations)}</span></p>
@@ -358,152 +356,8 @@ function Cafeterias() {
 }
 
 // ---------------------------------------------------------------- promo codes
-const KINDS: { id: PromoKind; label: string }[] = [
-  { id: "percent", label: "Percent off" },
-  { id: "fixed", label: "Rupees off" },
-  { id: "free_delivery", label: "Free delivery" },
-];
-
-function describe(p: Promo) {
-  const off = p.kind === "percent" ? `${p.value}% off${p.maxDiscount ? ` (max ${formatRs(p.maxDiscount)})` : ""}` : p.kind === "fixed" ? `${formatRs(p.value)} off` : "Free delivery";
-  const rules = [
-    p.minSubtotal ? `min ${formatRs(p.minSubtotal)}` : "",
-    p.firstOrderOnly ? "first order only" : "",
-    p.perUserLimit ? `${p.perUserLimit} per customer` : "",
-    p.maxUses ? `${p.maxUses} uses in total` : "",
-    p.endsAt ? `ends ${formatWhen(p.endsAt)}` : "",
-  ].filter(Boolean);
-  return [off, ...rules].join(" · ");
-}
-
-const EMPTY_PROMO = { code: "", description: "", kind: "percent" as PromoKind, value: 10, maxDiscount: "", minSubtotal: 0, firstOrderOnly: false, maxUses: "", endsAt: "" };
-
 function Promos() {
-  const { data: promos } = useApi(listPromos);
-  const [form, setForm] = useState(EMPTY_PROMO);
-  const [open, setOpen] = useState(false);
-  const { busy, error, message, run } = useAction();
-  const set = <K extends keyof typeof EMPTY_PROMO>(k: K, v: (typeof EMPTY_PROMO)[K]) => setForm((f) => ({ ...f, [k]: v }));
-
-  async function create() {
-    const made = await run(
-      "create",
-      () =>
-        createPromo({
-          code: form.code.trim().toUpperCase(),
-          description: form.description.trim(),
-          kind: form.kind,
-          value: form.kind === "free_delivery" ? 0 : Number(form.value),
-          maxDiscount: form.kind === "percent" && form.maxDiscount ? Number(form.maxDiscount) : null,
-          minSubtotal: Number(form.minSubtotal) || 0,
-          firstOrderOnly: form.firstOrderOnly,
-          maxUses: form.maxUses ? Number(form.maxUses) : null,
-          endsAt: form.endsAt ? new Date(`${form.endsAt}T23:59:00`).toISOString() : null,
-        }),
-      (p) => `${p.code} created. Customers can use it at checkout now.`,
-    );
-    if (made) {
-      setForm(EMPTY_PROMO);
-      setOpen(false);
-    }
-  }
-
-  return (
-    <Card id="promos">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">Promo codes</h2>
-        <Button size="sm" onClick={() => setOpen((v) => !v)}>
-          {open ? "Close form" : "+ New promo code"}
-        </Button>
-      </div>
-      {open && (
-        <form
-          className="mt-3 grid gap-3 sm:grid-cols-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void create();
-          }}
-        >
-          <label className="text-sm font-semibold">
-            Code
-            <input className="field mt-1 uppercase" required maxLength={20} value={form.code} onChange={(e) => set("code", e.target.value.replace(/[^a-zA-Z0-9]/g, ""))} />
-          </label>
-          <label className="text-sm font-semibold">
-            Kind
-            <select className="field mt-1" value={form.kind} onChange={(e) => set("kind", e.target.value as PromoKind)}>
-              {KINDS.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-semibold sm:col-span-2">
-            Description customers see
-            <input className="field mt-1" required maxLength={160} value={form.description} onChange={(e) => set("description", e.target.value)} />
-          </label>
-          {form.kind !== "free_delivery" && (
-            <label className="text-sm font-semibold">
-              {form.kind === "percent" ? "Percent off" : "Rupees off"}
-              <input className="field mt-1" type="number" min={1} max={form.kind === "percent" ? 100 : undefined} value={form.value} onChange={(e) => set("value", Number(e.target.value))} />
-            </label>
-          )}
-          {form.kind === "percent" && (
-            <label className="text-sm font-semibold">
-              Max discount (Rs., optional)
-              <input className="field mt-1" type="number" min={1} value={form.maxDiscount} onChange={(e) => set("maxDiscount", e.target.value)} />
-            </label>
-          )}
-          <label className="text-sm font-semibold">
-            Minimum meal subtotal (Rs.)
-            <input className="field mt-1" type="number" min={0} value={form.minSubtotal} onChange={(e) => set("minSubtotal", Number(e.target.value))} />
-          </label>
-          <label className="text-sm font-semibold">
-            Total uses allowed (optional)
-            <input className="field mt-1" type="number" min={1} value={form.maxUses} onChange={(e) => set("maxUses", e.target.value)} />
-          </label>
-          <label className="text-sm font-semibold">
-            Last day (optional)
-            <input className="field mt-1" type="date" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} />
-          </label>
-          <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" checked={form.firstOrderOnly} onChange={(e) => set("firstOrderOnly", e.target.checked)} />
-            First order only
-          </label>
-          <div className="sm:col-span-2">
-            <Button type="submit" disabled={busy === "create"}>
-              {busy === "create" ? "Saving…" : "Create promo code"}
-            </Button>
-          </div>
-        </form>
-      )}
-      <Notes error={error} message={message} />
-      <div className="mt-3">
-        {promos?.length === 0 && <p className="text-sm text-muted">No promo codes yet.</p>}
-        {(promos ?? []).map((p) => (
-          <div key={p.code} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3 first:border-t-0">
-            <div>
-              <p className="font-semibold">
-                {p.code} {p.active ? <Badge tone="soft">Active</Badge> : <Badge tone="muted">Off</Badge>}
-              </p>
-              <p className="text-sm">{p.description}</p>
-              <p className="text-xs text-muted">
-                {describe(p)} · used {p.uses} time{p.uses === 1 ? "" : "s"}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant={p.active ? "outline" : "soft"}
-              disabled={!!busy}
-              onClick={() => void run(p.code, () => updatePromo(p.code, { active: !p.active }), `${p.code} ${p.active ? "turned off" : "turned on"}.`)}
-            >
-              {p.active ? "Turn off" : "Turn on"}
-            </Button>
-          </div>
-        ))}
-      </div>
-    </Card>
-  );
+  return <PromoCodes scope="admin" />;
 }
 
 export default function FinancePage() {

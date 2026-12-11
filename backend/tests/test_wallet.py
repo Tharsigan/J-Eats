@@ -29,7 +29,8 @@ def test_top_up_limits(client, customer_headers):
 
 def test_new_user_without_a_wallet_starts_at_zero(client, sql):
     h = {"Authorization": "Bearer " + login(client, "cafeteria", "canteen@sjp.ac.lk").get_json()["token"]}
-    assert client.get("/api/wallet", headers=h).get_json() == {"userId": "u_caf", "balance": 0, "txns": []}
+    assert client.get("/api/wallet", headers=h).get_json() == {"userId": "u_caf", "balance": 0, "txns": [],
+                                                                    "riderFeeHeld": 0, "available": 0}
 
 
 def test_stalls_and_support(client, customer_headers, sql):
