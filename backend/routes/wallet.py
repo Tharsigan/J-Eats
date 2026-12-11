@@ -69,7 +69,7 @@ def get_wallet():
 
 
 @bp.post("/wallet/topup")
-@require_auth
+@require_role("customer")
 def top_up():
     body = request.get_json(silent=True) or {}
     amount = _amount(body)
@@ -218,12 +218,15 @@ def support_stall(stall_id: str):
                 return error(404, "Stall not found.")
             if not stall_open(stall, local_now().date()):
                 return error(409, f"{stall['name']} is closed and no longer takes contributions.")
+            # Lock the wallet BEFORE reading what it holds for rider fees: an order placed in
+            # between waits for this lock, so the hold we read can't go stale (audit, 11 Dec 2026).
+            bal = finance.dec(lock_wallet(tx, user["id"])["balance"])
             held = rider_fee.reserved(tx.query_one, user["id"], utcnow())
-            if held:
-                bal = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s FOR UPDATE", (user["id"],))
-                if finance.dec(bal["balance"] if bal else 0) - held < amount:
+            if bal - held < amount:
+                if held:
                     return error(402, f"{rs(held)} of your wallet is set aside for rider fees on your deliveries. "
                                       "Top up or wait until those orders are done.")
+                raise InsufficientFunds()
             link = dict(user_id=user["id"], stall_id=stall["id"], method="wallet")
             finance.wallet(tx, user["id"], "debit", amount, label=f"Stall support · {stall['name']}", kind="donation",
                            ref=stall["id"], **link)

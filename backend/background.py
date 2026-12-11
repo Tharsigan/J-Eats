@@ -93,10 +93,12 @@ def reopen_abandoned_jobs(now: datetime) -> list[str]:
     reopened = []
     for row in rows:
         with transaction() as tx:
+            # Order first, then the job: the lock order every cancel and rider action uses.
+            peek = tx.query_one("SELECT order_id FROM courier_jobs WHERE id = %s", (row["id"],))
+            order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (peek["order_id"],)) if peek else None
             job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s FOR UPDATE", (row["id"],))
             if not job or job["status"] != "accepted" or job["accepted_at"] > now - timedelta(minutes=limit):
                 continue
-            order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
             rider_id = job["courier_id"]
             tx.execute("UPDATE courier_jobs SET status = 'open', courier_id = NULL, accepted_at = NULL WHERE id = %s", (job["id"],))
             # The rider who let it go is not offered the same job again.

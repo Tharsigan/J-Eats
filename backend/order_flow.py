@@ -138,6 +138,11 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
         payment_status = _release(tx, order, actor)
         if job and job["status"] != "delivered":
             tx.execute("UPDATE courier_jobs SET status = 'cancelled' WHERE id = %s", (job["id"],))
+            if job["courier_id"] and job["status"] in ("accepted", "picked"):
+                # The rider who took the job hears about it straight away.
+                notify(tx, user_id=job["courier_id"], title=f"Delivery cancelled · {order['id']}",
+                       body=f"{order['id']} was cancelled: {cancel_reason}. You don't need to collect or deliver it.",
+                       href="/courier/jobs", type="job_cancelled")
     elif target == "ready" and order["fulfillment"] == "delivery" and not job:
         _open_job(tx, order, now)
     elif target == "out_for_delivery":

@@ -132,7 +132,7 @@ export default function OrdersPage() {
                       className="text-brand hover:underline"
                       onClick={() => void getReceipt(o.id).then((t) => downloadText(`receipt-${o.id}.txt`, t))}
                     >
-                      {o.paymentStatus === "pending" ? "Pay on pickup" : "Paid"} · RC-{o.id.slice(3)} ↓
+                      {o.paymentStatus === "pending" ? (o.fulfillment === "delivery" ? "Pay on delivery" : "Pay on pickup") : "Paid"} · RC-{o.id.slice(3)} ↓
                     </button>
                   )}
                 </td>

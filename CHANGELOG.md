@@ -10,6 +10,16 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Fixed (refund, wallet and settlement audit, 11 Dec 2026)
+- A stall donation racing a delivery order could spend the rider fee the wallet
+  was holding. The donation now locks the wallet before it reads the hold.
+- Rider actions (accept, pickup, complete) and the abandoned-job sweep lock the
+  order before the job, the same order a cancel uses, so they can no longer
+  deadlock with a cafeteria or admin cancel.
+- A rider whose accepted job is cancelled now gets a notification.
+- Only customers can top up a wallet.
+- Delivery cash orders say "Pay on delivery" instead of "Pay on pickup".
+
 ### Changed
 - **Rider fee is the rider's cash; J Eats takes and pays nothing** (owner's
   decisions, 11 Dec 2026, migration 015). New delivery orders (money_model v2)

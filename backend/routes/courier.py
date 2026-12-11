@@ -64,6 +64,16 @@ def _is_online(user_id: str, q=query_one) -> bool:
     return bool(row["is_online"]) if row else True
 
 
+def _lock_job_and_order(tx, job_id: str, courier_id: str | None = None):
+    """Lock the job's order, then the job: the same order a cancel uses (orders -> courier_jobs),
+    so a rider and a kitchen acting at once wait for each other instead of deadlocking."""
+    peek = tx.query_one("SELECT order_id FROM courier_jobs WHERE id = %s", (job_id,))
+    order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (peek["order_id"],)) if peek else None
+    sql = "SELECT * FROM courier_jobs WHERE id = %s" + (" AND courier_id = %s" if courier_id else "") + " FOR UPDATE"
+    job = tx.query_one(sql, (job_id, courier_id) if courier_id else (job_id,))
+    return job, order
+
+
 @bp.get("/courier/jobs")
 @require_role("courier")
 def list_jobs():
@@ -110,7 +120,7 @@ def accept_job(job_id: str):
         )["n"]
         if active >= settings(tx)["max_active_jobs_per_rider"]:
             return error(409, "Finish your active delivery before accepting another job.")
-        job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s FOR UPDATE", (job_id,))
+        job, order = _lock_job_and_order(tx, job_id)
         if not job or job["status"] != "open":
             return error(409, "This job was already taken by another rider.")
         now = utcnow()
@@ -118,7 +128,6 @@ def accept_job(job_id: str):
                    (rider["id"], now, job_id))
         tx.execute("INSERT INTO job_offers (job_id, courier_id, response, created_at) VALUES (%s, %s, 'accepted', %s)",
                    (job_id, rider["id"], now))
-        order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
         if order:
             tx.execute("UPDATE orders SET courier_id = %s WHERE id = %s", (rider["id"], order["id"]))
             notify(tx, user_id=order["customer_id"], title=f"Rider assigned · {order['id']}",
@@ -152,10 +161,9 @@ def decline_job(job_id: str):
 def pick_up(job_id: str):
     rider = current_user()
     with transaction() as tx:
-        job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s AND courier_id = %s FOR UPDATE", (job_id, rider["id"]))
+        job, order = _lock_job_and_order(tx, job_id, rider["id"])
         if not job or job["status"] != "accepted":
             return error(409, "Accept the job before picking it up.")
-        order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
         if order:
             change_status(tx, order, "out_for_delivery", actor_of(rider),
                           denied="Wait for the kitchen to mark the order ready.")
@@ -191,10 +199,9 @@ def complete(job_id: str):
     rider = current_user()
     code = str((request.get_json(silent=True) or {}).get("code") or "").strip()
     with transaction() as tx:
-        job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s AND courier_id = %s FOR UPDATE", (job_id, rider["id"]))
+        job, order = _lock_job_and_order(tx, job_id, rider["id"])
         if not job or job["status"] != "picked":
             return error(409, "Pick up the order before marking it delivered.")
-        order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
         refusal = _check_handover(tx, job, order, code, rider) if order and order["handover_code"] else None
         if refusal is None and order:
             change_status(tx, order, "delivered", actor_of(rider))
