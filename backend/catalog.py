@@ -180,7 +180,7 @@ def find_items(q, *, text: str | None = None, category: str | None = None, max_p
 
     where, params = [], []
     if available_only:
-        where.append("m.available = TRUE AND m.stock > 0 AND v.open_now = TRUE")
+        where.append("m.available = TRUE AND m.stock > 0 AND v.open_now = TRUE AND v.archived_at IS NULL")
     if text:
         words = [w for w in str(text).lower().split() if w][:6]
         for w in words:

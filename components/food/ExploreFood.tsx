@@ -13,7 +13,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-const CATEGORIES = ["All food", "Rice & Curry", "Burgers", "Pizza", "Snacks", "Drinks"];
+const CATEGORIES = ["All food", "Rice & Curry", "Kottu", "South Indian", "Buns", "Snacks", "Drinks", "Burgers", "Pizza"];
 const QUICK = ["Under Rs. 1,500", "4.5+ stars", "Open now", "In stock"] as const;
 type Quick = (typeof QUICK)[number];
 const SORTS = {
@@ -30,7 +30,7 @@ function matchesCategory(m: MenuItem, cat: string) {
   const c = m.category.toLowerCase();
   const name = m.name.toLowerCase();
   if (cat === "Drinks") return c === "cool down" || c === "drinks" || /chocolate|juice|tea|coffee|shake/.test(name);
-  if (cat === "Snacks") return ["quick bite", "snacks", "breakfast"].includes(c);
+  if (cat === "Snacks") return ["quick bite", "snacks", "breakfast", "desserts"].includes(c);
   if (cat === "Burgers") return c.includes("burger") || name.includes("burger");
   if (cat === "Pizza") return c.includes("pizza") || name.includes("pizza");
   return m.category === cat;

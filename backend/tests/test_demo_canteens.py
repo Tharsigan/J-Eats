@@ -1,0 +1,178 @@
+"""The eight demo canteens (backend/demo_canteens.py) and migration 019 (vendors.archived_at).
+
+The script replaces the old demo cafeterias with eight canteens, each with its
+own sign-in account and menu. Old cafeterias are retired (hidden), never
+deleted, so orders, payments and ledger rows keep working.
+"""
+import pytest
+
+import demo_canteens as demo
+import migrate
+from conftest import SERVER, TEST_DB, login
+
+EIGHT = {"Open Canteen", "Raahula Canteen", "Aluth Kalekade Canteen", "Gym Canteen", "Sky Canteen", "Walla Canteen",
+         "Suziko", "Green Cafe Canteen"}
+OLD = {"Central Canteen", "Faculty Café", "The Burger Lab", "Slice Society", "Green Bowl Café"}
+
+
+def _money():
+    import pymysql
+
+    conn = pymysql.connect(**SERVER, database=TEST_DB, charset="utf8mb4")
+    try:
+        return migrate.money_snapshot(conn)
+    finally:
+        conn.close()
+
+
+@pytest.fixture()
+def setup(app):
+    """Run the demo canteen setup once on the fresh test database; returns its report."""
+    from db import transaction
+
+    with app.app_context():
+        with transaction() as tx:
+            return demo.apply(tx, log=lambda _m: None)
+
+
+def _menu(sql, vendor_id):
+    return {r["name"]: int(r["price"]) for r in sql("SELECT name, price FROM menu_items WHERE vendor_id = %s", (vendor_id,))}
+
+
+def _auth(client, identifier):
+    res = login(client, "cafeteria", identifier)
+    assert res.status_code == 200, res.get_json()
+    return {"Authorization": f"Bearer {res.get_json()['token']}"}
+
+
+def test_migration_019_only_adds_a_column(app, sql):
+    assert sql("SELECT COUNT(*) n FROM vendors WHERE archived_at IS NOT NULL")[0]["n"] == 0
+    assert sql("SELECT status FROM schema_migrations WHERE version = 19") == [{"status": "applied"}]
+
+
+def test_exactly_the_eight_canteens_are_listed(client, setup, sql):
+    names = {v["name"] for v in client.get("/api/vendors").get_json()}
+    assert names == EIGHT
+    assert set(setup["retired"]) == OLD
+    # Retired, not deleted: the rows and their history are still there.
+    assert {r["name"] for r in sql("SELECT name FROM vendors WHERE archived_at IS NOT NULL")} == OLD
+    assert sql("SELECT vendor_id FROM orders WHERE id = 'JE-1042'") == [{"vendor_id": "v_cc"}]
+    assert client.get("/api/vendors/v_cc").status_code == 200  # order history can still show the name
+
+
+def test_customer_menu_shows_only_the_eight_canteens_food(client, setup, sql):
+    menu = client.get("/api/menu").get_json()
+    assert {m["vendorId"] for m in menu} == set(demo.CANTEEN_IDS)
+    assert len(menu) == sum(len(items) for items in demo.MENUS.values()) == 100
+    # Old items are hidden and can't be ordered, but still open from order history.
+    assert sql("SELECT COUNT(*) n FROM menu_items WHERE vendor_id = 'v_cc' AND available = TRUE")[0]["n"] == 0
+    assert client.get("/api/menu/m_kottu").status_code == 200
+    assert all(m["vendorId"] in demo.CANTEEN_IDS for m in client.get("/api/menu/m_open_rolls/related").get_json())
+
+
+def test_standard_menus_and_prices(setup, sql):
+    standard = {"Chicken Rice": 250, "Fish Rice (Malu Rice)": 120, "Egg Rice": 130, "Vegetable Rice": 90, "Sawan": 1000,
+                "Bun": 40, "Egg Bun": 80, "Plain Tea": 30, "Ginger Tea": 40, "Rolls": 100}
+    for vid in ("v_open", "v_raahula", "v_aluth"):
+        assert _menu(sql, vid) == {**standard, "Indiappa (String Hoppers)": 100}
+    assert _menu(sql, "v_gym") == standard  # no Indiappa at Gym Canteen
+
+
+def test_sky_and_walla_are_ten_rupees_more(setup, sql):
+    walla = _menu(sql, "v_walla")
+    assert walla == {n: p + 10 for n, p in _menu(sql, "v_gym").items()}
+    assert walla["Chicken Rice"] == 260 and walla["Fish Rice (Malu Rice)"] == 130 and walla["Rolls"] == 110
+    sky = _menu(sql, "v_sky")
+    extra = {"Plain Bun", "Fish Bun", "Vegetable Bun", "Curry Bun"}
+    assert {k: v for k, v in sky.items() if k not in extra} == {k: v for k, v in walla.items() if k != "Bun"}
+    assert sky["Plain Bun"] == walla["Bun"] == 50
+    assert {"Egg Bun", "Fish Bun", "Vegetable Bun", "Curry Bun", "Plain Bun"} <= set(sky)
+    assert (sky["Fish Bun"], sky["Vegetable Bun"], sky["Curry Bun"], sky["Egg Bun"]) == (90, 70, 80, 90)
+
+
+def test_suziko_is_a_different_premium_menu(setup, sql):
+    suziko = _menu(sql, "v_suziko")
+    assert {"Idli", "Dosa", "Masala Dosa", "Parotta", "Roti", "Egg Bun", "Fish Bun", "Curry Bun", "Vegetable Bun",
+            "Chicken Sandwich", "Ice Cream", "Rolls", "Plain Tea", "Ginger Tea"} <= set(suziko)
+    assert not {"Chicken Rice", "Egg Rice", "Vegetable Rice", "Sawan"} & set(suziko)
+    standard = _menu(sql, "v_open")
+    for name in ("Egg Bun", "Rolls", "Plain Tea", "Ginger Tea"):
+        assert suziko[name] == standard[name] + 20
+    assert suziko["Rolls"] == 120
+
+
+def test_green_cafe_menu(setup, sql):
+    green = _menu(sql, "v_green")
+    assert {"Chicken Kottu", "Cheese Kottu", "Vegetable Cheese Kottu", "Vegetable Kottu", "Egg Kottu", "Sawan",
+            "Chicken Rice", "Egg Rice", "Vegetable Rice", "Fish Rice", "Rolls", "Plain Tea", "Ginger Tea"} <= set(green)
+    assert not any("mutton" in n.lower() or "beef" in n.lower() for n in green)
+    standard = _menu(sql, "v_open")
+    assert green["Chicken Rice"] > standard["Chicken Rice"] and green["Rolls"] > 110  # premium
+
+
+def test_every_canteen_has_rolls(setup, sql):
+    rolls = {r["vendor_id"]: int(r["price"]) for r in sql("SELECT vendor_id, price FROM menu_items WHERE name = 'Rolls'")}
+    assert rolls == {"v_open": 100, "v_raahula": 100, "v_aluth": 100, "v_gym": 100, "v_sky": 110, "v_walla": 110,
+                     "v_suziko": 120, "v_green": 150}
+
+
+def test_all_eight_accounts_sign_in_with_their_username(client, setup, sql):
+    hashes = set()
+    for c in demo.CANTEENS:
+        h = _auth(client, c.username)
+        vendor = client.get("/api/cafeteria/vendor", headers=h).get_json()
+        assert vendor["id"] == c.id and vendor["name"] == c.name
+        [row] = sql("SELECT password_hash, role, vendor_id FROM users WHERE id = %s", (demo.user_id(c),))
+        assert row["role"] == "cafeteria" and row["vendor_id"] == c.id
+        assert "demo123" not in row["password_hash"] and row["password_hash"].split(":")[0] in ("pbkdf2", "scrypt")
+        hashes.add(row["password_hash"])
+    assert len(hashes) == 8  # each with its own salt
+    assert login(client, "cafeteria", "opencanteen", password="wrong").status_code == 401
+
+
+def test_a_canteen_manages_only_its_own_food(client, setup, sql):
+    h = _auth(client, "opencanteen")
+    mine = {m["id"] for m in client.get("/api/cafeteria/menu", headers=h).get_json()}
+    assert mine == {demo.item_id("v_open", f) for f in demo.MENUS["v_open"]}
+    assert client.patch("/api/cafeteria/inventory/m_sky_rolls", json={"price": 1}, headers=h).status_code == 404
+    assert client.patch("/api/cafeteria/inventory/m_open_rolls", json={"price": 105}, headers=h).status_code == 200
+    assert _menu(sql, "v_sky")["Rolls"] == 110
+
+
+def test_old_cafeteria_accounts_are_suspended_unless_orders_are_open(client, setup):
+    assert login(client, "cafeteria", "cafe@sjp.ac.lk").status_code == 403
+    # Central Canteen still has two open orders, so its account stays usable to finish them.
+    assert "canteen@sjp.ac.lk" in " ".join(setup["kept_for_open_orders"])
+    assert login(client, "cafeteria", "canteen@sjp.ac.lk").status_code == 200
+
+
+def test_running_again_changes_nothing_and_keeps_edits(app, setup, sql):
+    from db import transaction
+
+    sql("UPDATE menu_items SET price = 260 WHERE id = 'm_open_chicken_rice'")
+    before = sql("SELECT COUNT(*) n FROM menu_items")[0]["n"], sql("SELECT COUNT(*) n FROM users")[0]["n"]
+    with app.app_context():
+        with transaction() as tx:
+            again = demo.apply(tx, log=lambda _m: None)
+    assert again["vendors_added"] == again["users_added"] == again["retired"] == [] and again["items_added"] == 0
+    assert (sql("SELECT COUNT(*) n FROM menu_items")[0]["n"], sql("SELECT COUNT(*) n FROM users")[0]["n"]) == before
+    assert _menu(sql, "v_open")["Chicken Rice"] == 260
+    with app.app_context():
+        from db import query
+        assert demo.check(query) == []
+
+
+def test_no_money_table_changes(app):
+    from db import transaction
+
+    before = _money()
+    with app.app_context():
+        with transaction() as tx:
+            demo.apply(tx, log=lambda _m: None)
+    assert _money() == before
+
+
+def test_photos_point_at_bundled_files(setup, sql):
+    for r in sql("SELECT image_url FROM menu_items WHERE vendor_id IN ('v_open', 'v_suziko', 'v_green')"):
+        url = r["image_url"]
+        assert url is None or (url.startswith("/images/menu/") and (demo.PHOTO_DIR / url.rsplit("/", 1)[1]).is_file())

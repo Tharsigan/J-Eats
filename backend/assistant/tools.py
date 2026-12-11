@@ -284,7 +284,7 @@ def _get_menu_items(user, a):
 
 
 def _list_cafeterias(user, a):
-    rows = query("SELECT * FROM vendors ORDER BY name")
+    rows = query("SELECT * FROM vendors WHERE archived_at IS NULL ORDER BY name")
     queues = live_queues(query, rows)
     out = [{**catalog.vendor_json(r), "queueLength": queues[r["id"]]["queueLength"],
             "waitMinutes": queues[r["id"]]["waitMinutes"]} for r in rows]

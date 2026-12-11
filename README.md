@@ -124,11 +124,27 @@ the browser demo any password of 6+ characters works.
 | Customer (academic staff) | `/login/customer` -> Academic Staff | `anika.staff@sjp.ac.lk` |
 | Customer (non-academic staff) | `/login/customer` -> Non-Academic Staff | `ruwan.ops@sjp.ac.lk` |
 | Rider | `/login/rider` | `ari@sjp.ac.lk`, `dilan.rider@sjp.ac.lk` |
-| Cafeteria | `/login/cafeteria` | `canteen@sjp.ac.lk` (Central Canteen), `cafe@sjp.ac.lk`, `burgerlab@sjp.ac.lk`, `slice@sjp.ac.lk`, `greenbowl@sjp.ac.lk` |
+| Cafeteria | `/login/cafeteria` | After `python demo_canteens.py`, sign in with the username: **`opencanteen`** (Open Canteen), `raahulacanteen`, `aluthkalekade`, `gymcanteen`, `skycanteen`, `wallacanteen`, `suziko`, `greencafe` (all `demo123`). Before it: `canteen@sjp.ac.lk` (Central Canteen) and the other old demo cafeterias. |
 | Admin | `/login/admin` | `admin@jeats.lk` |
 | Pending approval (sign-in blocked) | | `nimal.pending@sjp.ac.lk`, `kasun.rider@sjp.ac.lk`, `lawn.stall@sjp.ac.lk` |
 
 Change every seeded password before any real use.
+
+### The eight demo canteens
+
+`seed.sql` still loads the original five demo cafeterias (the automated tests
+use them). To switch the demo to the eight campus canteens, run once after
+`python migrate.py`, from `backend/`:
+
+```bash
+python demo_canteens.py          # safe to run again; --check only reports
+```
+
+It adds Open Canteen, Raahula Canteen, Aluth Kalekade Canteen, Gym Canteen,
+Sky Canteen, Walla Canteen, Suziko and Green Cafe Canteen with their accounts,
+menus and food photos (`public/images/menu/`, credits in
+`public/images/menu/CREDITS.md`), and retires every other cafeteria: hidden
+from customers, its account suspended, its orders and money history kept.
 
 ## Demo walkthrough
 

@@ -1,0 +1,471 @@
+"""The eight demo canteens: their accounts, menus, prices and food photos.
+
+Replaces the old demo cafeterias (Central Canteen, Faculty Café, The Burger
+Lab, Slice Society, Green Bowl Café, ...) with exactly these eight:
+
+    Open Canteen, Raahula Canteen, Aluth Kalekade Canteen, Gym Canteen,
+    Sky Canteen, Walla Canteen, Suziko, Green Cafe Canteen
+
+Usage (from the backend/ folder, with the same .env Flask uses, AFTER
+`python migrate.py`, which adds vendors.archived_at in migration 019):
+
+    python demo_canteens.py            # set up the eight canteens (safe to run again)
+    python demo_canteens.py --check    # only report what is there, change nothing
+    python demo_canteens.py --reset-passwords   # also set every canteen password back to demo123
+
+What it does, in one transaction:
+
+* Adds each canteen (vendors), its sign-in account (users, role cafeteria,
+  password demo123 hashed with Werkzeug like every other account) and its menu
+  (menu_items, with opening stock recorded in inventory_movements and dietary
+  labels in menu_item_tags). Rows that already exist are left as they are, so
+  running it again creates no duplicates and keeps any price, stock or photo a
+  canteen changed. Bundled photos are filled in where an item has none yet.
+* Retires every other cafeteria instead of deleting it: vendors.archived_at is
+  set, it is switched closed, its menu items are hidden, and its cafeteria
+  sign-in accounts are suspended (an account whose cafeteria still has open
+  orders stays usable until they are finished; run the script again then). Their orders, payments, reviews and ledger
+  rows are not touched, so order history and the finance pages stay correct.
+  An admin can reverse this by clearing archived_at and reactivating the account.
+
+It never writes to a money table (wallets, payments, orders, finance_accounts,
+ledger rows, settlements ...). A canteen's finance account is created the
+first time money moves for it, as for any new cafeteria.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+from werkzeug.security import generate_password_hash
+
+DEMO_PASSWORD = "demo123"
+PHOTO_DIR = Path(__file__).resolve().parents[1] / "public" / "images" / "menu"
+PHOTO_URL = "/images/menu/"
+
+
+@dataclass(frozen=True)
+class Canteen:
+    id: str
+    name: str
+    username: str
+    location: str
+    distance_km: float
+
+
+CANTEENS = (
+    Canteen("v_open", "Open Canteen", "opencanteen", "University campus · near the main library", 0.2),
+    Canteen("v_raahula", "Raahula Canteen", "raahulacanteen", "Raahula hall", 0.4),
+    Canteen("v_aluth", "Aluth Kalekade Canteen", "aluthkalekade", "Aluth Kalekade", 0.5),
+    Canteen("v_gym", "Gym Canteen", "gymcanteen", "Next to the university gymnasium", 0.6),
+    Canteen("v_sky", "Sky Canteen", "skycanteen", "Sky building", 0.4),
+    Canteen("v_walla", "Walla Canteen", "wallacanteen", "Walla canteen", 0.7),
+    Canteen("v_suziko", "Suziko", "suziko", "University campus", 0.3),
+    Canteen("v_green", "Green Cafe Canteen", "greencafe", "University campus", 0.5),
+)
+CANTEEN_IDS = tuple(c.id for c in CANTEENS)
+EMAIL_DOMAIN = "demo.jeats.lk"
+
+
+@dataclass(frozen=True)
+class Food:
+    key: str            # id / slug part, e.g. "chicken-rice"
+    name: str
+    category: str
+    price: int          # LKR
+    photo: str          # file in public/images/menu/
+    description: str
+    prep: tuple[int, int]
+    stock: int
+    max_per_order: int
+    allergens: str
+    diet: tuple[str, ...]
+
+
+def food(key, name, category, price, photo, description, prep, stock, max_per, allergens, diet=()):
+    return Food(key, name, category, price, photo, description, prep, stock, max_per, allergens, tuple(diet))
+
+
+# Dietary labels (migration 007). Every item: no beef, no pork.
+MEAT = ("no_beef", "no_pork")
+VEG = ("vegetarian", "no_beef", "no_pork")
+
+# ------------------------------------------------------------------ standard menu
+# Open, Raahula, Aluth Kalekade and Gym (same menu, same prices).
+STANDARD = (
+    food("chicken-rice", "Chicken Rice", "Rice & Curry", 250, "chicken-rice.jpg",
+         "Sri Lankan chicken fried rice with a piece of devilled chicken and a little chilli paste.",
+         (10, 15), 40, 5, "Contains soy and egg. Contact the canteen for specific dietary needs.", MEAT),
+    food("fish-rice", "Fish Rice (Malu Rice)", "Rice & Curry", 120, "fish-rice.jpg",
+         "Rice with a piece of fish curry (malu), dhal and a vegetable curry. The everyday campus lunch.",
+         (8, 12), 40, 5, "Contains fish.", MEAT),
+    food("egg-rice", "Egg Rice", "Rice & Curry", 130, "egg-rice.jpg",
+         "Egg fried rice with scrambled egg, leeks and carrot.",
+         (8, 12), 40, 5, "Contains egg and soy.", ("vegetarian", *MEAT)),
+    food("vegetable-rice", "Vegetable Rice", "Rice & Curry", 90, "vegetable-rice.jpg",
+         "Vegetable fried rice with carrot, beans, leeks and cabbage.",
+         (8, 12), 40, 5, "Contains soy.", (*VEG, "egg_free")),
+    food("sawan", "Sawan", "Rice & Curry", 1000, "sawan.jpg",
+         "A sawan platter to share (3 to 4 people): yellow rice with chicken, egg, devilled potato and sambol.",
+         (20, 30), 10, 2, "Contains egg. Contact the canteen for specific dietary needs.", MEAT),
+    food("bun", "Bun", "Buns", 40, "bun.jpg",
+         "Soft, plain bakery bun.",
+         (1, 3), 60, 10, "Contains gluten.", VEG),
+    food("egg-bun", "Egg Bun", "Buns", 80, "egg-bun.jpg",
+         "Bakery bun filled with spiced egg and onion.",
+         (1, 3), 50, 10, "Contains gluten and egg.", ("vegetarian", *MEAT)),
+    food("plain-tea", "Plain Tea", "Drinks", 30, "plain-tea.jpg",
+         "Hot Ceylon plain tea (no milk).",
+         (2, 4), 100, 10, "", (*VEG, "vegan", "dairy_free", "gluten_free", "egg_free", "nut_free")),
+    food("ginger-tea", "Ginger Tea", "Drinks", 40, "ginger-tea.jpg",
+         "Hot Ceylon tea brewed with fresh ginger.",
+         (2, 4), 100, 10, "", (*VEG, "vegan", "dairy_free", "gluten_free", "egg_free", "nut_free")),
+    food("rolls", "Rolls", "Quick bite", 100, "rolls.jpg",
+         "Crumbed Sri Lankan rolls filled with spicy fish and potato.",
+         (3, 6), 60, 10, "Contains gluten, egg and fish.", MEAT),
+)
+INDIAPPA = food("indiappa", "Indiappa (String Hoppers)", "Breakfast", 100, "indiappa.jpg",
+                "Ten string hoppers with kiri hodi (coconut milk gravy) and pol sambol.",
+                (8, 12), 30, 4, "Contains coconut.", (*VEG, "egg_free"))
+
+# Sky Canteen also sells these buns (standard prices before Sky's +Rs. 10).
+EXTRA_BUNS = (
+    food("fish-bun", "Fish Bun", "Buns", 80, "fish-bun.jpg",
+         "Triangular bakery bun filled with spicy fish and potato.",
+         (1, 3), 40, 10, "Contains gluten and fish.", MEAT),
+    food("vegetable-bun", "Vegetable Bun", "Buns", 60, "vegetable-bun.jpg",
+         "Bakery bun filled with spiced potato, carrot and leeks.",
+         (1, 3), 40, 10, "Contains gluten.", VEG),
+    food("curry-bun", "Curry Bun", "Buns", 70, "curry-bun.jpg",
+         "Bakery bun filled with a spicy potato curry.",
+         (1, 3), 40, 10, "Contains gluten.", VEG),
+)
+
+
+def plus(items, extra: int, rename: dict[str, str] | None = None):
+    """The same items with `extra` rupees added to each price."""
+    rename = rename or {}
+    return tuple(Food(**{**f.__dict__, "price": f.price + extra, "name": rename.get(f.key, f.name)}) for f in items)
+
+
+# ------------------------------------------------------------------ Suziko (premium)
+SUZIKO = (
+    food("idli", "Idli", "South Indian", 140, "idli.jpg",
+         "Three steamed rice and lentil idlis with sambar and coconut chutney.",
+         (6, 10), 30, 4, "Contains lentils.", (*VEG, "egg_free", "gluten_free")),
+    food("dosa", "Dosa", "South Indian", 170, "dosa.jpg",
+         "Crisp plain dosa with sambar and coconut chutney.",
+         (8, 12), 30, 4, "Contains lentils.", (*VEG, "egg_free")),
+    food("masala-dosa", "Masala Dosa", "South Indian", 240, "masala-dosa.jpg",
+         "Crisp dosa filled with spiced potato masala, with sambar and chutney.",
+         (10, 14), 30, 4, "Contains lentils.", (*VEG, "egg_free")),
+    food("parotta", "Parotta", "South Indian", 160, "parotta.jpg",
+         "Two flaky layered parottas with a vegetable kurma.",
+         (8, 12), 30, 4, "Contains gluten.", VEG),
+    food("roti", "Roti", "South Indian", 140, "roti.jpg",
+         "Two soft wheat rotis (chapati) with dhal curry.",
+         (6, 10), 30, 4, "Contains gluten.", (*VEG, "egg_free")),
+    food("medu-vada", "Medu Vada", "South Indian", 120, "medu-vada.jpg",
+         "Two crisp lentil vadas with coconut chutney.",
+         (5, 8), 30, 6, "Contains lentils.", (*VEG, "vegan", "egg_free")),
+    food("uttapam", "Uttapam", "South Indian", 220, "uttapam.jpg",
+         "Thick rice and lentil pancake topped with onion, tomato and chilli.",
+         (10, 14), 20, 4, "Contains lentils.", (*VEG, "egg_free")),
+    food("egg-bun", "Egg Bun", "Buns", 100, "egg-bun.jpg",
+         "Bakery bun filled with spiced egg and onion.",
+         (1, 3), 40, 10, "Contains gluten and egg.", ("vegetarian", *MEAT)),
+    food("fish-bun", "Fish Bun", "Buns", 100, "fish-bun.jpg",
+         "Triangular bakery bun filled with spicy fish and potato.",
+         (1, 3), 40, 10, "Contains gluten and fish.", MEAT),
+    food("curry-bun", "Curry Bun", "Buns", 90, "curry-bun.jpg",
+         "Bakery bun filled with a spicy potato curry.",
+         (1, 3), 40, 10, "Contains gluten.", VEG),
+    food("vegetable-bun", "Vegetable Bun", "Buns", 80, "vegetable-bun.jpg",
+         "Bakery bun filled with spiced potato, carrot and leeks.",
+         (1, 3), 40, 10, "Contains gluten.", VEG),
+    food("seeni-sambol-bun", "Seeni Sambol Bun", "Buns", 90, "seeni-sambol-bun.jpg",
+         "Bakery bun filled with sweet and spicy caramelised onion sambol.",
+         (1, 3), 40, 10, "Contains gluten and fish (Maldive fish).", MEAT),
+    food("chicken-sandwich", "Chicken Sandwich", "Snacks", 300, "chicken-sandwich.jpg",
+         "Toasted sandwich with chicken, lettuce, tomato and mayonnaise.",
+         (5, 8), 25, 4, "Contains gluten, egg and dairy.", MEAT),
+    food("vegetable-sandwich", "Vegetable Sandwich", "Snacks", 240, "vegetable-sandwich.jpg",
+         "Sandwich with cucumber, tomato, lettuce and cheese.",
+         (5, 8), 25, 4, "Contains gluten and dairy.", VEG),
+    food("ice-cream", "Ice Cream", "Desserts", 180, "ice-cream.jpg",
+         "Two scoops of vanilla and chocolate ice cream in a cup.",
+         (1, 2), 40, 6, "Contains dairy.", ("vegetarian", *MEAT, "gluten_free")),
+    food("rolls", "Rolls", "Quick bite", 120, "rolls.jpg",
+         "Crumbed Sri Lankan rolls filled with spicy fish and potato.",
+         (3, 6), 50, 10, "Contains gluten, egg and fish.", MEAT),
+    food("plain-tea", "Plain Tea", "Drinks", 50, "plain-tea.jpg",
+         "Hot Ceylon plain tea (no milk).",
+         (2, 4), 100, 10, "", (*VEG, "vegan", "dairy_free", "gluten_free", "egg_free", "nut_free")),
+    food("ginger-tea", "Ginger Tea", "Drinks", 60, "ginger-tea.jpg",
+         "Hot Ceylon tea brewed with fresh ginger.",
+         (2, 4), 100, 10, "", (*VEG, "vegan", "dairy_free", "gluten_free", "egg_free", "nut_free")),
+)
+
+# ------------------------------------------------------------------ Green Cafe (premium)
+GREEN_CAFE = (
+    food("chicken-kottu", "Chicken Kottu", "Kottu", 650, "chicken-kottu.jpg",
+         "Chopped godamba roti stir-fried on the hot plate with chicken, egg, leeks and curry gravy.",
+         (12, 18), 30, 4, "Contains gluten and egg.", MEAT),
+    food("cheese-kottu", "Cheese Kottu", "Kottu", 850, "cheese-kottu.jpg",
+         "Chicken kottu finished with melted cheese.",
+         (14, 20), 25, 4, "Contains gluten, egg and dairy.", MEAT),
+    food("vegetable-cheese-kottu", "Vegetable Cheese Kottu", "Kottu", 700, "vegetable-cheese-kottu.jpg",
+         "Vegetable kottu with carrot, leeks and cabbage, finished with melted cheese.",
+         (14, 20), 25, 4, "Contains gluten and dairy.", (*VEG, "egg_free")),
+    food("vegetable-kottu", "Vegetable Kottu", "Kottu", 450, "vegetable-kottu.jpg",
+         "Chopped godamba roti stir-fried with carrot, leeks, cabbage and spices.",
+         (12, 18), 30, 4, "Contains gluten.", (*VEG, "egg_free")),
+    food("egg-kottu", "Egg Kottu", "Kottu", 550, "egg-kottu.jpg",
+         "Chopped godamba roti stir-fried with egg, leeks and vegetable gravy.",
+         (12, 18), 30, 4, "Contains gluten and egg.", ("vegetarian", *MEAT)),
+    food("sawan", "Sawan", "Rice & Curry", 1500, "sawan.jpg",
+         "A sawan platter to share (3 to 4 people): yellow rice with chicken, egg, devilled potato and sambol.",
+         (20, 30), 10, 2, "Contains egg. Contact the canteen for specific dietary needs.", MEAT),
+    food("chicken-rice", "Chicken Rice", "Rice & Curry", 350, "chicken-rice.jpg",
+         "Sri Lankan chicken fried rice with a piece of devilled chicken and a little chilli paste.",
+         (10, 15), 30, 5, "Contains soy and egg. Contact the canteen for specific dietary needs.", MEAT),
+    food("egg-rice", "Egg Rice", "Rice & Curry", 250, "egg-rice.jpg",
+         "Egg fried rice with scrambled egg, leeks and carrot.",
+         (8, 12), 30, 5, "Contains egg and soy.", ("vegetarian", *MEAT)),
+    food("vegetable-rice", "Vegetable Rice", "Rice & Curry", 200, "vegetable-rice.jpg",
+         "Vegetable fried rice with carrot, beans, leeks and cabbage.",
+         (8, 12), 30, 5, "Contains soy.", (*VEG, "egg_free")),
+    food("fish-rice", "Fish Rice", "Rice & Curry", 250, "fish-rice.jpg",
+         "Rice with a piece of fish curry (malu), dhal and a vegetable curry.",
+         (8, 12), 30, 5, "Contains fish.", MEAT),
+    food("rolls", "Rolls", "Quick bite", 150, "rolls.jpg",
+         "Crumbed Sri Lankan rolls filled with spicy fish and potato.",
+         (3, 6), 50, 10, "Contains gluten, egg and fish.", MEAT),
+    food("plain-tea", "Plain Tea", "Drinks", 50, "plain-tea.jpg",
+         "Hot Ceylon plain tea (no milk).",
+         (2, 4), 100, 10, "", (*VEG, "vegan", "dairy_free", "gluten_free", "egg_free", "nut_free")),
+    food("ginger-tea", "Ginger Tea", "Drinks", 60, "ginger-tea.jpg",
+         "Hot Ceylon tea brewed with fresh ginger.",
+         (2, 4), 100, 10, "", (*VEG, "vegan", "dairy_free", "gluten_free", "egg_free", "nut_free")),
+    food("bun", "Plain Bun", "Buns", 60, "bun.jpg",
+         "Soft, plain bakery bun.",
+         (1, 3), 40, 10, "Contains gluten.", VEG),
+    food("egg-bun", "Egg Bun", "Buns", 110, "egg-bun.jpg",
+         "Bakery bun filled with spiced egg and onion.",
+         (1, 3), 40, 10, "Contains gluten and egg.", ("vegetarian", *MEAT)),
+    food("fish-bun", "Fish Bun", "Buns", 110, "fish-bun.jpg",
+         "Triangular bakery bun filled with spicy fish and potato.",
+         (1, 3), 40, 10, "Contains gluten and fish.", MEAT),
+)
+
+# Sky and Walla: the standard menu + Rs. 10 on every item (Sky also has more buns).
+MENUS: dict[str, tuple[Food, ...]] = {
+    "v_open": (*STANDARD, INDIAPPA),
+    "v_raahula": (*STANDARD, INDIAPPA),
+    "v_aluth": (*STANDARD, INDIAPPA),
+    "v_gym": STANDARD,
+    "v_sky": plus((*STANDARD, *EXTRA_BUNS), 10, {"bun": "Plain Bun"}),
+    "v_walla": plus(STANDARD, 10),
+    "v_suziko": SUZIKO,
+    "v_green": GREEN_CAFE,
+}
+
+SLUG_PREFIX = {
+    "v_open": "open-canteen", "v_raahula": "raahula", "v_aluth": "aluth-kalekade", "v_gym": "gym-canteen",
+    "v_sky": "sky-canteen", "v_walla": "walla-canteen", "v_suziko": "suziko", "v_green": "green-cafe",
+}
+
+
+def item_id(vendor_id: str, f: Food) -> str:
+    return f"m_{vendor_id[2:]}_{f.key.replace('-', '_')}"
+
+
+def item_slug(vendor_id: str, f: Food) -> str:
+    return f"{SLUG_PREFIX[vendor_id]}-{f.key}"
+
+
+def photo_url(f: Food) -> str | None:
+    """The bundled photo's URL, or None if the file is not in public/images/menu/."""
+    return PHOTO_URL + f.photo if (PHOTO_DIR / f.photo).is_file() else None
+
+
+def user_id(c: Canteen) -> str:
+    return f"u_caf_{c.id[2:]}"
+
+
+def email(c: Canteen) -> str:
+    return f"{c.username}@{EMAIL_DOMAIN}"
+
+
+# ------------------------------------------------------------------ the work
+def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
+    """Set up the eight canteens and retire every other cafeteria. Safe to run again."""
+    import diet
+    from common import utcnow
+    from inventory import move_stock
+
+    if not tx.query_one(
+        "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+        "AND TABLE_NAME = 'vendors' AND COLUMN_NAME = 'archived_at'"
+    ):
+        raise SystemExit("vendors.archived_at is missing. Run `python migrate.py` first (migration 019).")
+
+    now = utcnow()
+    report = {"vendors_added": [], "users_added": [], "items_added": 0, "photos_set": 0,
+              "retired": [], "accounts_suspended": [], "kept_for_open_orders": [], "missing_photos": set()}
+
+    # Usernames are stored as campus_id / id_number, which login accepts (like an email).
+    for c in CANTEENS:
+        clash = tx.query_one(
+            "SELECT id FROM users WHERE (email = %s OR id_number = %s OR campus_id = %s) AND id <> %s LIMIT 1",
+            (email(c), c.username, c.username, user_id(c)),
+        )
+        if clash:
+            raise SystemExit(f"Another account ({clash['id']}) already uses {c.username!r}. Nothing was changed.")
+
+    for c in CANTEENS:
+        if tx.query_one("SELECT 1 FROM vendors WHERE id = %s", (c.id,)):
+            tx.execute("UPDATE vendors SET archived_at = NULL WHERE id = %s", (c.id,))
+        else:
+            tx.execute(
+                """INSERT INTO vendors (id, name, location, distance_km, open_now, opens_at, closes_at, queue_length)
+                   VALUES (%s, %s, %s, %s, TRUE, '6:00 AM', '8:00 PM', 0)""",
+                (c.id, c.name, c.location, c.distance_km),
+            )
+            report["vendors_added"].append(c.name)
+
+        uid = user_id(c)
+        if tx.query_one("SELECT 1 FROM users WHERE id = %s", (uid,)):
+            sets = "status = 'active', verification_status = 'approved', vendor_id = %s"
+            params: list = [c.id]
+            if reset_passwords:
+                sets += ", password_hash = %s, token_version = token_version + 1"
+                params.append(generate_password_hash(DEMO_PASSWORD))
+            tx.execute(f"UPDATE users SET {sets} WHERE id = %s", (*params, uid))
+        else:
+            tx.execute(
+                """INSERT INTO users (id, name, email, password_hash, role, campus_id, id_number, verification_status,
+                                      status, vendor_id, email_verified_at)
+                   VALUES (%s, %s, %s, %s, 'cafeteria', %s, %s, 'approved', 'active', %s, %s)""",
+                (uid, c.name, email(c), generate_password_hash(DEMO_PASSWORD), c.username, c.username, c.id, now),
+            )
+            report["users_added"].append(c.username)
+
+        known_tags = {t["id"] for t in tx.query("SELECT id FROM dietary_tags")}
+        for f in MENUS[c.id]:
+            mid, url = item_id(c.id, f), photo_url(f)
+            if url is None:
+                report["missing_photos"].add(f.photo)
+            row = tx.query_one("SELECT image_url FROM menu_items WHERE id = %s", (mid,))
+            if row:
+                # Keep the canteen's own edits; only fill in a bundled photo where there is none.
+                if url and (row["image_url"] is None or row["image_url"].startswith(PHOTO_URL)) and row["image_url"] != url:
+                    tx.execute("UPDATE menu_items SET image_url = %s WHERE id = %s", (url, mid))
+                    report["photos_set"] += 1
+                continue
+            tx.execute(
+                """INSERT INTO menu_items (id, vendor_id, name, slug, category, description, price, image_url, rating,
+                                           review_count, prep_min, prep_max, stock, max_per_order, allergens, available)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0, 0, %s, %s, 0, %s, %s, TRUE)""",
+                (mid, c.id, f.name, item_slug(c.id, f), f.category, f.description, f.price, url,
+                 f.prep[0], f.prep[1], f.max_per_order, f.allergens or None),
+            )
+            move_stock(tx, mid, f.stock, "restock", actor_id=uid, note="Opening stock (demo canteen setup)")
+            diet.set_item_tags(tx, mid, [t for t in dict.fromkeys(f.diet) if t in known_tags])
+            report["items_added"] += 1
+            if url:
+                report["photos_set"] += 1
+
+    # Retire every other cafeteria. Nothing is deleted.
+    marks = ", ".join(["%s"] * len(CANTEEN_IDS))
+    old = tx.query(f"SELECT id, name FROM vendors WHERE id NOT IN ({marks}) AND archived_at IS NULL ORDER BY name",
+                   CANTEEN_IDS)
+    for v in old:
+        tx.execute("UPDATE vendors SET archived_at = %s, open_now = FALSE WHERE id = %s", (now, v["id"]))
+        tx.execute("UPDATE menu_items SET available = FALSE WHERE vendor_id = %s", (v["id"],))
+        report["retired"].append(v["name"])
+    # Suspend the retired cafeterias' sign-ins, except where orders are still open: those
+    # accounts stay usable so the orders can be finished or cancelled the normal way.
+    accounts = tx.query(
+        f"""SELECT u.id, u.email, u.vendor_id, v.name,
+                   (SELECT COUNT(*) FROM orders o WHERE o.vendor_id = u.vendor_id AND o.status IN
+                      ('placed', 'accepted', 'preparing', 'ready', 'out_for_delivery')) AS open_orders
+            FROM users u JOIN vendors v ON v.id = u.vendor_id
+            WHERE u.role = 'cafeteria' AND u.status = 'active' AND v.archived_at IS NOT NULL
+              AND u.vendor_id NOT IN ({marks})""",
+        CANTEEN_IDS,
+    )
+    for u in accounts:
+        if u["open_orders"]:
+            report["kept_for_open_orders"].append(f"{u['email']} ({u['name']}: {u['open_orders']} open order(s))")
+            continue
+        tx.execute("UPDATE users SET status = 'suspended', token_version = token_version + 1 WHERE id = %s", (u["id"],))
+        report["accounts_suspended"].append(u["email"])
+
+    if report["retired"] or report["vendors_added"]:
+        tx.execute(
+            "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
+            (f"log_demo_{now:%Y%m%d%H%M%S}", "Demo canteens set up: " + ", ".join(c.name for c in CANTEENS)
+             + (f"; retired: {', '.join(report['retired'])}" if report["retired"] else ""), now),
+        )
+    report["missing_photos"] = sorted(report["missing_photos"])
+    return report
+
+
+def check(q) -> list[str]:
+    """Problems with the demo canteens as they are now (empty list = all good)."""
+    problems = []
+    live = q("SELECT id, name FROM vendors WHERE archived_at IS NULL ORDER BY id")
+    if sorted(v["id"] for v in live) != sorted(CANTEEN_IDS):
+        problems.append("Visible cafeterias are " + ", ".join(v["name"] for v in live) + " (expected exactly the eight).")
+    for c in CANTEENS:
+        u = q("SELECT status, role, vendor_id FROM users WHERE id = %s", (user_id(c),))
+        if not u or u[0]["status"] != "active" or u[0]["role"] != "cafeteria" or u[0]["vendor_id"] != c.id:
+            problems.append(f"{c.name}: sign-in account {c.username} missing or not active.")
+        have = {r["id"]: r for r in q("SELECT id, price FROM menu_items WHERE vendor_id = %s", (c.id,))}
+        for f in MENUS[c.id]:
+            if item_id(c.id, f) not in have:
+                problems.append(f"{c.name}: {f.name} missing.")
+    return problems
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Set up the eight demo canteens.")
+    parser.add_argument("--check", action="store_true", help="only report, change nothing")
+    parser.add_argument("--reset-passwords", action="store_true", help="set every canteen password back to demo123")
+    args = parser.parse_args(argv)
+
+    from app import create_app
+    from config import Config
+    from db import query, transaction
+
+    print(f"Database: {Config.DB_NAME} on {Config.DB_HOST}:{Config.DB_PORT}")
+    app = create_app(Config)
+    with app.app_context():
+        if not args.check:
+            with transaction() as tx:
+                r = apply(tx, reset_passwords=args.reset_passwords)
+            print(f"Canteens added: {', '.join(r['vendors_added']) or 'none (already there)'}")
+            print(f"Accounts added: {', '.join(r['users_added']) or 'none (already there)'}")
+            print(f"Menu items added: {r['items_added']}, photos set: {r['photos_set']}")
+            print(f"Retired (hidden, history kept): {', '.join(r['retired']) or 'none'}")
+            print(f"Old cafeteria sign-ins suspended: {', '.join(r['accounts_suspended']) or 'none'}")
+            if r["kept_for_open_orders"]:
+                print("Kept signed in until their open orders are finished (run this again afterwards): "
+                      + "; ".join(r["kept_for_open_orders"]))
+            if r["missing_photos"]:
+                print("Photos not found in public/images/menu/ (items use the default photo): "
+                      + ", ".join(r["missing_photos"]))
+        problems = check(query)
+    if problems:
+        print("\n".join(["Problems:", *problems]))
+        return 1
+    print("OK: exactly the eight demo canteens are visible, each with its account and menu.")
+    print(f"Sign in as a cafeteria with the username (e.g. opencanteen) and password {DEMO_PASSWORD}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
