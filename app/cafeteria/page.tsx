@@ -11,6 +11,8 @@ import { getCafeteriaAnalytics, mins, pct } from "@/lib/api/analytics";
 import { getMyVendor, getVendorStats, incomingOrders, listMyMenu, updateMyVendor, type StatsRange } from "@/lib/api/cafeteria";
 import { listReviews } from "@/lib/api/menu";
 import { useAction, useApi } from "@/lib/hooks/useApi";
+import { closesAtMinutes, hoursText, LATEST_CLOSE, opensAtMinutes, to24h, toMinutes } from "@/lib/hours";
+import type { Vendor } from "@/lib/types";
 import { formatRs, timeAgo } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
@@ -37,9 +39,50 @@ function Bars({ data, label }: { data: { k: string; v: number }[]; label: (v: nu
   );
 }
 
+/** Opening hours: the cafeteria admin picks them, but closing can't be later than 8:00 PM. */
+function HoursEditor({ vendor, onSaved }: { vendor: Vendor; onSaved: () => void }) {
+  const [opens, setOpens] = useState(to24h(opensAtMinutes(vendor.opensAt)));
+  const [closes, setCloses] = useState(to24h(closesAtMinutes(vendor.closesAt)));
+  const save = useAction();
+  const late = (toMinutes(closes) ?? 0) > (toMinutes("20:00") ?? 0);
+  return (
+    <Card className="mb-6">
+      <h2 className="font-bold">Opening hours</h2>
+      <p className="mt-1 text-sm text-muted">
+        Today: {hoursText(opensAtMinutes(vendor.opensAt))} to {hoursText(closesAtMinutes(vendor.closesAt))}. Every cafeteria
+        must close by {LATEST_CLOSE}. Customers can&apos;t book a slot outside these hours.
+      </p>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          Opens
+          <input type="time" className="field mt-1 block" value={opens} onChange={(e) => setOpens(e.target.value)} />
+        </label>
+        <label className="text-sm">
+          Closes
+          <input type="time" className="field mt-1 block" value={closes} max="20:00" onChange={(e) => setCloses(e.target.value)} />
+        </label>
+        <Button
+          size="sm"
+          disabled={save.busy === "hours" || late}
+          onClick={() =>
+            void save
+              .run("hours", () => updateMyVendor({ opensAt: opens, closesAt: closes }), (v) => `Saved: ${v.opensAt} to ${v.closesAt}.`)
+              .then((v) => v && onSaved())
+          }
+        >
+          {save.busy === "hours" ? "Saving…" : "Save hours"}
+        </Button>
+      </div>
+      {late && <p className="mt-2 text-sm text-danger">Cafeterias must close by {LATEST_CLOSE}. Choose 8:00 PM or earlier.</p>}
+      {save.error && <p className="mt-2 text-sm text-danger">{save.error}</p>}
+      {save.message && <p className="mt-2 text-sm text-brand">{save.message}</p>}
+    </Card>
+  );
+}
+
 export default function CafeteriaHome() {
   const [range, setRange] = useState<StatsRange>("today");
-  const { data: vendor } = useApi(getMyVendor);
+  const { data: vendor, reload: reloadVendor } = useApi(getMyVendor);
   const { data: stats } = useApi(() => getVendorStats(range), [range]);
   const { data: insight } = useApi(() => getCafeteriaAnalytics(range), [range]);
   const { data: menu } = useApi(listMyMenu);
@@ -79,11 +122,14 @@ export default function CafeteriaHome() {
             {(vendor.acceptingOrders ?? vendor.openNow)
               ? vendor.closedForToday
                 ? `Past ${vendor.closesAt} · pre-orders only · tap to close`
-                : "Open · tap to close"
+                : vendor.notOpenYet
+                  ? `Opens ${vendor.opensAt} · tap to close`
+                  : "Open · tap to close"
               : "Closed · tap to open"}
           </Button>
         )}
       </div>
+      {vendor && <HoursEditor key={`${vendor.opensAt}-${vendor.closesAt}`} vendor={vendor} onSaved={reloadVendor} />}
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label={`Meal sales · ${rangeLabel}`} value={formatRs(stats?.sales ?? 0)} hint={`Only ${vendor?.name ?? "your stall"} · before fees`} />
         <StatCard

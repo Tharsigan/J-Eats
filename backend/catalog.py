@@ -65,12 +65,55 @@ def closing_time(text) -> time | None:
     return None
 
 
-def closed_for_today(row: dict, now: datetime | None = None) -> bool:
-    """True once campus time has passed the cafeteria's closing time today."""
+# Opening hours (owner's decision, 11 Dec 2026): every cafeteria opens at 6:00 AM
+# and closes at 8:00 PM unless its cafeteria admin changes the times, and no
+# cafeteria may be open after 8:00 PM. A stored closing time later than that
+# (or one we can't read) counts as 8:00 PM.
+DEFAULT_OPENS_AT = time(6, 0)
+LATEST_CLOSE = time(20, 0)
+
+
+def hours_text(t: time) -> str:
+    """time(18, 30) -> "6:30 PM", the format vendors.opens_at / closes_at use."""
+    return f"{(t.hour % 12) or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'}"
+
+
+def opens_at(row: dict) -> time:
+    """When the cafeteria opens today; 6:00 AM if not set or unreadable."""
+    return closing_time(row.get("opens_at")) or DEFAULT_OPENS_AT
+
+
+def closes_at(row: dict) -> time:
+    """When the cafeteria closes today, never later than 8:00 PM."""
     closes = closing_time(row.get("closes_at"))
-    if closes is None:
-        return False
-    return (now or local_now()).time() >= closes
+    return LATEST_CLOSE if closes is None or closes > LATEST_CLOSE else closes
+
+
+def check_hours(opens: time | None, closes: time | None) -> str | None:
+    """Why these opening hours can't be saved, or None if they can."""
+    if opens is None or closes is None:
+        return "Enter times like 6:00 AM or 18:30."
+    if closes > LATEST_CLOSE:
+        return "Cafeterias must close by 8:00 PM. Choose 8:00 PM or earlier."
+    if opens >= closes:
+        return "The opening time must be before the closing time."
+    return None
+
+
+def closed_for_today(row: dict, now: datetime | None = None) -> bool:
+    """True once campus time has passed the cafeteria's closing time today (8:00 PM at the latest)."""
+    return (now or local_now()).time() >= closes_at(row)
+
+
+def not_open_yet(row: dict, now: datetime | None = None) -> bool:
+    """True before the cafeteria's opening time today."""
+    return (now or local_now()).time() < opens_at(row)
+
+
+def slot_outside_hours(row: dict, slot: str) -> bool:
+    """True when a pickup/delivery slot ("HH:MM") is before opening or at/after closing."""
+    h, m = (int(x) for x in slot.split(":"))
+    return not (opens_at(row) <= time(h, m) < closes_at(row))
 
 
 # Orders must be placed at least this long before their pickup or delivery slot,
@@ -90,8 +133,8 @@ def slot_too_soon(slot: str, day, now: datetime | None = None) -> bool:
 
 
 def is_open(row: dict, now: datetime | None = None) -> bool:
-    """Open right now: the cafeteria's own open switch is on and it is not past closing time."""
-    return bool(row["open_now"]) and not closed_for_today(row, now)
+    """Open right now: the switch is on and campus time is inside today's opening hours."""
+    return bool(row["open_now"]) and not not_open_yet(row, now) and not closed_for_today(row, now)
 
 
 def vendor_json(row: dict, with_queue: bool = False) -> dict:
@@ -105,7 +148,10 @@ def vendor_json(row: dict, with_queue: bool = False) -> dict:
         "openNow": is_open(row),
         "acceptingOrders": bool(row["open_now"]),
         "closedForToday": bool(row["open_now"]) and closed_for_today(row),
-        "closesAt": row["closes_at"],
+        # Switch is on but it is before today's opening time: orders for later slots still work.
+        "notOpenYet": bool(row["open_now"]) and not_open_yet(row),
+        "opensAt": hours_text(opens_at(row)),
+        "closesAt": hours_text(closes_at(row)),
     }
     if with_queue:
         out["queue"] = row["queue_length"]

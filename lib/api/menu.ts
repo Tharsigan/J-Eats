@@ -69,7 +69,7 @@ export function slotTooSoon(slot: string, day?: string | null, now = new Date())
   return h * 60 + m - (now.getHours() * 60 + now.getMinutes()) < SLOT_LEAD_MINUTES;
 }
 
-const SLOT_TIMES = ["08:30", "10:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"];
+const SLOT_TIMES = ["08:30", "10:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"];
 
 export function slotLabel(time: string) {
   const [h, m] = time.split(":").map(Number);

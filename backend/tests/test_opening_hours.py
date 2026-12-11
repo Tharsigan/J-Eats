@@ -43,8 +43,9 @@ def test_closed_for_today_after_the_closing_time(real_closing_hours):
     assert catalog.closed_for_today(row, at(22, 0))
     assert catalog.is_open(row, at(12, 0)) and not catalog.is_open(row, at(22, 0))
     assert not catalog.is_open({**row, "open_now": False}, at(12, 0))
-    # A closing time we can't read never closes the cafeteria by itself.
-    assert not catalog.closed_for_today({"open_now": True, "closes_at": "late"}, at(23, 0))
+    # A closing time we can't read counts as the 8:00 PM limit.
+    assert not catalog.closed_for_today({"open_now": True, "closes_at": "late"}, at(19, 59))
+    assert catalog.closed_for_today({"open_now": True, "closes_at": "late"}, at(20, 0))
 
 
 def test_vendor_shows_closed_after_hours_but_still_takes_pre_orders(client, real_closing_hours):
@@ -186,3 +187,79 @@ def test_reschedule_respects_the_30_minute_lead(client, customer_headers, real_s
     res = client.post(f"/api/orders/{oid}/reschedule", json={"slot": "11:30"}, headers=customer_headers)
     assert res.status_code == 400 and "30 minutes" in res.get_json()["error"]
     assert client.post(f"/api/orders/{oid}/reschedule", json={"slot": "12:00"}, headers=customer_headers).status_code == 200
+
+
+# ---------------------------------------------------------------- 6 AM / 8 PM hours (owner's decision, 11 Dec 2026)
+def test_default_hours_and_the_8pm_limit():
+    assert catalog.opens_at({}) == time(6, 0) and catalog.closes_at({}) == time(20, 0)
+    # A stored closing time after 8 PM (older rows, phpMyAdmin) counts as 8 PM.
+    assert catalog.closes_at({"closes_at": "9:00 PM"}) == time(20, 0)
+    assert catalog.closes_at({"closes_at": "6:30 PM"}) == time(18, 30)
+    assert catalog.hours_text(time(6, 0)) == "6:00 AM" and catalog.hours_text(time(20, 0)) == "8:00 PM"
+    assert catalog.hours_text(time(12, 15)) == "12:15 PM" and catalog.hours_text(time(0, 5)) == "12:05 AM"
+
+
+def test_hours_check():
+    assert catalog.check_hours(time(6, 0), time(20, 0)) is None
+    assert catalog.check_hours(time(7, 30), time(18, 0)) is None
+    assert "8:00 PM" in catalog.check_hours(time(6, 0), time(20, 1))
+    assert "before the closing time" in catalog.check_hours(time(18, 0), time(9, 0))
+    assert catalog.check_hours(None, time(18, 0))
+
+
+def test_open_only_inside_hours(real_closing_hours):
+    row = {"open_now": True, "opens_at": "6:00 AM", "closes_at": "9:00 PM"}   # stored past the limit
+    assert not catalog.is_open(row, at(5, 59)) and catalog.not_open_yet(row, at(5, 59))
+    assert catalog.is_open(row, at(6, 0)) and catalog.is_open(row, at(19, 59))
+    assert not catalog.is_open(row, at(20, 0)) and catalog.closed_for_today(row, at(20, 30))
+
+
+def test_slots_must_be_inside_hours(real_closing_hours):
+    row = {"opens_at": "7:00 AM", "closes_at": "6:00 PM"}
+    assert catalog.slot_outside_hours(row, "06:30")
+    assert not catalog.slot_outside_hours(row, "07:00") and not catalog.slot_outside_hours(row, "17:00")
+    assert catalog.slot_outside_hours(row, "18:00")
+    # No slot at or after 8 PM is offered at all.
+    from routes.menu import SLOT_TIMES
+    assert all(t < "20:00" for t in SLOT_TIMES)
+
+
+def test_vendor_shows_not_open_yet_before_its_opening_time(client, sql, real_closing_hours):
+    sql("UPDATE vendors SET opens_at='7:00 AM' WHERE id='v_cc'")
+    real_closing_hours(6, 30)
+    v = client.get("/api/vendors/v_cc").get_json()
+    assert v["opensAt"] == "7:00 AM" and v["openNow"] is False and v["notOpenYet"] is True
+    real_closing_hours(7, 0)
+    v = client.get("/api/vendors/v_cc").get_json()
+    assert v["openNow"] is True and v["notOpenYet"] is False
+
+
+def test_cafeteria_admin_sets_hours_but_never_past_8pm(client, caf, sql):
+    res = client.patch("/api/cafeteria/vendor", json={"opensAt": "7:30 AM", "closesAt": "19:00"}, headers=caf)
+    assert res.status_code == 200
+    assert res.get_json()["opensAt"] == "7:30 AM" and res.get_json()["closesAt"] == "7:00 PM"
+    assert sql("SELECT opens_at, closes_at FROM vendors WHERE id='v_cc'") == [{"opens_at": "7:30 AM", "closes_at": "7:00 PM"}]
+
+    for body, words in [({"closesAt": "8:30 PM"}, "close by 8:00 PM"), ({"closesAt": "22:00"}, "close by 8:00 PM"),
+                        ({"opensAt": "8:00 PM"}, "before the closing time"), ({"opensAt": "soon"}, "Enter times")]:
+        res = client.patch("/api/cafeteria/vendor", json=body, headers=caf)
+        assert res.status_code == 400 and words in res.get_json()["error"]
+    # Nothing changed by the refused attempts.
+    assert sql("SELECT opens_at, closes_at FROM vendors WHERE id='v_cc'") == [{"opens_at": "7:30 AM", "closes_at": "7:00 PM"}]
+
+    res = client.patch("/api/cafeteria/vendor", json={"closesAt": "8:00 PM"}, headers=caf)
+    assert res.status_code == 200 and res.get_json()["closesAt"] == "8:00 PM"
+
+
+def test_no_order_or_reschedule_for_a_slot_outside_hours(client, customer_headers, sql, real_closing_hours):
+    real_closing_hours(9, 0)
+    sql("UPDATE vendors SET closes_at='5:00 PM' WHERE id='v_cc'")
+    body = {"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "pickup", "payment": "wallet",
+            "destination": "", "slot": "18:00", "notes": ""}
+    res = client.post("/api/orders", json=body, headers=customer_headers)
+    assert res.status_code == 409 and "open 6:00 AM to 5:00 PM" in res.get_json()["error"]
+
+    oid = place(client, customer_headers, slot="13:00")["id"]
+    res = client.post(f"/api/orders/{oid}/reschedule", json={"slot": "17:00"}, headers=customer_headers)
+    assert res.status_code == 409 and "Choose a slot inside those hours" in res.get_json()["error"]
+    assert client.post(f"/api/orders/{oid}/reschedule", json={"slot": "16:00"}, headers=customer_headers).status_code == 200

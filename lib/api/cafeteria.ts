@@ -1,6 +1,7 @@
 import { readDb, writeDb, type MockDb } from "../mock-db/db";
 import { logEvent, notify } from "../mock-db/events";
 import type { CourierJob, InventoryRow, MenuItem, Order, OrderStatus, Vendor } from "../types";
+import { checkHours, closesAtMinutes, hoursText, opensAtMinutes, toMinutes } from "../hours";
 import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
 import { releaseOrder } from "./orders";
@@ -43,11 +44,21 @@ export async function getMyVendor(): Promise<Vendor | undefined> {
   return apiFetch("/cafeteria/vendor");
 }
 
-export async function updateMyVendor(patch: Partial<Pick<Vendor, "openNow" | "closesAt" | "location">>): Promise<Vendor> {
+export async function updateMyVendor(
+  patch: Partial<Pick<Vendor, "openNow" | "opensAt" | "closesAt" | "location">>,
+): Promise<Vendor> {
   if (!isLive("cafeteria")) {
     return writeDb((db) => {
       const id = myVendorId(db);
       const vendor = db.vendors.find((v) => v.id === id)!;
+      if (patch.opensAt !== undefined || patch.closesAt !== undefined) {
+        // Same rule as the Flask API: any hours, but closing no later than 8:00 PM.
+        const opens = patch.opensAt ?? hoursText(opensAtMinutes(vendor.opensAt));
+        const closes = patch.closesAt ?? hoursText(closesAtMinutes(vendor.closesAt));
+        const problem = checkHours(opens, closes);
+        if (problem) throw new ApiError(400, problem);
+        patch = { ...patch, opensAt: hoursText(toMinutes(opens)!), closesAt: hoursText(toMinutes(closes)!) };
+      }
       Object.assign(vendor, patch);
       if (patch.openNow !== undefined) logEvent(db, "info", `${vendor.name} is now ${vendor.openNow ? "open" : "closed"}`);
       return { ...vendor };

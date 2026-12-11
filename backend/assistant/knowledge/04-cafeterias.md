@@ -7,7 +7,9 @@ last_verified: 2026-12-09
 ---
 
 ## Cafeteria information
-Each cafeteria shows its name, campus location, whether it is open now and its closing time. The cafeteria staff switch "open" on and off themselves.
+Each cafeteria shows its name, campus location, whether it is open now and its opening hours. The cafeteria staff switch "open" on and off themselves.
+
+Opening hours: every cafeteria opens at 6:00 AM and closes at 8:00 PM unless its cafeteria admin changes the times on the cafeteria dashboard. Admins can set any opening time and an earlier closing time, but no cafeteria can stay open after 8:00 PM; that limit is strict. Customers can only book time slots inside a cafeteria's opening hours, so the latest slot is 7:00 PM. Before its opening time a cafeteria shows "Opens at ...", and orders for later slots that day still work.
 
 ## Live queue and waiting time
 Explore shows each cafeteria's live queue: the walk-in line (set by the cafeteria) plus online orders being prepared. The wait estimate is about 1.5 minutes per person in the walk-in line plus the remaining preparation time of orders in the kitchen, shared across about 3 orders cooked at once. On Track Order, customers also see how many orders are ahead of theirs.

@@ -98,7 +98,7 @@ def test_slots_count_bookings_and_hide_past_times(client, sql, app):
     sql("INSERT INTO orders (id, customer_id, vendor_id, status, fulfillment, payment_method, total, slot, scheduled_for) "
         "VALUES ('T-9', 'u_cus', 'v_cc', 'placed', 'pickup', 'cash', 100, '13:00', %s)", (tomorrow,))
     slots = {s["id"]: s for s in client.get(f"/api/slots?date={tomorrow}").get_json()}
-    assert len(slots) == 14 and slots["08:30"]["label"] == "8:30 AM" and slots["13:00"]["label"] == "1:00 PM"
+    assert len(slots) == 13 and "20:00" not in slots and slots["08:30"]["label"] == "8:30 AM" and slots["13:00"]["label"] == "1:00 PM"
     assert slots["12:00"] == {"id": "12:00", "label": "12:00 PM", "hint": "Fully booked", "available": False}
     assert slots["13:00"]["hint"] == "5 left" and slots["13:00"]["available"] is True
     assert slots["08:30"]["hint"] == "Available"

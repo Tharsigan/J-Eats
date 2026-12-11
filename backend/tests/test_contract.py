@@ -417,5 +417,8 @@ def test_writes_through_the_api_persist_and_are_read_back(client, tokens, sql):
     assert sql("SELECT status FROM users WHERE id='u_cus_na'") == [{"status": "suspended"}]
 
     # A change made straight in MariaDB (another user, phpMyAdmin) shows on the next read.
+    sql("UPDATE vendors SET closes_at='7:30 PM' WHERE id='v_cc'")
+    assert client.get("/api/vendors/v_cc").get_json()["closesAt"] == "7:30 PM"
+    # ... but nothing past the 8:00 PM limit: a later stored time reads as 8:00 PM.
     sql("UPDATE vendors SET closes_at='9:30 PM' WHERE id='v_cc'")
-    assert client.get("/api/vendors/v_cc").get_json()["closesAt"] == "9:30 PM"
+    assert client.get("/api/vendors/v_cc").get_json()["closesAt"] == "8:00 PM"

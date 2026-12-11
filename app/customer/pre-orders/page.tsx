@@ -16,6 +16,7 @@ import { useAction, useApi } from "@/lib/hooks/useApi";
 import { cartTotal, useCartStore } from "@/lib/stores/cart";
 import { useNotifyStore } from "@/lib/stores/notifications";
 import type { Fulfillment, PaymentMethod } from "@/lib/types";
+import { slotOutsideHours } from "@/lib/hours";
 import { formatRs } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
@@ -90,10 +91,20 @@ export default function CheckoutPage() {
   const preorder = fulfillment === "preorder";
   const mode: Fulfillment = preorder ? preFulfil : (fulfillment as Fulfillment);
   const effectiveDay = preorder ? Math.max(1, dayOffset) : 0;
-  const { data: slots } = useApi(() => listSlots(isoDay(effectiveDay)), [effectiveDay]);
-  const selectedSlot = slot && slots?.find((s) => s.id === slot && s.available) ? slot : (slots?.find((s) => s.available)?.id ?? null);
+  const { data: rawSlots } = useApi(() => listSlots(isoDay(effectiveDay)), [effectiveDay]);
 
   const cart = useMemo(() => (mounted ? lines : []), [mounted, lines]);
+  // A slot outside any cart cafeteria's opening hours (6:00 AM to 8:00 PM at most) can't be booked.
+  const slots = useMemo(() => {
+    const cartVendors = (vendors ?? []).filter((v) =>
+      cart.some((l) => menu?.find((m) => m.id === l.itemId)?.vendorId === v.id),
+    );
+    return rawSlots?.map((s) => {
+      const shut = s.available ? cartVendors.find((v) => slotOutsideHours(v, s.id)) : undefined;
+      return shut ? { ...s, available: false, hint: `${shut.name} closed` } : s;
+    });
+  }, [rawSlots, vendors, menu, cart]);
+  const selectedSlot = slot && slots?.find((s) => s.id === slot && s.available) ? slot : (slots?.find((s) => s.available)?.id ?? null);
   const vendorIds = new Set(cart.map((l) => menu?.find((m) => m.id === l.itemId)?.vendorId).filter(Boolean));
   const fee = mode === "delivery" ? (settings?.deliveryFee ?? 100) : 0;
   const subtotal = cartTotal(cart);

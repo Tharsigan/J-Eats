@@ -1,9 +1,15 @@
 import { nextOrderId, nextRef, readDb, writeDb, type MockDb } from "../mock-db/db";
 import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from "../mock-db/events";
-import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod } from "../types";
+import { closesAtMinutes, hoursText, opensAtMinutes, slotOutsideHours } from "../hours";
+import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod, Vendor } from "../types";
 import { delay, formatRs, paymentLabel } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
 import { SLOT_LEAD_MINUTES, slotTooSoon } from "./menu";
+
+/** Why a slot outside a cafeteria's opening hours can't be booked (same words as the Flask API). */
+function hoursMessage(vendor: Vendor): string {
+  return `${vendor.name} is open ${hoursText(opensAtMinutes(vendor.opensAt))} to ${hoursText(closesAtMinutes(vendor.closesAt))}. Choose a slot inside those hours.`;
+}
 
 export const ACTIVE_STATUSES: OrderStatus[] = ["placed", "accepted", "preparing", "ready", "out_for_delivery"];
 
@@ -187,6 +193,7 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         }
         const vendor = db.vendors.find((v) => v.id === item.vendorId);
         if (vendor && !vendor.openNow) throw new ApiError(409, `${vendor.name} is closed right now.`);
+        if (vendor && payload.slot && slotOutsideHours(vendor, payload.slot)) throw new ApiError(409, hoursMessage(vendor));
       }
 
       // One order per vendor, so each kitchen only sees its own ticket.
@@ -336,6 +343,8 @@ export async function rescheduleOrder(id: string, slot: string, scheduledFor?: s
       const order = db.orders.find((o) => o.id === id && o.customerId === session.userId);
       if (!order) throw new ApiError(404, "Order not found.");
       if (order.status !== "placed") throw new ApiError(409, "Only orders the kitchen has not accepted can be rescheduled.");
+      const vendor = db.vendors.find((v) => v.id === order.vendorId);
+      if (vendor && slotOutsideHours(vendor, slot)) throw new ApiError(409, hoursMessage(vendor));
       order.slot = slot;
       if (scheduledFor) order.scheduledFor = scheduledFor;
       notifyVendor(db, order.vendorId, `Order ${order.id} rescheduled`, `${order.customerName} moved pickup to ${slot}.`, "/cafeteria/orders");

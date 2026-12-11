@@ -17,10 +17,18 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
           <p className="text-sm text-muted">{vendor.location}</p>
           <p className="text-sm">
             <span className="font-medium text-brand">
-              {vendor.openNow ? "Open now" : vendor.closedForToday ? "Closed for today" : "Closed"}
+              {vendor.openNow
+                ? "Open now"
+                : vendor.closedForToday
+                  ? "Closed for today"
+                  : vendor.notOpenYet
+                    ? `Opens at ${vendor.opensAt}`
+                    : "Closed"}
             </span>
             <span className="text-muted">
-              {vendor.closedForToday ? ` · closed at ${vendor.closesAt} · pre-orders open` : ` · Closes at ${vendor.closesAt}`}
+              {vendor.closedForToday
+                ? ` · closed at ${vendor.closesAt} · pre-orders open`
+                : ` · ${vendor.opensAt ? `${vendor.opensAt} to ${vendor.closesAt}` : `Closes at ${vendor.closesAt}`}`}
             </span>
           </p>
         </div>

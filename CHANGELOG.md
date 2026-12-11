@@ -11,6 +11,13 @@ proposal is documented. Those changes are listed under
 ## [Unreleased]
 
 ### Changed
+- **Cafeteria opening hours: 6:00 AM to 8:00 PM, 8 PM strict.** Every
+  cafeteria opens at 6:00 AM and closes at 8:00 PM by default (migration 014
+  adds `vendors.opens_at`). Cafeteria admins can change both times on their
+  dashboard, but a closing time after 8:00 PM is refused, and any older stored
+  time later than that is treated as 8:00 PM (existing rows are not rewritten).
+  Orders and reschedules must use a slot inside the cafeteria's hours; the
+  8:00 PM slot is gone. Before opening time a cafeteria shows "Opens at ...".
 - **Checkout says why cash is off.** After the daily cash cutoff the checkout
   now shows the reason under the payment buttons (not only on hover), the
   button reads "closed after 11:00", and the error no longer suggests card

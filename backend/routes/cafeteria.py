@@ -1,7 +1,7 @@
 """Cafeteria dashboard: the signed-in operator's vendor, menu, inventory and queue.
 
 GET   /api/cafeteria/vendor               -> my vendor
-PATCH /api/cafeteria/vendor               {openNow?, closesAt?, location?}
+PATCH /api/cafeteria/vendor               {openNow?, opensAt?, closesAt?, location?}  (closes by 8:00 PM)
 GET   /api/cafeteria/menu                 -> my menu items
 POST  /api/cafeteria/menu                 {name, category, description, price, stock, maxPerOrder, image?, prepMin, prepMax,
                                            dietTags?: ["vegetarian", ...]}
@@ -21,6 +21,7 @@ import re
 
 from flask import Blueprint, jsonify, request, send_file
 
+import catalog
 import diet
 import uploads
 from auth import current_user, require_role
@@ -78,17 +79,25 @@ def update_vendor():
         vendor = tx.query_one("SELECT * FROM vendors WHERE id = %s FOR UPDATE", (vid,))
         if not vendor:
             return _no_vendor()
-        open_now, closes_at, location = vendor["open_now"], vendor["closes_at"], vendor["location"]
+        open_now, opens_at, closes_at, location = vendor["open_now"], vendor["opens_at"], vendor["closes_at"], vendor["location"]
         if "openNow" in body:
             open_now = bool(body["openNow"])
-        if "closesAt" in body:
-            closes_at = str(body["closesAt"] or "").strip()[:10] or closes_at
+        if "opensAt" in body or "closesAt" in body:
+            # Opening hours: any times the cafeteria likes, but closing no later than 8:00 PM.
+            opens = catalog.closing_time(body["opensAt"]) if "opensAt" in body else catalog.opens_at(vendor)
+            closes = catalog.closing_time(body["closesAt"]) if "closesAt" in body else catalog.closes_at(vendor)
+            problem = catalog.check_hours(opens, closes)
+            if problem:
+                return error(400, problem)
+            opens_at, closes_at = catalog.hours_text(opens), catalog.hours_text(closes)
         if "location" in body:
             location = str(body["location"] or "").strip()[:160] or location
         tx.execute(
-            "UPDATE vendors SET open_now = %s, closes_at = %s, location = %s WHERE id = %s",
-            (open_now, closes_at, location, vid),
+            "UPDATE vendors SET open_now = %s, opens_at = %s, closes_at = %s, location = %s WHERE id = %s",
+            (open_now, opens_at, closes_at, location, vid),
         )
+        if (opens_at, closes_at) != (vendor["opens_at"], vendor["closes_at"]):
+            log_event(tx, "info", f"{vendor['name']} hours set to {opens_at} - {closes_at}")
         if "openNow" in body and bool(open_now) != bool(vendor["open_now"]):
             log_event(tx, "info", f"{vendor['name']} is now {'open' if open_now else 'closed'}")
         row = tx.query_one("SELECT * FROM vendors WHERE id = %s", (vid,))

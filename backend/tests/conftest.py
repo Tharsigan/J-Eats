@@ -197,6 +197,8 @@ def _before_closing_time(monkeypatch):
     import catalog
 
     monkeypatch.setattr(catalog, "closed_for_today", lambda row, now=None: False)
+    monkeypatch.setattr(catalog, "not_open_yet", lambda row, now=None: False)
+    monkeypatch.setattr(catalog, "slot_outside_hours", lambda row, slot: False)
     # ... and every slot counts as far enough ahead (tests/test_opening_hours.py puts the real 30-minute rule back with `real_slot_lead`).
     monkeypatch.setattr(catalog, "slot_too_soon", lambda slot, day, now=None: False)
 
@@ -210,6 +212,8 @@ def real_closing_hours(monkeypatch):
     from zoneinfo import ZoneInfo
 
     monkeypatch.setattr(catalog, "closed_for_today", REAL_CLOSED_FOR_TODAY)
+    monkeypatch.setattr(catalog, "not_open_yet", REAL_NOT_OPEN_YET)
+    monkeypatch.setattr(catalog, "slot_outside_hours", REAL_SLOT_OUTSIDE_HOURS)
 
     def clock(hour: int, minute: int = 0):
         fixed = datetime.now(ZoneInfo("Asia/Colombo")).replace(hour=hour, minute=minute, second=0, microsecond=0)
@@ -239,10 +243,10 @@ def real_slot_lead(monkeypatch, real_closing_hours):
 def _real_closed_for_today():
     import catalog
 
-    return catalog.closed_for_today, catalog.slot_too_soon
+    return catalog.closed_for_today, catalog.slot_too_soon, catalog.not_open_yet, catalog.slot_outside_hours
 
 
-REAL_CLOSED_FOR_TODAY, REAL_SLOT_TOO_SOON = _real_closed_for_today()
+REAL_CLOSED_FOR_TODAY, REAL_SLOT_TOO_SOON, REAL_NOT_OPEN_YET, REAL_SLOT_OUTSIDE_HOURS = _real_closed_for_today()
 
 
 # ---------------------------------------------------------------- Joe (assistant/)

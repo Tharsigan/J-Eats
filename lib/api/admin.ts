@@ -102,7 +102,8 @@ function mockDecide(
           location: application.extra?.replace(/^Owner:.*$/, "") || "University campus",
           distanceKm: 0.5,
           openNow: true,
-          closesAt: "6:00 PM",
+          opensAt: "6:00 AM",
+          closesAt: "8:00 PM",
         });
         db.queues[vendorId] = 0;
         user.vendorId = vendorId;
