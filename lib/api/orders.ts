@@ -53,10 +53,10 @@ export function promoDiscount(code: string | undefined): { discount: number; cod
   throw new ApiError(400, `Promo code “${c}” is not valid. ${NO_PLATFORM_PROMOS}`);
 }
 
-/** Rider fees this customer's wallet is guaranteeing in the demo: active delivery orders. */
+/** Rider fees this customer's wallet is guaranteeing in the demo: active cafeteria-prepaid deliveries (decision D4). */
 export function riderFeeHeld(db: MockDb, userId: string): number {
   return db.orders
-    .filter((o) => o.customerId === userId && o.riderFeeCash && !["delivered", "cancelled"].includes(o.status))
+    .filter((o) => o.customerId === userId && o.riderFeeCash && o.counterPayment && !["delivered", "cancelled"].includes(o.status))
     .reduce((n, o) => n + (o.deliveryFee ?? 0), 0);
 }
 
@@ -246,7 +246,7 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
       let discountLeft = promo.discount;
       const grandTotal =
         [...byVendor.values()].reduce((n, ls) => n + ls.reduce((m, l) => m + l.unitPrice * l.quantity, 0), 0) - promo.discount;
-      const feesTotal = fee * byVendor.size;
+      const feesTotal = counter ? fee * byVendor.size : 0;
       if (feesTotal > 0 || payload.payment === "wallet") {
         const wallet = walletFor(db, user.id);
         const held = riderFeeHeld(db, user.id);

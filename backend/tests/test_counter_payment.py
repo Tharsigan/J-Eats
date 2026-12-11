@@ -162,3 +162,14 @@ def test_customer_cancel_after_acceptance_owes_a_cash_refund_from_the_cafeteria(
     keys = {r["idempotency_key"] for r in sql("SELECT idempotency_key FROM journal_entries WHERE order_id=%s", (o["id"],))}
     assert keys == {f"direct-pay:{o['id']}", f"cancel:{o['id']}", f"direct-refund:{refund['id']}"}
     assert_reconciled(client, admin_headers)
+
+
+def test_off_while_wallet_top_ups_are_unavailable(app, client, customer_headers, admin_headers, sql, monkeypatch):
+    """Owner's decision D1: the rider-fee guarantee needs a wallet the customer can top up."""
+    set_wallet(client, admin_headers, sql, "u_cus", 100)
+    monkeypatch.setitem(app.config, "PAYMENT_GATEWAY", "unavailable")
+    res = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers)
+    assert res.status_code == 409 and "wallet top-ups" in res.get_json()["error"]
+    # Wallet-paid delivery still works and needs no guarantee.
+    set_wallet(client, admin_headers, sql, "u_cus", 1100)
+    assert client.post("/api/orders", json=body(), headers=customer_headers).status_code == 201

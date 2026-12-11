@@ -308,6 +308,10 @@ def place_order():
             if direct:
                 # Cash on delivery: the rider never carries food money. The whole food bill is paid at
                 # the cafeteria counter and verified by its staff an hour before the delivery slot.
+                if payments.gateway() == "unavailable":
+                    # Owner's decision D1: the rider-fee guarantee needs a wallet the customer can top up.
+                    raise OrderError(409, "Pay-at-the-cafeteria delivery opens once wallet top-ups are switched on. "
+                                          "Pay from your wallet, or choose pickup and pay cash at the counter.")
                 if len(by_vendor) > 1:
                     raise OrderError(400, "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Order from "
                                           "each cafeteria separately, or pay online.")
@@ -318,14 +322,16 @@ def place_order():
                     raise OrderError(400, "To pay at the cafeteria for a delivery, choose a delivery slot more than an "
                                           "hour away: the cafeteria must confirm your payment at least an hour before "
                                           "it. Or pay online now.")
-            if fees_total > 0 or payment == "wallet":
+            # Only cash delivery needs the rider fee guaranteed by the wallet (decision D4).
+            guaranteed = fees_total if direct else Decimal("0")
+            if guaranteed > 0 or payment == "wallet":
                 wallet_row = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s FOR UPDATE", (user["id"],))
                 balance = finance.dec(wallet_row["balance"] if wallet_row else 0)
                 held = rider_fee.reserved(tx.query_one, user["id"], utcnow())
                 food_from_wallet = grand_total if payment == "wallet" else Decimal("0")
-                if balance - held < food_from_wallet + fees_total:
-                    raise OrderError(402, rider_fee.guarantee_message(fees_total, balance, held, food_from_wallet)
-                                     if fees_total else
+                if balance - held < food_from_wallet + guaranteed:
+                    raise OrderError(402, rider_fee.guarantee_message(guaranteed, balance, held, food_from_wallet)
+                                     if guaranteed else
                                      f"Wallet balance {rs(balance - held)} is too low for {rs(grand_total)}. Top up first.")
 
             prefix = "CASH" if payment == "cash" else "PAY"

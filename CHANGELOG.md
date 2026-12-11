@@ -23,6 +23,9 @@ proposal is documented. Those changes are listed under
 - Refund records (`refunds`) name their source (online, wallet, cash paid at the cafeteria) and
   status. Card refunds stay pending until staff mark them sent on the new Admin → Refunds page; a
   counter-paid refund stays pending until the cafeteria records handing the cash back.
+- The rider-fee wallet guarantee now applies only to cafeteria-prepaid (cash) delivery; online- and
+  wallet-paid deliveries need none (owner's decision D4). Cafeteria-prepaid delivery stays off while
+  wallet top-ups are unavailable (decision D1). Category rainy rates are unchanged (D2).
 - Admins cancelling an order must say who was at fault (customer, cafeteria or system).
 - Customers see what a cancel would do before confirming; riders see the food amount and that it
   is paid.
