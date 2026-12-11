@@ -192,7 +192,7 @@ SUZIKO = (
          "Toasted sandwich with chicken, lettuce, tomato and mayonnaise.",
          (5, 8), 25, 4, "Contains gluten, egg and dairy.", MEAT),
     food("vegetable-sandwich", "Vegetable Sandwich", "Snacks", 240, "vegetable-sandwich.jpg",
-         "Sandwich with cucumber, tomato, lettuce and cheese.",
+         "Grilled vegetable sandwich with coleslaw and chilli sauce.",
          (5, 8), 25, 4, "Contains gluten and dairy.", VEG),
     food("ice-cream", "Ice Cream", "Desserts", 180, "ice-cream.jpg",
          "Two scoops of ice cream in a cup with a crisp wafer.",

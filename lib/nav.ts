@@ -94,7 +94,7 @@ export const WORKSPACE_META: Record<
   cafeteria: {
     workspace: "Cafeteria workspace",
     account: "Approved cafeteria",
-    subtitle: "Central Canteen · operator workspace",
+    subtitle: "Canteen operator workspace",
     crumb: "Cafeteria",
   },
   admin: {
