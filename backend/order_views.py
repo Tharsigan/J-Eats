@@ -7,6 +7,7 @@ from catalog import DEFAULT_IMAGE
 from common import money
 from db import query
 from order_flow import prep_from
+import settlement
 from serializers import iso
 
 
@@ -41,7 +42,18 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
         tuple(ids),
     )
     history = q(f"SELECT * FROM order_status_history WHERE order_id IN ({marks}) ORDER BY at, id", tuple(ids))
-    jobs = q(f"SELECT id, order_id FROM courier_jobs WHERE order_id IN ({marks})", tuple(ids))
+    jobs = q(f"SELECT id, order_id, courier_id, status FROM courier_jobs WHERE order_id IN ({marks})", tuple(ids))
+    settled, counter, refunds = {}, {}, {}
+    if settlement.ready():
+        settled = {r["order_id"]: r for r in q(f"SELECT * FROM cancellation_settlements WHERE order_id IN ({marks})",
+                                                tuple(ids))}
+        refs = sorted({r["payment_ref"] for r in rows if r.get("payment_ref") and r["payment_method"] == "cash"})
+        if refs:
+            rmarks = ", ".join(["%s"] * len(refs))
+            counter = {p["ref"]: p for p in q(f"SELECT * FROM payments WHERE provider = 'cafeteria' AND ref IN ({rmarks})",
+                                               tuple(refs))}
+        for f in q(f"SELECT * FROM refunds WHERE order_id IN ({marks}) ORDER BY seq", tuple(ids)):
+            refunds.setdefault(f["order_id"], []).append(f)
     rated = {s["order_id"]: s for s in q(f"SELECT * FROM service_ratings WHERE order_id IN ({marks})", tuple(ids))}
     people = {r["customer_id"] for r in rows} | {r["courier_id"] for r in rows if r["courier_id"]}
     pmarks = ", ".join(["%s"] * len(people))
@@ -54,6 +66,7 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
         by_order[h["order_id"]]["timeline"].append(h)
     for j in jobs:
         by_order[j["order_id"]]["job"] = j["id"]
+        by_order[j["order_id"]]["job_row"] = j
 
     out = []
     for r in rows:
@@ -108,6 +121,14 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "pickupToken": r["pickup_token"],
             "serviceRating": service_rating_json(rated[r["id"]]) if r["id"] in rated else None,
             "handoverCode": r["handover_code"] if show_code else None,
+            # Cash delivery: the food is paid at the cafeteria counter and verified there before delivery.
+            "counterPayment": settlement.counter_json(counter.get(r.get("payment_ref")), r),
+            "refunds": [settlement.refund_json(f) for f in refunds.get(r["id"], [])] or None,
+            # What a cancel did with the money; and, while the customer may still cancel, what it would do.
+            "settlement": settlement.settlement_json(settled.get(r["id"])),
+            "cancelQuote": (settlement.quote_json(settlement.quote(r, extra.get("job_row"), "customer"))
+                            if settlement.ready() and r.get("money_model") == "v2" and r["status"] in ("placed", "accepted")
+                            else None),
             "timeline": [
                 {k: v for k, v in {"status": h["status"], "at": iso(h["at"]), "note": h["note"],
                                    "by": h["actor_role"]}.items() if v is not None}

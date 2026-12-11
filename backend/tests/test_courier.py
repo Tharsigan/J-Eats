@@ -87,14 +87,20 @@ def test_full_delivery_rider_collects_the_fee_in_cash(client, rider, rider2, rea
     assert res.status_code == 400 and "No earnings" in res.get_json()["error"]
 
 
-def test_cash_delivery_is_paid_on_drop_off(client, rider, customer_headers, sql, monkeypatch):
-    import routes.orders as orders
-    from datetime import datetime
-    monkeypatch.setattr(orders, "local_now", lambda: datetime(2026, 11, 24, 10, 0))
+def test_cash_delivery_is_paid_at_the_counter_not_to_the_rider(client, rider, customer_headers, sql):
+    """The rider never carries food money (owner's revised architecture, 11 Dec 2026): a cash delivery
+    is paid at the cafeteria counter and verified there before the kitchen starts it."""
+    from datetime import date, timedelta
     caf = headers(client, "cafeteria", "canteen@sjp.ac.lk")
     o = client.post("/api/orders", json={"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "delivery",
-                                         "payment": "cash", "destination": "Gym", "slot": "12:30", "notes": ""},
+                                         "payment": "cash", "destination": "Gym", "slot": "12:30", "notes": "",
+                                         "preOrder": True, "scheduledFor": (date.today() + timedelta(days=2)).isoformat()},
                     headers=customer_headers).get_json()["orders"][0]
+    assert client.post(f"/api/cafeteria/orders/{o['id']}/status", json={}, headers=caf).status_code == 409
+    res = client.post(f"/api/cafeteria/orders/{o['id']}/direct-payment", json={"receipt": "CC-77", "amount": 1100},
+                      headers=caf)
+    assert res.status_code == 200 and res.get_json()["paymentStatus"] == "paid"
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL WHERE id = %s", (o["id"],))
     for _ in range(3):
         o = client.post(f"/api/cafeteria/orders/{o['id']}/status", json={}, headers=caf).get_json()
     code = sql("SELECT handover_code FROM orders WHERE id=%s", (o["id"],))[0]["handover_code"]

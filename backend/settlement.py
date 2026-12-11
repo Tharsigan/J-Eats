@@ -1,0 +1,391 @@
+"""Cancellation settlement, cafeteria-verified cash payments and refunds (owner's decisions, 11 Dec 2026:
+"spec rules" and the revised delivery payment architecture).
+
+Food (orders.total, after any discount):
+    cancelled before the kitchen accepts            customer gets back all J Eats holds for the food
+    after the kitchen accepts, customer at fault    cafeteria keeps 50% of the food, customer gets the rest
+    cafeteria or J Eats at fault                    customer gets back everything
+
+The 50% is of the food only (orders.total); the rider fee is never part of it.
+
+What was paid for the food ("food_paid"):
+    wallet or card order    the order total, once paid
+    cash delivery order     the order total, once cafeteria staff verified it was paid at their counter
+    cash pickup order       nothing until collection (it can't be cancelled after that)
+
+Cash delivery (the rider never carries food money): the customer pays the whole food bill at the
+cafeteria counter; staff record it with the receipt number at least DIRECT_PAY_LEAD before the delivery
+slot, or the order is cancelled automatically. The rider collects only the delivery fee.
+
+Rider ("committed" = a rider has accepted the job: courier_jobs accepted or picked):
+    customer at fault       the rider fee moves from the customer's wallet (its guarantee) to the rider
+    cafeteria at fault      the cafeteria pays the fee to the rider (its J Eats balance goes down)
+    J Eats/system           nobody pays (system cancels happen before any rider exists)
+J Eats itself never takes or pays anything: every journal moves money between customer, cafeteria and rider.
+
+Example (spec): food Rs. 120, fee Rs. 20, paid from the wallet.
+    cancel at placed                      customer +120, cafeteria 0,  rider 0
+    customer at fault after acceptance    customer +60,  cafeteria 60, rider 0
+    customer at fault after rider accept  customer +60,  cafeteria 60, rider 20 (from the customer's wallet)
+    cafeteria at fault after rider accept customer +120, cafeteria -20, rider 20
+
+Every cancel writes one balanced journal `cancel:<order>`, one cancellation_settlements row and
+one refunds row per refund, naming its source (online, wallet, cafeteria_direct). Card refunds stay
+`pending` until staff record that they sent them; a counter-paid refund is the cafeteria's to hand
+back in cash and stays `pending` until the cafeteria records it (journal `direct-refund:<refund>`).
+"""
+from __future__ import annotations
+
+import contextlib
+from datetime import datetime, time, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
+
+import finance
+from common import InsufficientFunds, has_column, local_now, new_id, notify, rs, utcnow
+
+RETENTION_RATE = Decimal("0.50")
+DIRECT_PAY_LEAD = timedelta(hours=1)  # counter payment verified at least this long before the delivery slot
+DEFAULT_SLOT = "12:00"
+FAULTS = ("customer", "cafeteria", "system")
+ZERO = Decimal("0.00")
+
+
+def half(amount) -> Decimal:
+    return (finance.dec(amount) * RETENTION_RATE).quantize(finance.CENT, rounding=ROUND_HALF_UP)
+
+
+def ready() -> bool:
+    return has_column("payments", "receipt_ref")
+
+
+def is_direct(order: dict) -> bool:
+    """A cash delivery order: the food is paid at the cafeteria counter before delivery."""
+    return order["payment_method"] == "cash" and order["fulfillment"] == "delivery"
+
+
+def scheduled_at(order: dict) -> datetime | None:
+    """The order's delivery slot as naive UTC (its day, or the day it was placed, plus its slot)."""
+    if not order.get("slot") and not order.get("pre_order"):
+        return None
+    tz = local_now().tzinfo
+    day = order.get("scheduled_for") or order["created_at"].replace(tzinfo=timezone.utc).astimezone(tz).date()
+    hh, mm = (int(x) for x in (order.get("slot") or DEFAULT_SLOT).split(":"))
+    return datetime.combine(day, time(hh, mm), tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def verify_by(order: dict) -> datetime | None:
+    """The last moment cafeteria staff may verify a counter payment for this order."""
+    at = scheduled_at(order)
+    return at - DIRECT_PAY_LEAD if at else None
+
+
+def awaiting_direct_pay(query_one, order: dict) -> bool:
+    """True while a cash delivery order waits for its counter payment. Cash delivery orders placed
+    before the counter-payment rule have no such payment and are not held up."""
+    if not (is_direct(order) and order["payment_status"] == "pending" and order.get("payment_ref")):
+        return False
+    return bool(query_one("SELECT 1 FROM payments WHERE ref = %s AND provider = 'cafeteria' AND status = 'pending'",
+                          (order["payment_ref"],)))
+
+
+def food_paid(order: dict) -> Decimal:
+    """What was paid for this order's food so far."""
+    if order["payment_method"] in ("wallet", "card") or is_direct(order):
+        return finance.dec(order["total"]) if order["payment_status"] == "paid" else ZERO
+    return ZERO
+
+
+def refund_source(order: dict) -> str:
+    return {"card": "online", "wallet": "wallet"}.get(order["payment_method"], "cafeteria_direct")
+
+
+def committed(job: dict | None) -> bool:
+    return bool(job and job.get("courier_id") and job.get("status") in ("accepted", "picked"))
+
+
+def quote(order: dict, job: dict | None, fault: str) -> dict:
+    """The split a cancel would make now. Pure: moves nothing."""
+    paid = food_paid(order)
+    kept = ZERO
+    if fault == "customer" and order["status"] != "placed":
+        kept = min(paid, half(order["total"]))
+    fee = finance.dec(order["delivery_fee"]) if (finance.is_v2(order) and order["fulfillment"] == "delivery") else ZERO
+    rider = committed(job) and fee > 0 and fault in ("customer", "cafeteria")
+    return {
+        "stage": order["status"], "fault": fault, "foodTotal": finance.dec(order["total"]), "foodPaid": paid,
+        "cafeteriaKept": kept, "customerRefund": paid - kept, "riderCommitted": committed(job),
+        "riderId": job["courier_id"] if committed(job) else None,
+        "riderFee": fee if rider else ZERO, "riderPayer": fault if rider else "none",
+    }
+
+
+def quote_json(q: dict) -> dict:
+    from common import money
+
+    return {"stage": q["stage"], "fault": q["fault"], "foodTotal": money(q["foodTotal"]), "foodPaid": money(q["foodPaid"]),
+            "cafeteriaKept": money(q["cafeteriaKept"]), "customerRefund": money(q["customerRefund"]),
+            "riderCommitted": q["riderCommitted"], "riderFee": money(q["riderFee"]), "riderPayer": q["riderPayer"]}
+
+
+def _refund_row(tx, order: dict, source: str, destination: str, amount: Decimal, status: str) -> str:
+    rid = new_id("rf")
+    now = utcnow()
+    tx.execute(
+        """INSERT INTO refunds (id, order_id, customer_id, source, destination, amount, status, payment_ref,
+                                created_at, resolved_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        (rid, order["id"], order["customer_id"], source, destination, amount, status, order["payment_ref"], now,
+         now if status == "completed" else None),
+    )
+    return rid
+
+
+def settle(tx, order: dict, job: dict | None, actor: dict, fault: str) -> str:
+    """Settle a cancel: refund, cafeteria retention and rider compensation in one journal.
+
+    The caller holds the order (and job) locks and has checked the transition. Returns the
+    order's new payment_status."""
+    if fault not in FAULTS:
+        raise ValueError(f"unknown fault {fault!r}")
+    q = quote(order, job, fault)
+    names = finance._names(tx, order["customer_id"], q["riderId"])
+    cust = names.get(order["customer_id"], "Customer")
+    oid, vid, method = order["id"], order["vendor_id"], order["payment_method"]
+    vacct = finance.vendor_account(vid)
+    link = dict(vendor_id=vid, order_id=oid, ref=oid)
+    refund, kept, fee = q["customerRefund"], q["cafeteriaKept"], q["riderFee"]
+    is_card = method == "card"
+    is_cash = method == "cash"  # paid at the counter: the cafeteria hands the cash back (refund_returned)
+    live_card = False
+    rider_paid = ZERO
+    moves = (refund > 0 and not is_cash) or kept > 0 or fee > 0
+    # Nothing paid and no rider to pay: no journal (an empty one would only be noise).
+    book = (finance.journal(tx, f"cancel:{oid}", "cancel", order_id=oid, created_by=actor.get("id")) if moves
+            else contextlib.nullcontext())
+    with book:
+        # Lock order: wallets (customer, then rider) -> platform -> cafeteria, as in finance.py.
+        if refund > 0 and method == "wallet":
+            finance.wallet(tx, order["customer_id"], "credit", refund, label=f"Refund · {oid}", kind="refund",
+                           user_id=order["customer_id"], method="wallet", party=cust, **link)
+        if fee > 0 and q["riderPayer"] == "customer":
+            try:
+                # wallet_txn refuses before writing anything, so a short wallet leaves no half entry.
+                finance.wallet(tx, order["customer_id"], "debit", fee, label=f"Rider fee for cancelled {oid}",
+                               kind="rider_compensation", wallet_kind="compensation", user_id=order["customer_id"],
+                               method="internal", party=names.get(q["riderId"], "Rider"), **link)
+            except InsufficientFunds:
+                pass  # the guarantee was short: an admin decides (claim below)
+            else:
+                finance.wallet(tx, q["riderId"], "credit", fee, label=f"Cancelled delivery · {oid}",
+                               kind="rider_compensation", wallet_kind="compensation", user_id=q["riderId"],
+                               method="internal", ledger_type="payout", party=cust, **link)
+                rider_paid = fee
+        if fee > 0 and q["riderPayer"] == "cafeteria":
+            finance.wallet(tx, q["riderId"], "credit", fee, label=f"Cancelled delivery · {oid}",
+                           kind="rider_compensation", wallet_kind="compensation", user_id=q["riderId"],
+                           method="internal", ledger_type="payout", party="Cafeteria", **link)
+            rider_paid = fee
+        if refund > 0 and not is_cash:
+            finance.move(tx, "platform", finance.PLATFORM, "debit", refund, kind="refund", external=is_card,
+                         method=method if is_card else "wallet", user_id=order["customer_id"], ledger_type="refund",
+                         party=cust, label=f"Refund · {oid}", **link)
+        if kept > 0:
+            finance.move(tx, "platform", finance.PLATFORM, "debit", kept, kind="cancel_retention", method="internal",
+                         user_id=order["customer_id"], label=f"Cafeteria keeps 50% · {oid}", **link)
+        if kept > 0:
+            finance.move(tx, "vendor", vacct, "credit", kept, kind="cancel_retention", method="internal",
+                         label=f"50% of cancelled {oid}", **link)
+        if fee > 0 and q["riderPayer"] == "cafeteria":
+            finance.move(tx, "vendor", vacct, "debit", fee, kind="rider_compensation", method="internal",
+                         label=f"Rider fee for cancelled {oid}", **link)
+
+    if refund > 0:
+        if is_card:
+            import payments
+
+            live_card = payments.refund_requested(tx, order["payment_ref"], refund, oid)
+            _refund_row(tx, order, "online", "card", refund, "pending" if live_card else "completed")
+        elif is_cash:
+            _refund_row(tx, order, "cafeteria_direct", "cash", refund, "pending")
+        else:
+            _refund_row(tx, order, "wallet", "wallet", refund, "completed")
+
+    tx.execute(
+        """INSERT INTO cancellation_settlements (order_id, stage, rider_committed, fault, cancelled_by, cancelled_role,
+               food_total, food_paid, cafeteria_kept, customer_refund, rider_id, rider_fee, rider_paid, rider_payer,
+               created_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        (oid, q["stage"], q["riderCommitted"], fault, actor.get("id"), actor["role"], q["foodTotal"], q["foodPaid"],
+         kept, refund, q["riderId"], fee, rider_paid, q["riderPayer"], utcnow()),
+    )
+    tx.execute("UPDATE orders SET settled_at = %s WHERE id = %s", (utcnow(), oid))
+    _tell(tx, order, q, rider_paid, live_card)
+    if fee > 0 and rider_paid < fee:
+        _open_claim(tx, order, q["riderId"], fee)
+    if refund > 0 and not is_cash:
+        import notifier
+
+        notifier.email_refund(tx, order, refund)
+
+    if order["payment_status"] == "paid" and (method in ("wallet", "card") or is_direct(order)):
+        if live_card or (is_cash and refund > 0):
+            return "refund_pending"
+        return "refunded" if kept == 0 else ("part_refunded" if refund > 0 else "paid")
+    return order["payment_status"]
+
+
+def _tell(tx, order: dict, q: dict, rider_paid: Decimal, live_card: bool) -> None:
+    oid = order["id"]
+    if q["cafeteriaKept"] > 0:
+        from common import notify_vendor
+
+        notify_vendor(tx, order["vendor_id"], f"You keep {rs(q['cafeteriaKept'])} · {oid}",
+                      f"The customer cancelled {oid} after you accepted it, so 50% of the food is yours.",
+                      "/cafeteria/earnings", type="kitchen_order_cancelled")
+    if q["riderId"] and rider_paid > 0:
+        notify(tx, user_id=q["riderId"], title=f"Paid for cancelled {oid}",
+               body=f"{oid} was cancelled after you accepted it. {rs(rider_paid)} is in your earnings.",
+               href="/courier/earnings", type="delivery_earning")
+    if q["riderPayer"] == "cafeteria" and rider_paid > 0:
+        from common import notify_vendor
+
+        notify_vendor(tx, order["vendor_id"], f"Rider fee charged · {oid}",
+                      f"{oid} was cancelled on your side after a rider accepted it: {rs(rider_paid)} goes to the rider "
+                      "from your J Eats balance.", "/cafeteria/earnings", type="kitchen_order_cancelled")
+    if q["customerRefund"] > 0 and order["payment_method"] == "cash":
+        from common import notify_vendor
+
+        notify_vendor(tx, order["vendor_id"], f"Cash refund to hand back · {oid}",
+                      f"{oid} was cancelled. Give the customer {rs(q['customerRefund'])} back in cash (they paid at your "
+                      "counter), then mark it returned on the order.", "/cafeteria/orders", type="kitchen_order_cancelled")
+    if live_card:
+        notify(tx, role="admin", title=f"Card refund to send · {oid}",
+               body=f"Refund {rs(q['customerRefund'])} for {oid} on card payment {order['payment_ref']} in the PayHere "
+                    "merchant portal, then mark it sent on the Refunds page.",
+               href="/admin/refunds", type="refund_to_send")
+
+
+def _open_claim(tx, order: dict, rider_id: str, fee: Decimal) -> None:
+    """The customer's wallet could not cover the rider's fee: open a report an admin can approve later."""
+    if tx.query_one("SELECT 1 FROM rider_fee_claims WHERE order_id = %s", (order["id"],)):
+        return
+    tx.execute(
+        """INSERT INTO rider_fee_claims (id, order_id, courier_id, customer_id, amount, note, status, created_at)
+           VALUES (%s, %s, %s, %s, %s, %s, 'open', %s)""",
+        (new_id("rfc"), order["id"], rider_id, order["customer_id"], fee,
+         "Cancelled after the rider accepted; the customer's wallet did not cover the fee.", utcnow()),
+    )
+    notify(tx, role="admin", title="Rider fee to recover", body=f"{order['id']}: the customer's wallet could not pay "
+           f"the rider's {rs(fee)} for a cancelled delivery.", href="/admin/rider-fees", type="rider_fee_claim")
+
+
+# ------------------------------------------------ cafeteria counter payments
+def create_direct_payment(tx, *, ref: str, user_id: str, vendor_id: str, amount) -> None:
+    """The counter payment a cash delivery order waits for (one cafeteria per checkout)."""
+    tx.execute(
+        """INSERT INTO payments (id, ref, purpose, user_id, vendor_id, amount, provider, status, created_at)
+           VALUES (%s, %s, 'order', %s, %s, %s, 'cafeteria', 'pending', %s)""",
+        (new_id("pay"), ref, user_id, vendor_id, finance.dec(amount), utcnow()),
+    )
+
+
+def verify_direct_payment(tx, order: dict, pay: dict, staff: dict, receipt_ref: str) -> None:
+    """Cafeteria staff confirm the customer paid the whole food bill at their counter. The cafeteria
+    keeps the cash, so it is booked like a cash sale now (it used to be at delivery): J Eats records the
+    sale and the cafeteria's balance goes down by the cash it already holds."""
+    now = utcnow()
+    tx.execute("""UPDATE payments SET status = 'paid', receipt_ref = %s, verified_by = %s, verified_at = %s, paid_at = %s,
+                  status_message = 'Paid at the cafeteria counter' WHERE id = %s""",
+               (receipt_ref, staff["id"], now, now, pay["id"]))
+    link = dict(user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"], ref=order["id"])
+    with finance.journal(tx, f"direct-pay:{order['id']}", "direct_payment", order_id=order["id"], created_by=staff["id"]):
+        finance.move(tx, "platform", finance.PLATFORM, "credit", order["total"], kind="cash_sale", method="cash",
+                     ledger_type="sale", label=f"Paid at the cafeteria counter · {order['id']} · {receipt_ref}", **link)
+        finance.move(tx, "vendor", finance.vendor_account(order["vendor_id"]), "debit", order["total"], kind="cash_sale",
+                     method="cash", label=f"Cash taken at the counter · {order['id']} · {receipt_ref}", **link)
+    tx.execute("UPDATE orders SET payment_status = 'paid' WHERE id = %s", (order["id"],))
+
+
+def reject_direct_payment(tx, pay: dict, reason: str) -> None:
+    tx.execute("UPDATE payments SET status = 'failed', status_message = %s WHERE id = %s", (reason[:255], pay["id"]))
+
+
+def refund_returned(tx, refund: dict, by: dict, note: str | None) -> str:
+    """The cafeteria handed a counter-paid refund back in cash. Books it and returns the order's
+    new payment status."""
+    order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (refund["order_id"],))
+    link = dict(user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"], ref=order["id"])
+    amount = finance.dec(refund["amount"])
+    with finance.journal(tx, f"direct-refund:{refund['id']}", "refund", order_id=order["id"], created_by=by["id"]):
+        finance.move(tx, "platform", finance.PLATFORM, "debit", amount, kind="refund", method="cash", ledger_type="refund",
+                     label=f"Cash refund at the counter · {order['id']}", **link)
+        finance.move(tx, "vendor", finance.vendor_account(order["vendor_id"]), "credit", amount, kind="refund",
+                     method="cash", label=f"Cash handed back · {order['id']}", **link)
+    tx.execute("""UPDATE refunds SET status = 'completed', reference = %s, resolved_at = %s, resolved_by = %s
+                  WHERE id = %s""", (note, utcnow(), by["id"], refund["id"]))
+    kept = tx.query_one("SELECT cafeteria_kept FROM cancellation_settlements WHERE order_id = %s", (order["id"],))
+    status = "part_refunded" if kept and finance.dec(kept["cafeteria_kept"]) > 0 else "refunded"
+    tx.execute("UPDATE orders SET payment_status = %s WHERE id = %s", (status, order["id"]))
+    return status
+
+
+def counter_json(pay: dict | None, order: dict) -> dict | None:
+    if not pay:
+        return None
+    from common import money
+    from serializers import iso
+
+    out = {"status": {"pending": "awaiting", "paid": "verified"}.get(pay["status"], "rejected"),
+           "amount": money(pay["amount"]), "payBy": iso(verify_by(order)), "receipt": pay.get("receipt_ref"),
+           "verifiedAt": iso(pay.get("verified_at")),
+           "note": pay.get("status_message") if pay["status"] not in ("pending", "paid") else None}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def refund_json(r: dict) -> dict:
+    from common import money
+    from serializers import iso
+
+    out = {"id": r["id"], "source": r["source"], "destination": r["destination"], "amount": money(r["amount"]),
+           "status": r["status"], "reference": r.get("reference"), "createdAt": iso(r["created_at"]),
+           "resolvedAt": iso(r.get("resolved_at"))}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def settlement_json(row: dict | None) -> dict | None:
+    if not row:
+        return None
+    from common import money
+
+    return {"stage": row["stage"], "fault": row["fault"], "riderCommitted": bool(row["rider_committed"]),
+            "foodTotal": money(row["food_total"]), "foodPaid": money(row["food_paid"]),
+            "cafeteriaKept": money(row["cafeteria_kept"]), "customerRefund": money(row["customer_refund"]),
+            "riderFee": money(row["rider_fee"]), "riderPaid": money(row["rider_paid"]), "riderPayer": row["rider_payer"],
+            "cancelledBy": row["cancelled_role"]}
+
+
+def customer_note(tx, order: dict) -> str:
+    """One sentence for the customer on what a cancel did with their money."""
+    row = tx.query_one("SELECT * FROM cancellation_settlements WHERE order_id = %s", (order["id"],))
+    if not row:  # older orders
+        fresh = tx.query_one("SELECT payment_status FROM orders WHERE id = %s", (order["id"],))
+        return (f"{rs(order['total'])} refunded to your {order['payment_method']}." if fresh["payment_status"] == "refunded"
+                else "No charge was made.")
+    refund, kept, paid = finance.dec(row["customer_refund"]), finance.dec(row["cafeteria_kept"]), finance.dec(row["rider_paid"])
+    parts = []
+    if refund > 0:
+        pending = tx.query_one("SELECT 1 FROM refunds WHERE order_id = %s AND status = 'pending'", (order["id"],))
+        if order["payment_method"] == "cash":
+            parts.append(f"{rs(refund)} {'is yours to collect in cash at the cafeteria counter' if pending else 'was handed back to you in cash'}")
+        elif order["payment_method"] == "card":
+            parts.append(f"{rs(refund)} {'will be refunded to your card (staff send card refunds; it can take a few days)' if pending else 'refunded to your card'}")
+        else:
+            parts.append(f"{rs(refund)} refunded to your wallet")
+    if kept > 0:
+        parts.append(f"the cafeteria keeps {rs(kept)} (50% of the food) because it had already accepted the order")
+    if paid > 0 and row["rider_payer"] == "customer":
+        parts.append(f"{rs(paid)} went from your wallet to the rider who had accepted the delivery")
+    if not parts:
+        return "No charge was made."
+    text = "; ".join(parts)
+    return text[0].upper() + text[1:] + "."

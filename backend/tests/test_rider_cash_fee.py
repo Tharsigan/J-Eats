@@ -18,6 +18,13 @@ def body(item="m_kottu", **kw):
             "destination": "Library", "slot": "12:30", "notes": "", **kw}
 
 
+def tomorrow_cash(**kw):
+    """A cash delivery order for tomorrow's 12:30 slot: the food is paid at the cafeteria counter, which
+    must confirm it by 11:30 tomorrow (owner's revised architecture, 11 Dec 2026)."""
+    from datetime import date
+    return body(payment="cash", preOrder=True, scheduledFor=(date.today() + timedelta(days=2)).isoformat(), **kw)
+
+
 def set_wallet(client, admin_headers, sql, user, amount):
     """Give a test customer a balance through the ledger (a balanced journal), so reconcile stays clean."""
     current = bal(sql, user)
@@ -94,10 +101,10 @@ def test_cash_order_still_needs_the_fee_in_the_wallet(client, customer_headers, 
         now = local_now()
     monkeypatch.setattr(orders, "local_now", lambda: now.replace(hour=10))
     set_wallet(client, admin_headers, sql, "u_cus", 10)
-    res = client.post("/api/orders", json=body(payment="cash"), headers=customer_headers)
+    res = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers)
     assert res.status_code == 402 and "rider's fee" in res.get_json()["error"]
     set_wallet(client, admin_headers, sql, "u_cus", 20)
-    o = client.post("/api/orders", json=body(payment="cash"), headers=customer_headers).get_json()["orders"][0]
+    o = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers).get_json()["orders"][0]
     assert o["total"] == 1100 and bal(sql, "u_cus") == 20  # nothing taken; the Rs. 20 is only set aside
 
 
@@ -193,9 +200,14 @@ def test_cash_food_delivery_leaves_j_eats_at_zero(client, customer_headers, caf,
         now = local_now()
     monkeypatch.setattr(orders, "local_now", lambda: now.replace(hour=10))
     p0, v0 = bal(sql, "platform"), bal(sql, "vendor:v_cc")
-    o = client.post("/api/orders", json=body(payment="cash"), headers=customer_headers).get_json()["orders"][0]
+    o = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers).get_json()["orders"][0]
+    res = client.post(f"/api/cafeteria/orders/{o['id']}/direct-payment", json={"receipt": "R-1001", "amount": 1100},
+                      headers=caf)
+    assert res.status_code == 200, res.get_json()
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL WHERE id = %s", (o["id"],))  # due today
     advance(client, caf, o["id"], 3)
     deliver_by_rider(client, rider, sql, o)
+    # The food was paid at the counter and the rider took only the fee: J Eats and the cafeteria end level.
     assert bal(sql, "platform") == p0 and bal(sql, "vendor:v_cc") == v0 and bal(sql, "u_cou") == 0
     assert_reconciled(client, admin_headers)
 

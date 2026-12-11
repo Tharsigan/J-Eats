@@ -7,8 +7,11 @@ from test_rider_cash_fee import set_wallet
 
 
 def body(item="m_rice_curry", payment="cash", **kw):
+    from datetime import date, timedelta
+    # Cash delivery is paid at the cafeteria counter, so it needs a slot more than an hour away.
     return {"lines": [{"itemId": item, "quantity": 1}], "fulfillment": "delivery", "payment": payment,
-            "destination": "Library", "slot": "12:30", "notes": "", **kw}
+            "destination": "Library", "slot": "12:30", "notes": "", "preOrder": True,
+            "scheduledFor": (date.today() + timedelta(days=2)).isoformat(), **kw}
 
 
 def test_donation_cannot_spend_a_rider_fee_held_by_a_racing_order(app, client, customer_headers, admin_headers, sql,
@@ -49,7 +52,7 @@ def test_donation_cannot_spend_a_rider_fee_held_by_a_racing_order(app, client, c
 
 def test_rider_hears_when_an_accepted_job_is_cancelled(client, customer_headers, caf, rider, admin_headers, sql):
     set_wallet(client, admin_headers, sql, "u_cus", 5000)
-    o = client.post("/api/orders", json=body(item="m_kottu", payment="wallet"), headers=customer_headers).get_json()["orders"][0]
+    o = client.post("/api/orders", json=body(item="m_kottu", payment="wallet", preOrder=False, scheduledFor=None), headers=customer_headers).get_json()["orders"][0]
     advance(client, caf, o["id"], 3)
     jid = sql("SELECT id FROM courier_jobs WHERE order_id=%s", (o["id"],))[0]["id"]
     assert client.post(f"/api/courier/jobs/{jid}/accept", headers=rider).status_code == 200

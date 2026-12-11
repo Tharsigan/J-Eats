@@ -33,6 +33,7 @@ import diet
 import finance
 import rider_fee
 import payments
+import settlement
 from common import (
     InsufficientFunds,
     error,
@@ -48,7 +49,7 @@ from common import (
 from db import query, query_one, transaction
 from inventory import move_stock
 from listing import Period, period
-from order_flow import ACTIVE, change_status, new_handover_code
+from order_flow import ACTIVE, campus_time_label, change_status, new_handover_code
 from serializers import iso
 
 from catalog import DEFAULT_IMAGE, service_averages
@@ -251,7 +252,8 @@ def place_order():
             cfg = tx.query_one("SELECT * FROM platform_settings WHERE id = 1 FOR UPDATE") or settings(tx)
             if not cfg["ordering_open"]:
                 raise OrderError(423, "Ordering is temporarily paused by the campus administrator.")
-            if payment == "cash" and not pre_order and local_now().hour >= cfg["cash_cutoff_hour"]:
+            direct = payment == "cash" and fulfillment == "delivery" and settlement.ready()
+            if payment == "cash" and not direct and not pre_order and local_now().hour >= cfg["cash_cutoff_hour"]:
                 raise OrderError(
                     400,
                     f"Cash orders close at {cfg['cash_cutoff_hour']}:00 for same-day orders. Pay with "
@@ -302,6 +304,20 @@ def place_order():
             discounts, promo = promo_discount(tx, user["id"], body.get("promoCode"), vendor_subtotals)
             grand_total = finance.dec(sum(vendor_subtotals.values(), Decimal("0")) - sum(discounts.values(), Decimal("0")))
             fees_total = fee * len(by_vendor)
+            direct_by = None
+            if direct:
+                # Cash on delivery: the rider never carries food money. The whole food bill is paid at
+                # the cafeteria counter and verified by its staff an hour before the delivery slot.
+                if len(by_vendor) > 1:
+                    raise OrderError(400, "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Order from "
+                                          "each cafeteria separately, or pay online.")
+                due = settlement.scheduled_at({"slot": slot, "pre_order": pre_order, "scheduled_for": scheduled_for,
+                                               "created_at": utcnow()})
+                direct_by = due - settlement.DIRECT_PAY_LEAD if due else None
+                if not direct_by or direct_by <= utcnow():
+                    raise OrderError(400, "To pay at the cafeteria for a delivery, choose a delivery slot more than an "
+                                          "hour away: the cafeteria must confirm your payment at least an hour before "
+                                          "it. Or pay online now.")
             if fees_total > 0 or payment == "wallet":
                 wallet_row = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s FOR UPDATE", (user["id"],))
                 balance = finance.dec(wallet_row["balance"] if wallet_row else 0)
@@ -343,6 +359,9 @@ def place_order():
                      promo if discount else None, finance.new_order_rate(cfg, vendor), dest, slot, scheduled_for,
                      pre_order, notes, now),
                 )
+                if direct and total > 0:
+                    settlement.create_direct_payment(tx, ref=payment_ref, user_id=user["id"], vendor_id=vendor_id,
+                                                     amount=total)
                 tx.executemany(
                     "INSERT INTO order_lines (order_id, item_id, qty, unit_price, spice, notes) VALUES (%s, %s, %s, %s, %s, %s)",
                     [(order_id, l["itemId"], l["qty"], l["unitPrice"], l["spice"], l["notes"]) for l in vlines],
@@ -391,6 +410,9 @@ def place_order():
             else:
                 method = "card (simulated)" if payment == "card" else payment
                 cash_fee = f" · pay the rider {rs(fee)} in cash per delivery" if fee else ""
+                if direct_by:
+                    cash_fee = (f" · pay {rs(grand_total)} for the food at {vendors[rows[0]['vendor_id']]['name']}'s counter "
+                                f"by {campus_time_label(direct_by)}, or the order is cancelled{cash_fee}")
                 notify(tx, user_id=user["id"], title="Order confirmed",
                        body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}{cash_fee}", href=f"/customer/track?id={created_ids[0]}", type="order_confirmed")
             created = orders_json(rows, tx.query, show_code=True)
@@ -401,6 +423,8 @@ def place_order():
         return error(exc.status, str(exc))
     out = dict(orders=created, total=money(grand_total), paymentRef=payment_ref, dietWarnings=warnings,
                riderFeeCash=money(fee * len(created)) if fee else 0)
+    if direct_by:
+        out["payAtCafeteriaBy"] = iso(direct_by)
     if checkout:
         out["checkout"] = checkout
     return jsonify(out), 201
@@ -469,7 +493,7 @@ def cancel_order(order_id: str):
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"{user['name']}: {reason}", "/cafeteria/orders", type="kitchen_order_cancelled")
         notify(
             tx, user_id=user["id"], title=f"Order {order_id} cancelled",
-            body=f"{rs(order['total'])} refunded to your {order['payment_method']}." if updated["payment_status"] == "refunded" else "No charge was made.",
+            body=settlement.customer_note(tx, order),
             href="/customer/orders", type="order_cancelled"
         )
         log_event(tx, "info", f"Order {order_id} cancelled by customer")
@@ -600,6 +624,115 @@ def advance_order(order_id: str):
     return jsonify(out)
 
 
+def _direct_payment(tx, order: dict):
+    """The pending counter payment of a cash delivery order, locked."""
+    return tx.query_one("SELECT * FROM payments WHERE ref = %s AND provider = 'cafeteria' FOR UPDATE",
+                        (order["payment_ref"],))
+
+
+@bp.get("/cafeteria/direct-payments")
+@require_role("cafeteria")
+def awaiting_direct_payments():
+    """Cash delivery orders whose food the customer still has to pay at this counter."""
+    vid = _vendor_or_404()
+    rows = query("""SELECT o.* FROM orders o JOIN payments p ON p.ref = o.payment_ref AND p.provider = 'cafeteria'
+                    WHERE o.vendor_id = %s AND o.status = 'placed' AND p.status = 'pending'
+                    ORDER BY o.created_at""", (vid,))
+    return jsonify(orders_json(rows))
+
+
+@bp.post("/cafeteria/orders/<order_id>/direct-payment")
+@require_role("cafeteria")
+def verify_direct_payment(order_id: str):
+    """Staff confirm the customer paid the whole food bill at this counter. {receipt, amount}: the
+    counter receipt number (unique per cafeteria, so one payment can't count for two orders) and the
+    amount taken, which must cover the food."""
+    vid = _vendor_or_404()
+    body = request.get_json(silent=True) or {}
+    receipt = re.sub(r"\s+", " ", str(body.get("receipt") or "")).strip()[:40]
+    if len(receipt) < 3:
+        return error(400, "Enter the receipt number from your counter (at least 3 characters).")
+    try:
+        amount = finance.dec(body.get("amount"))
+    except Exception:  # noqa: BLE001 - any unreadable amount
+        return error(400, "Enter the amount the customer paid.")
+    staff = current_user()
+    with transaction() as tx:
+        order = tx.query_one("SELECT * FROM orders WHERE id = %s AND vendor_id = %s FOR UPDATE", (order_id, vid))
+        if not order:
+            return error(404, "Order not found.")
+        pay = _direct_payment(tx, order) if settlement.is_direct(order) else None
+        if not pay:
+            return error(409, "This order is not paid at your counter.")
+        if pay["status"] == "paid":
+            return error(409, "This payment was already confirmed.")
+        if pay["status"] != "pending" or order["status"] != "placed":
+            return error(409, "Only orders still waiting for the kitchen can have their payment confirmed.")
+        due = settlement.verify_by(order)
+        if due and utcnow() > due:
+            return error(409, f"Too late: counter payments must be confirmed by {campus_time_label(due)}, an hour "
+                              "before the delivery slot. Reject the payment instead.")
+        if amount < finance.dec(order["total"]):
+            return error(400, f"The food comes to {rs(order['total'])}. Take the full amount before confirming.")
+        if tx.query_one("SELECT 1 FROM payments WHERE vendor_id = %s AND receipt_ref = %s", (vid, receipt)):
+            return error(409, f"Receipt {receipt} is already used for another order.")
+        settlement.verify_direct_payment(tx, order, pay, staff, receipt)
+        notify(tx, user_id=order["customer_id"], title=f"Payment received · {order_id}",
+               body=f"The cafeteria confirmed your {rs(order['total'])} food payment (receipt {receipt}). Pay the rider "
+                    "only the delivery fee.", href=f"/customer/track?id={order_id}", type="payment_received")
+        log_event(tx, "ok", f"{staff['name']} confirmed the {rs(order['total'])} counter payment for {order_id} "
+                            f"(receipt {receipt})")
+        out = _one(order_id, tx.query)
+    return jsonify(out)
+
+
+@bp.post("/cafeteria/orders/<order_id>/direct-payment/reject")
+@require_role("cafeteria")
+def reject_direct_payment(order_id: str):
+    """The customer didn't pay (or paid the wrong amount) at the counter: cancel the order. Nothing was paid."""
+    vid = _vendor_or_404()
+    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:200] or "Food not paid at the counter"
+    with transaction() as tx:
+        order = tx.query_one("SELECT * FROM orders WHERE id = %s AND vendor_id = %s FOR UPDATE", (order_id, vid))
+        if not order:
+            return error(404, "Order not found.")
+        pay = _direct_payment(tx, order) if settlement.is_direct(order) else None
+        if not pay or pay["status"] != "pending":
+            return error(409, "Only an unconfirmed counter payment can be rejected.")
+        settlement.reject_direct_payment(tx, pay, reason)
+        change_status(tx, order, "cancelled", actor_of(current_user()), reason=reason, note=f"Counter payment: {reason}",
+                      denied="This order can no longer be cancelled.", fault="customer")
+        notify(tx, user_id=order["customer_id"], title=f"Order {order_id} cancelled",
+               body=f"The cafeteria couldn't confirm your food payment: {reason}. Nothing was charged.",
+               href="/customer/orders", type="order_cancelled")
+        log_event(tx, "warn", f"Counter payment for {order_id} rejected: {reason}")
+        out = _one(order_id, tx.query)
+    return jsonify(out)
+
+
+@bp.post("/cafeteria/refunds/<refund_id>/returned")
+@require_role("cafeteria")
+def cash_refund_returned(refund_id: str):
+    """The cafeteria handed a counter-paid refund back to the customer in cash. {note?}"""
+    vid = _vendor_or_404()
+    note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:80] or None
+    staff = current_user()
+    with transaction() as tx:
+        row = tx.query_one("""SELECT r.* FROM refunds r JOIN orders o ON o.id = r.order_id
+                              WHERE r.id = %s AND o.vendor_id = %s FOR UPDATE""", (refund_id, vid))
+        if not row or row["source"] != "cafeteria_direct":
+            return error(404, "Refund not found.")
+        if row["status"] == "completed":
+            return error(409, "This refund is already recorded as handed back.")
+        settlement.refund_returned(tx, row, staff, note)
+        notify(tx, user_id=row["customer_id"], title=f"Cash refund given · {row['order_id']}",
+               body=f"The cafeteria recorded that it gave you {rs(row['amount'])} back in cash.",
+               href="/customer/orders", type="refund")
+        log_event(tx, "ok", f"{staff['name']} handed back the {rs(row['amount'])} cash refund for {row['order_id']}")
+        out = _one(row["order_id"], tx.query)
+    return jsonify(out)
+
+
 @bp.post("/cafeteria/orders/<order_id>/reject")
 @require_role("cafeteria")
 def reject_order(order_id: str):
@@ -612,9 +745,8 @@ def reject_order(order_id: str):
         vendor = tx.query_one("SELECT name FROM vendors WHERE id = %s", (vid,))
         updated = change_status(tx, order, "cancelled", actor_of(current_user()), reason=reason,
                                 note=f"{vendor['name']}: {reason}", denied="This order can no longer be rejected.")
-        refund = f" {rs(order['total'])} refunded." if updated["payment_status"] == "refunded" else ""
         notify(tx, user_id=order["customer_id"], title=f"Order {order_id} declined",
-               body=f"{vendor['name']}: {reason}.{refund}", href="/customer/orders", type="order_declined")
+               body=f"{vendor['name']}: {reason}. {settlement.customer_note(tx, order)}", href="/customer/orders", type="order_declined")
         log_event(tx, "warn", f"{vendor['name']} rejected {order_id}: {reason}")
         out = _one(order_id, tx.query)
     return jsonify(out)

@@ -41,7 +41,8 @@ bp = Blueprint("finance", __name__)
 
 ACCOUNT_TYPES = ("wallet", "vendor", "platform", "stall", "legacy")
 KINDS = ("opening", "sale", "cash_sale", "payment", "refund", "topup", "rider_earning", "withdrawal", "donation",
-         "vendor_earning", "platform_fee", "settlement", "legacy")
+         "vendor_earning", "platform_fee", "settlement", "legacy", "cancel_retention",
+         "rider_compensation")
 PROMO_KINDS = ("percent", "fixed", "free_delivery")
 
 
@@ -313,6 +314,92 @@ def reject_payout(payout_id: str):
         log_event(tx, "warn", f"Admin {admin['name']} rejected payout {payout_id}: {reason}")
         out = tx.query_one("SELECT * FROM payout_requests WHERE id = %s", (payout_id,))
     return jsonify(payout_json(out))
+
+
+# ------------------------------------------------------------ refunds
+def refund_json(r: dict) -> dict:
+    out = {"id": r["id"], "orderId": r["order_id"], "customerId": r["customer_id"], "customerName": r.get("customer_name"),
+           "source": r["source"], "destination": r["destination"], "amount": money(r["amount"]), "status": r["status"],
+           "paymentRef": r["payment_ref"], "reference": r["reference"], "failureReason": r["failure_reason"],
+           "createdAt": iso(r["created_at"]), "resolvedAt": iso(r["resolved_at"])}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+_REFUND_SQL = "SELECT r.*, u.name AS customer_name FROM refunds r JOIN users u ON u.id = r.customer_id"
+
+
+@bp.get("/admin/refunds")
+@require_role("admin")
+def list_refunds():
+    status = request.args.get("status")
+    if status in ("pending", "completed", "failed"):
+        rows = query(_REFUND_SQL + " WHERE r.status = %s ORDER BY r.seq DESC LIMIT 500", (status,))
+    else:
+        rows = query(_REFUND_SQL + " ORDER BY r.status = 'completed', r.seq DESC LIMIT 500")
+    return jsonify([refund_json(r) for r in rows])
+
+
+def _open_refund(tx, refund_id: str):
+    row = tx.query_one("SELECT * FROM refunds WHERE id = %s FOR UPDATE", (refund_id,))
+    if not row:
+        return None, error(404, "Refund not found.")
+    if row["status"] == "completed":
+        return None, error(409, "This refund is already completed.")
+    if row["source"] != "online":
+        # Wallet refunds complete at once; a counter-paid refund is the cafeteria's to hand back in cash.
+        return None, error(409, "Only card refunds are sent from here. The cafeteria records cash refunds it hands back.")
+    return row, None
+
+
+@bp.post("/admin/refunds/<refund_id>/sent")
+@require_role("admin")
+def refund_sent(refund_id: str):
+    """Staff sent a card refund from the gateway's merchant portal: record its reference."""
+    import payments
+
+    reference = str((request.get_json(silent=True) or {}).get("reference") or "").strip()[:80]
+    if len(reference) < 3:
+        return error(400, "Enter the gateway's refund reference.")
+    admin = current_user()
+    with transaction() as tx:
+        row, refusal = _open_refund(tx, refund_id)
+        if refusal:
+            return refusal
+        payments.refund_sent(tx, row["payment_ref"], row["amount"])
+        tx.execute("""UPDATE refunds SET status = 'completed', reference = %s, failure_reason = NULL, resolved_at = %s,
+                      resolved_by = %s WHERE id = %s""", (reference, utcnow(), admin["id"], refund_id))
+        order = tx.query_one("SELECT payment_status FROM orders WHERE id = %s FOR UPDATE", (row["order_id"],))
+        if order and order["payment_status"] == "refund_pending":
+            kept = tx.query_one("SELECT cafeteria_kept FROM cancellation_settlements WHERE order_id = %s", (row["order_id"],))
+            part = kept and finance.dec(kept["cafeteria_kept"]) > 0
+            tx.execute("UPDATE orders SET payment_status = %s WHERE id = %s",
+                       ("part_refunded" if part else "refunded", row["order_id"]))
+        notify(tx, user_id=row["customer_id"], title=f"Card refund sent · {row['order_id']}",
+               body=f"{rs(row['amount'])} was refunded to your card (ref {reference}). Banks can take a few days to show it.",
+               href="/customer/orders", type="refund")
+        log_event(tx, "ok", f"Admin {admin['name']} sent the {rs(row['amount'])} card refund for {row['order_id']} ({reference})")
+        out = tx.query_one(_REFUND_SQL + " WHERE r.id = %s", (refund_id,))
+    return jsonify(refund_json(out))
+
+
+@bp.post("/admin/refunds/<refund_id>/failed")
+@require_role("admin")
+def refund_failed(refund_id: str):
+    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:255]
+    if not reason:
+        return error(400, "Say why the refund failed.")
+    admin = current_user()
+    with transaction() as tx:
+        row, refusal = _open_refund(tx, refund_id)
+        if refusal:
+            return refusal
+        tx.execute("""UPDATE refunds SET status = 'failed', failure_reason = %s, resolved_at = %s, resolved_by = %s
+                      WHERE id = %s""", (reason, utcnow(), admin["id"], refund_id))
+        notify(tx, role="admin", title=f"Card refund failed · {row['order_id']}", body=f"{rs(row['amount'])}: {reason}. "
+               "Retry it in the merchant portal and mark it sent.", href="/admin/refunds", type="refund_to_send")
+        log_event(tx, "warn", f"Admin {admin['name']} marked the card refund for {row['order_id']} failed: {reason}")
+        out = tx.query_one(_REFUND_SQL + " WHERE r.id = %s", (refund_id,))
+    return jsonify(refund_json(out))
 
 
 # -------------------------------------------------------- cafeterias

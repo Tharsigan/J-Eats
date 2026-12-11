@@ -397,10 +397,21 @@ def test_payhere_payment_after_cancel_is_refunded(client, payhere, customer_head
     oid = body["orders"][0]["id"]
     client.post(f"/api/orders/{oid}/cancel", json={"reason": "Too slow"}, headers=customer_headers)
     assert notify(client, body["paymentRef"], 1100).status_code == 200
-    assert sql("SELECT payment_status FROM orders WHERE id=%s", (oid,)) == [{"payment_status": "refunded"}]
+    # The money left J Eats' books, but the card refund is only owed until staff send it.
+    assert sql("SELECT payment_status FROM orders WHERE id=%s", (oid,)) == [{"payment_status": "refund_pending"}]
     assert rows(sql, oid) == [("platform", "refund", "debit", 1100.0), ("platform", "sale", "credit", 1100.0)]
-    assert sql("SELECT status FROM payments WHERE ref=%s", (body["paymentRef"],)) == [{"status": "refunded"}]
+    assert sql("SELECT status FROM payments WHERE ref=%s", (body["paymentRef"],)) == [{"status": "paid"}]
     assert sql("SELECT COUNT(*) n FROM notifications WHERE title=%s", (f"Card refund to send · {oid}",))[0]["n"] == 1
+    [refund] = client.get("/api/admin/refunds?status=pending", headers=admin_headers).get_json()
+    assert refund["orderId"] == oid and refund["amount"] == 1100 and refund["destination"] == "card"
+    assert client.post(f"/api/admin/refunds/{refund['id']}/sent", json={}, headers=admin_headers).status_code == 400
+    res = client.post(f"/api/admin/refunds/{refund['id']}/sent", json={"reference": "PH-RF-778"}, headers=admin_headers)
+    assert res.status_code == 200 and res.get_json()["status"] == "completed"
+    assert client.post(f"/api/admin/refunds/{refund['id']}/sent", json={"reference": "again"},
+                       headers=admin_headers).status_code == 409
+    assert sql("SELECT status, refunded_amount FROM payments WHERE ref=%s", (body["paymentRef"],)) == [
+        {"status": "refunded", "refunded_amount": 1100}]
+    assert sql("SELECT payment_status FROM orders WHERE id=%s", (oid,)) == [{"payment_status": "refunded"}]
     assert_reconciled(client, admin_headers)
 
 
@@ -537,7 +548,7 @@ def test_each_money_event_is_one_balanced_journal(client, customer_headers, caf,
     o2 = place(client, customer_headers, item="m_rice_curry")["orders"][0]
     assert client.post(f"/api/orders/{o2['id']}/cancel", json={"reason": "Changed my mind"},
                        headers=customer_headers).status_code == 200
-    assert sql("SELECT COUNT(*) n FROM journal_entries WHERE idempotency_key=%s", (f"refund:{o2['id']}",))[0]["n"] == 1
+    assert sql("SELECT COUNT(*) n FROM journal_entries WHERE idempotency_key=%s", (f"cancel:{o2['id']}",))[0]["n"] == 1
     assert_reconciled(client, admin_headers)
 
 

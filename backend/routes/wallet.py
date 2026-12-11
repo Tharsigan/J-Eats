@@ -170,9 +170,10 @@ def _settle_card_order(tx, pay: dict, user: dict, paid: bool) -> None:
             continue
         if order["status"] == "cancelled":
             if paid:  # cancelled while the customer was still paying: take the money in and refund it
-                tx.execute("UPDATE orders SET payment_status = 'refunded' WHERE id = %s", (order["id"],))
                 finance.order_paid(tx, order, party=user["name"])
-                finance.refund_order(tx, order)
+                live = finance.refund_order(tx, order)
+                tx.execute("UPDATE orders SET payment_status = %s WHERE id = %s",
+                           ("refund_pending" if live else "refunded", order["id"]))
             continue
         if paid:
             tx.execute("UPDATE orders SET payment_status = 'paid' WHERE id = %s", (order["id"],))
