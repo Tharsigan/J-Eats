@@ -20,7 +20,7 @@ export function FoodCard({
   const to = href ?? `/food/${item.id}`;
   const soldOut = item.stock === 0 || !item.available;
   return (
-    <article className="overflow-hidden rounded-[1.4rem] border border-border bg-surface shadow-[var(--shadow)]">
+    <article className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow)]">
       <Link href={to} className="block">
         <div className="relative h-44 w-full">
           <Image src={item.image} alt={item.name} fill className="object-cover" />

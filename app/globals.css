@@ -3,60 +3,119 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* Type: Plus Jakarta Sans for display and headings, Inter for reading text.
+     Noto Sans Tamil sits in both stacks so Tamil text never falls back to a system face. */
+  --font-sans: var(--font-inter), var(--font-tamil), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-plus-jakarta), var(--font-tamil), ui-sans-serif, system-ui, sans-serif;
+
   --color-bg: var(--bg);
   --color-bg-elevated: var(--bg-elevated);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-navy: var(--navy);
+  --color-on-navy: var(--on-navy);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
   --color-campus: var(--campus);
   --color-accent: var(--accent);
   --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
   --color-warn: var(--warn);
-  --radius-xl: 1.25rem;
-  --radius-2xl: 1.5rem;
+  --color-warn-soft: var(--warn-soft);
+  --color-star: var(--star);
+
+  /* Tighter, more architectural corners than the old pill-everywhere look. */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+
+  --shadow-card: var(--shadow);
+  --shadow-raised: var(--shadow-raised);
+  --ease-brand: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+/* ------------------------------------------------------------ Design tokens
+   Taken from the Japura Eats mark: royal blue (#0243C1) and leaf green (#08B322).
+   Light: warm ivory paper, deep navy ink, green for action, blue for information.
+   Dark: layered navy (never pure black), a calmer green, a lifted blue. */
 :root {
-  --bg: #eef6f8;
-  --bg-elevated: #f7fbfc;
-  --surface: #ffffff;
-  --surface-2: #f3f8f6;
-  --border: rgba(15, 40, 36, 0.08);
-  --text: #10231c;
-  --muted: #5d726b;
-  --brand: #16803d;
-  --brand-hover: #146c34;
-  --campus: #e7f4e9;
-  --accent: #0ea5e9;
-  --danger: #dc2626;
-  --warn: #f59e0b;
-  --header: rgba(255, 255, 255, 0.92);
-  --shadow: 0 10px 30px rgba(16, 35, 28, 0.06);
-  --nav-active: #e8f6ec;
+  --bg: #f6f3ec;
+  --bg-elevated: #fbf9f4;
+  --surface: #fffdf9;
+  --surface-2: #f1ede3;
+  --surface-3: #e9eef4;
+  --border: rgba(16, 30, 62, 0.1);
+  --border-strong: rgba(16, 30, 62, 0.18);
+  --text: #0f1d3a;
+  --muted: #56617a;
+  --subtle: #7d869a;
+  --brand: #17873a;
+  --brand-hover: #12722f;
+  --brand-soft: #e3f1e3;
+  --on-brand: #ffffff;
+  --navy: #0d1f45;
+  --on-navy: #f3f6fc;
+  --blue: #1f4fc7;
+  --blue-soft: #e5ecfa;
+  --campus: #e3f1e3;
+  --accent: #1f4fc7;
+  --danger: #c8322b;
+  --danger-soft: #fbe9e6;
+  --warn: #b26b00;
+  --warn-soft: #fbf0d9;
+  --star: #e3a008;
+  --header: rgba(251, 249, 244, 0.9);
+  --shadow: 0 1px 2px rgba(15, 29, 58, 0.05), 0 4px 14px -6px rgba(15, 29, 58, 0.08);
+  --shadow-raised: 0 2px 4px rgba(15, 29, 58, 0.06), 0 18px 40px -16px rgba(15, 29, 58, 0.22);
+  --nav-active: #e3f1e3;
+  --focus: #1f4fc7;
+  color-scheme: light;
 }
 
 .dark {
-  --bg: #071018;
-  --bg-elevated: #0b1620;
-  --surface: #101c28;
-  --surface-2: #152433;
-  --border: rgba(148, 187, 180, 0.12);
-  --text: #f4f7fb;
-  --muted: #93a4b0;
-  --brand: #22c55e;
-  --brand-hover: #16a34a;
-  --campus: #123024;
-  --accent: #22d3ee;
-  --danger: #fb7185;
-  --warn: #fbbf24;
-  --header: rgba(8, 16, 24, 0.9);
-  --shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
-  --nav-active: rgba(34, 197, 94, 0.16);
+  --bg: #0a1326;
+  --bg-elevated: #0d182e;
+  --surface: #111e37;
+  --surface-2: #172742;
+  --surface-3: #1c2e4e;
+  --border: rgba(167, 186, 224, 0.12);
+  --border-strong: rgba(167, 186, 224, 0.22);
+  --text: #edf1f8;
+  --muted: #9aa7bf;
+  --subtle: #76839c;
+  --brand: #45c46c;
+  --brand-hover: #5dd282;
+  --brand-soft: rgba(69, 196, 108, 0.14);
+  --on-brand: #06200f;
+  --navy: #07101f;
+  --on-navy: #edf1f8;
+  --blue: #7aa2ff;
+  --blue-soft: rgba(122, 162, 255, 0.14);
+  --campus: rgba(69, 196, 108, 0.12);
+  --accent: #7aa2ff;
+  --danger: #f07a70;
+  --danger-soft: rgba(240, 122, 112, 0.14);
+  --warn: #f2b84b;
+  --warn-soft: rgba(242, 184, 75, 0.14);
+  --star: #f2b84b;
+  --header: rgba(13, 24, 46, 0.88);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 6px 18px -10px rgba(0, 0, 0, 0.6);
+  --shadow-raised: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 22px 48px -18px rgba(0, 0, 0, 0.75);
+  --nav-active: rgba(69, 196, 108, 0.14);
+  --focus: #7aa2ff;
+  color-scheme: dark;
 }
 
 html,
@@ -68,6 +127,80 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h1 {
+  letter-spacing: -0.025em;
+}
+
+/* Money and counts line up in tables and summaries. */
+.num,
+td,
+th {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--brand) 26%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Theme changes ease instead of flashing; next-themes disables this during the swap itself. */
+body,
+header,
+aside,
+main {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Tables: one calm style everywhere (admin, cafeteria, rider). */
+table {
+  border-collapse: collapse;
+}
+
+thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+tbody tr:hover {
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
 }
 
 .glass {
@@ -79,123 +212,185 @@ body {
 .glass-header {
   background: var(--header);
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
 }
 
 .field {
   width: 100%;
-  border-radius: 0.9rem;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  padding: 0.7rem 0.9rem;
+  min-height: 2.625rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+  padding: 0.6rem 0.85rem;
   font-size: 0.9rem;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.field::placeholder {
+  color: var(--subtle);
+}
+
+.field:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text) 28%, transparent);
 }
 
 .field:focus {
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent);
+}
+
+.field:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .field[aria-invalid="true"] {
-  border-color: #dc2626;
+  border-color: var(--danger);
 }
 
 .field[aria-invalid="true"]:focus {
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 .field-error {
-  color: #b91c1c;
+  color: var(--danger);
 }
 
-.dark .field-error {
-  color: #fda4af;
+.note-ok,
+.note-warn,
+.note-danger,
+.note-info {
+  border: 1px solid transparent;
 }
 
 .note-ok {
-  background: #e8f6ec;
-  color: #146c34;
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 22%, transparent);
+  color: color-mix(in srgb, var(--brand) 70%, var(--text));
 }
 
 .note-warn {
-  background: #fef6d8;
-  color: #854d0e;
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 25%, transparent);
+  color: color-mix(in srgb, var(--warn) 70%, var(--text));
 }
 
 .note-danger {
-  background: #feecec;
-  color: #b91c1c;
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 25%, transparent);
+  color: color-mix(in srgb, var(--danger) 75%, var(--text));
 }
 
-.dark .note-ok {
-  background: rgba(34, 197, 94, 0.16);
-  color: #86efac;
+.note-info {
+  background: var(--blue-soft);
+  border-color: color-mix(in srgb, var(--blue) 22%, transparent);
+  color: color-mix(in srgb, var(--blue) 70%, var(--text));
 }
 
-.dark .note-warn {
-  background: rgba(251, 191, 36, 0.16);
-  color: #fde68a;
+/* Eyebrow label above a section title. */
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brand);
 }
 
-.dark .note-danger {
-  background: rgba(251, 113, 133, 0.16);
-  color: #fda4af;
+/* Skeleton shimmer for loading states. */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: skeleton 1.4s ease-in-out infinite;
+  border-radius: 0.5rem;
+}
+
+@keyframes skeleton {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise-in {
+  animation: rise-in 0.28s var(--ease-brand) both;
+}
+
+/* Food imagery: gentle zoom on hover, never on reduced motion. */
+.media-zoom img {
+  transition: transform 0.5s var(--ease-brand);
+}
+
+.media-zoom:hover img {
+  transform: scale(1.04);
 }
 
 /* ------------------------------------------------------------ Campus Events
-   Deep navy and blue variations for the events area, in both themes.
-   Stalls lean ocean blue, movies lean indigo, so the two tabs are told apart
-   at a glance while sharing one family. */
+   The events area leans on the brand blue so it reads apart from food,
+   without bringing in unrelated purples. Stalls use the lighter royal blue,
+   movies the deep navy, so the two tabs are told apart at a glance. */
 .events-hero {
   background:
-    radial-gradient(120% 140% at 100% 0%, rgba(56, 189, 248, 0.28) 0%, transparent 55%),
-    radial-gradient(90% 120% at 0% 100%, rgba(99, 102, 241, 0.35) 0%, transparent 60%),
-    linear-gradient(135deg, #0b1b3a 0%, #102a5c 55%, #13306b 100%);
-  color: #f1f6ff;
+    linear-gradient(115deg, rgba(13, 31, 69, 0.96) 0%, rgba(13, 31, 69, 0.9) 50%, rgba(31, 79, 199, 0.82) 100%),
+    var(--navy);
+  color: #f3f6fc;
 }
 
 .event-card {
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition: transform 0.25s var(--ease-brand), box-shadow 0.25s ease;
 }
 
 .event-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 22px 44px rgba(11, 27, 58, 0.18);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-raised);
 }
 
 .event-card-stall {
-  background: linear-gradient(160deg, #f4f8ff 0%, #e6f0ff 100%);
-  border: 1px solid rgba(37, 99, 235, 0.14);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--blue) 18%, var(--border));
 }
 
 .event-card-movie {
-  background: linear-gradient(160deg, #0e1631 0%, #1b1f4b 100%);
-  border: 1px solid rgba(129, 140, 248, 0.25);
-  color: #eef0ff;
+  background: #0d1f45;
+  border: 1px solid rgba(122, 162, 255, 0.22);
+  color: #eef2fb;
 }
 
 .dark .event-card-stall {
-  background: linear-gradient(160deg, #0f2140 0%, #0c1a33 100%);
-  border-color: rgba(96, 165, 250, 0.18);
+  background: var(--surface);
 }
 
 .dark .event-card-movie {
-  background: linear-gradient(160deg, #141537 0%, #0b0c24 100%);
+  background: #0a1733;
 }
 
 .event-media {
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  box-shadow: 0 12px 26px rgba(11, 27, 58, 0.22);
+  box-shadow: 0 10px 22px -10px rgba(13, 31, 69, 0.4);
 }
 
 .event-media img {
   width: 100%;
   height: 100%;
   object-fit: cover; /* fills the 3:4 frame without stretching */
-  transition: transform 0.5s ease;
+  transition: transform 0.5s var(--ease-brand);
 }
 
 .event-card:hover .event-media img {
@@ -203,27 +398,39 @@ body {
 }
 
 .event-placeholder-stall {
-  background: linear-gradient(150deg, #2563eb 0%, #1e3a8a 100%);
+  background: linear-gradient(150deg, #1f4fc7 0%, #0d1f45 100%);
 }
 
 .event-placeholder-movie {
-  background: linear-gradient(150deg, #6366f1 0%, #1e1b4b 100%);
+  background: linear-gradient(150deg, #173a8f 0%, #07101f 100%);
 }
 
 .events-tab[aria-selected="true"] {
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
+  background: var(--blue);
   color: #fff;
-  box-shadow: 0 8px 20px rgba(29, 78, 216, 0.3);
+}
+
+.dark .events-tab[aria-selected="true"] {
+  color: #07101f;
 }
 
 .events-tab[data-kind="movie"][aria-selected="true"] {
-  background: linear-gradient(135deg, #4f46e5 0%, #312e81 100%);
-  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.3);
+  background: #0d1f45;
+  color: #fff;
+}
+
+.dark .events-tab[data-kind="movie"][aria-selected="true"] {
+  background: #2a4a8f;
+  color: #fff;
 }
 
 .events-primary {
-  background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
+  background: var(--blue);
   color: #fff;
+}
+
+.dark .events-primary {
+  color: #07101f;
 }
 
 .events-primary:hover {
@@ -231,23 +438,22 @@ body {
 }
 
 .slot-blocked {
-  background: #feecec;
-  color: #b91c1c;
+  background: var(--danger-soft);
+  color: var(--danger);
   text-decoration: line-through;
   cursor: not-allowed;
 }
 
-.dark .slot-blocked {
-  background: rgba(251, 113, 133, 0.12);
-  color: #fda4af;
-}
-
 .slot-open:hover {
-  border-color: #2563eb;
+  border-color: var(--blue);
 }
 
 .slot-picked {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--blue);
+  border-color: var(--blue);
   color: #fff;
+}
+
+.dark .slot-picked {
+  color: #07101f;
 }

@@ -111,7 +111,7 @@ export default function AdminEventsPage() {
             data.items.map((e) => <Row key={e.id} event={e} onOpen={() => setOpenId(e.id)} />)
           )}
         </div>
-        <aside className="h-fit rounded-[1.4rem] border border-border bg-surface p-4 shadow-[var(--shadow)]">
+        <aside className="h-fit rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow)]">
           <h2 className="flex items-center gap-2 text-sm font-bold"><History className="h-4 w-4" /> Approval history</h2>
           <ol className="mt-3 space-y-3">
             {(history ?? []).map((h) => (
@@ -135,7 +135,7 @@ function Row({ event: e, onOpen }: { event: AdminEvent; onOpen: () => void }) {
   const Icon = e.type === "movie" ? Clapperboard : Store;
   return (
     <button type="button" onClick={onOpen}
-      className="flex w-full gap-4 rounded-[1.4rem] border border-border bg-surface p-3 text-left shadow-[var(--shadow)] transition hover:border-blue-400">
+      className="flex w-full gap-4 rounded-2xl border border-border bg-surface p-3 text-left shadow-[var(--shadow)] transition hover:border-blue-400">
       <EventImage event={e} restricted className="w-20 shrink-0 sm:w-24" rounded="rounded-xl" />
       <div className="min-w-0 flex-1 py-0.5">
         <div className="flex flex-wrap items-center gap-2">

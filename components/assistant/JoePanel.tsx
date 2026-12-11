@@ -63,7 +63,7 @@ function Bubble({ message, last, onAsk, onNavigate }: {
         <div
           title={time(message.createdAt)}
           className={cn(
-            "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-brand px-3.5 py-2 text-sm text-white",
+            "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-brand px-3.5 py-2 text-sm text-on-brand",
             message.status === "error" && "opacity-60",
           )}
         >
@@ -170,13 +170,13 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
     <section
       role="dialog"
       aria-label="Joe, the J-Eats assistant"
-      className="fixed inset-0 z-50 flex flex-col bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-8rem)] sm:w-[380px] sm:rounded-[1.4rem] sm:border sm:border-border sm:shadow-[var(--shadow)]"
+      className="fixed inset-0 z-50 flex flex-col bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-8rem)] sm:w-[380px] sm:rounded-2xl sm:border sm:border-border sm:shadow-[var(--shadow-raised)]"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
     >
       <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">J</span>
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand">J</span>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-sm font-bold">Joe</span>
           <span className="block text-xs text-muted">J-Eats assistant</span>

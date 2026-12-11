@@ -23,45 +23,55 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = { href: string; label: string; icon: LucideIcon };
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** Sidebar section heading (cafeteria and admin workspaces). */
+  group?: string;
+  /** Shown in the phone tab bar (customer and rider workspaces). */
+  tab?: boolean;
+  /** Shorter label for the phone tab bar. */
+  short?: string;
+};
 
 export const NAV: Record<Role, NavItem[]> = {
   customer: [
-    { href: "/customer", label: "Home", icon: LayoutGrid },
-    { href: "/customer/explore", label: "Explore Food", icon: UtensilsCrossed },
-    { href: "/customer/orders", label: "My Orders", icon: ClipboardList },
+    { href: "/customer", label: "Home", icon: LayoutGrid, tab: true },
+    { href: "/customer/explore", label: "Explore Food", icon: UtensilsCrossed, tab: true, short: "Explore" },
+    { href: "/customer/orders", label: "My Orders", icon: ClipboardList, tab: true, short: "Orders" },
     { href: "/customer/pre-orders", label: "Pre-Orders", icon: ShoppingBag },
     { href: "/customer/wallet", label: "Wallet", icon: Wallet },
-    { href: "/customer/track", label: "Track Order", icon: MapPin },
+    { href: "/customer/track", label: "Track Order", icon: MapPin, tab: true, short: "Track" },
     { href: "/customer/stalls", label: "Campus Events", icon: CalendarDays },
     { href: "/customer/profile", label: "Profile", icon: UserRound },
   ],
   courier: [
-    { href: "/courier", label: "Dashboard", icon: LayoutGrid },
-    { href: "/courier/jobs", label: "Delivery Jobs", icon: Bike },
-    { href: "/courier/navigate", label: "Active Delivery", icon: MapPin },
-    { href: "/courier/earnings", label: "Earnings", icon: Wallet },
+    { href: "/courier", label: "Dashboard", icon: LayoutGrid, tab: true, short: "Today" },
+    { href: "/courier/jobs", label: "Delivery Jobs", icon: Bike, tab: true, short: "Jobs" },
+    { href: "/courier/navigate", label: "Active Delivery", icon: MapPin, tab: true, short: "Active" },
+    { href: "/courier/earnings", label: "Earnings", icon: Wallet, tab: true },
   ],
   cafeteria: [
-    { href: "/cafeteria", label: "Dashboard", icon: LayoutGrid },
-    { href: "/cafeteria/menu", label: "Menu Management", icon: UtensilsCrossed },
-    { href: "/cafeteria/orders", label: "Orders", icon: ClipboardList },
-    { href: "/cafeteria/queue", label: "Analytics", icon: BarChart3 },
-    { href: "/cafeteria/earnings", label: "Earnings", icon: Wallet },
-    { href: "/cafeteria/promos", label: "Promos", icon: Tag },
+    { href: "/cafeteria", label: "Dashboard", icon: LayoutGrid, group: "Service" },
+    { href: "/cafeteria/menu", label: "Menu Management", icon: UtensilsCrossed, group: "Service" },
+    { href: "/cafeteria/orders", label: "Orders", icon: ClipboardList, group: "Service" },
+    { href: "/cafeteria/queue", label: "Analytics", icon: BarChart3, group: "Business" },
+    { href: "/cafeteria/earnings", label: "Earnings", icon: Wallet, group: "Business" },
+    { href: "/cafeteria/promos", label: "Promos", icon: Tag, group: "Business" },
   ],
   admin: [
-    { href: "/admin", label: "Overview", icon: LayoutGrid },
-    { href: "/admin/approvals", label: "Pending Approvals", icon: ClipboardCheck },
-    { href: "/admin/events", label: "Events Approval", icon: CalendarCheck },
-    { href: "/admin/users", label: "Users", icon: Users },
-    { href: "/admin/ledger", label: "Transactions", icon: ScrollText },
-    { href: "/admin/finance", label: "Finance", icon: Banknote },
-    { href: "/admin/rider-fees", label: "Unpaid Rider Fees", icon: HandCoins },
-    { href: "/admin/refunds", label: "Refunds", icon: RotateCcw },
-    { href: "/admin/delivery-problems", label: "Delivery Problems", icon: TriangleAlert },
-    { href: "/admin/analytics", label: "Reports", icon: BarChart3 },
-    { href: "/admin/logs", label: "System Settings", icon: Settings },
+    { href: "/admin", label: "Overview", icon: LayoutGrid, group: "Operations" },
+    { href: "/admin/approvals", label: "Pending Approvals", icon: ClipboardCheck, group: "Operations" },
+    { href: "/admin/events", label: "Events Approval", icon: CalendarCheck, group: "Operations" },
+    { href: "/admin/users", label: "Users", icon: Users, group: "Operations" },
+    { href: "/admin/delivery-problems", label: "Delivery Problems", icon: TriangleAlert, group: "Operations" },
+    { href: "/admin/ledger", label: "Transactions", icon: ScrollText, group: "Money" },
+    { href: "/admin/finance", label: "Finance", icon: Banknote, group: "Money" },
+    { href: "/admin/rider-fees", label: "Unpaid Rider Fees", icon: HandCoins, group: "Money" },
+    { href: "/admin/refunds", label: "Refunds", icon: RotateCcw, group: "Money" },
+    { href: "/admin/analytics", label: "Reports", icon: BarChart3, group: "Platform" },
+    { href: "/admin/logs", label: "System Settings", icon: Settings, group: "Platform" },
   ],
 };
 

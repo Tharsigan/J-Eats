@@ -48,7 +48,7 @@ export default function CampusEventsPage() {
 
   return (
     <div className="space-y-8">
-      <section className="events-hero relative overflow-hidden rounded-[1.8rem] px-6 py-8 shadow-[0_24px_60px_rgba(11,27,58,0.28)] sm:px-10 sm:py-10">
+      <section className="events-hero relative overflow-hidden rounded-3xl px-6 py-8 shadow-[0_24px_60px_rgba(11,27,58,0.28)] sm:px-10 sm:py-10">
         <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-sky-400/20 blur-3xl" />
         <div className="relative flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div>
@@ -146,7 +146,7 @@ function EventSection({ title, subtitle, events, loading, empty, nowMs, kind }: 
       {loading ? (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="animate-pulse rounded-[1.4rem] bg-surface p-3">
+            <div key={i} className="animate-pulse rounded-2xl bg-surface p-3">
               <div className="aspect-[3/4] rounded-2xl bg-surface-2" />
               <div className="mt-3 h-4 w-3/4 rounded bg-surface-2" />
               <div className="mt-2 h-3 w-1/2 rounded bg-surface-2" />

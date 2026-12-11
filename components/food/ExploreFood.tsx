@@ -198,7 +198,7 @@ export function ExploreFood({
                   onClick={() => setQuick((prev) => (on ? prev.filter((x) => x !== t) : [...prev, t]))}
                   className={cn(
                     "rounded-full px-3 py-1 text-xs ring-1 transition",
-                    on ? "bg-brand text-white ring-brand" : "bg-surface text-muted ring-border hover:text-text",
+                    on ? "bg-brand text-on-brand ring-brand" : "bg-surface text-muted ring-border hover:text-text",
                   )}
                 >
                   {t}

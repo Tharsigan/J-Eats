@@ -82,7 +82,7 @@ export default function Home() {
               </span>
             </div>
           </div>
-          <div className="relative overflow-hidden rounded-[1.75rem]">
+          <div className="relative overflow-hidden rounded-3xl">
             <Image
               src="https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=1200&q=80"
               alt="Campus lunch"
@@ -170,7 +170,7 @@ export default function Home() {
           <p className="mt-1 text-sm text-muted">Meet the university cafeterias that keep your day going.</p>
           <div className="mt-6 grid gap-4 md:grid-cols-3">
             {vendors.slice(0, 3).map((v, i) => (
-              <article key={v.id} className="overflow-hidden rounded-[1.4rem] border border-border bg-surface">
+              <article key={v.id} className="overflow-hidden rounded-2xl border border-border bg-surface">
                 <div className="relative h-40">
                   <Image
                     src={

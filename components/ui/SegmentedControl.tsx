@@ -15,12 +15,13 @@ export function SegmentedControl<T extends string>({
         <button
           key={opt.value}
           type="button"
+          aria-pressed={value === opt.value}
           onClick={() => onChange(opt.value)}
           className={cn(
-            "rounded-2xl border px-4 py-4 text-left text-sm font-semibold transition",
+            "rounded-xl border px-4 py-3.5 text-left text-sm font-semibold transition-colors duration-150",
             value === opt.value
-              ? "border-brand bg-brand/12 text-text"
-              : "border-border bg-surface-2/30 text-muted hover:text-text",
+              ? "border-brand bg-brand-soft text-text shadow-[0_0_0_1px_var(--brand)_inset]"
+              : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
           )}
         >
           {opt.label}

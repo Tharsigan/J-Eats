@@ -1,26 +1,34 @@
 import { cn } from "@/lib/utils";
 
+export type BadgeTone = "brand" | "soft" | "warn" | "danger" | "muted" | "info" | "navy";
+
 export function Badge({
   children,
   className,
   tone = "brand",
+  dot = false,
 }: {
   children: React.ReactNode;
   className?: string;
-  tone?: "brand" | "soft" | "warn" | "danger" | "muted";
+  tone?: BadgeTone;
+  /** A small leading dot, for live statuses. */
+  dot?: boolean;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold",
-        tone === "brand" && "bg-brand text-white",
-        tone === "soft" && "bg-surface-2 text-brand",
-        tone === "warn" && "bg-amber-100 text-amber-800",
-        tone === "danger" && "bg-rose-100 text-rose-700",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold leading-5",
+        tone === "brand" && "bg-brand text-on-brand",
+        tone === "soft" && "bg-brand-soft text-brand",
+        tone === "warn" && "bg-warn-soft text-warn",
+        tone === "danger" && "bg-danger-soft text-danger",
         tone === "muted" && "bg-surface-2 text-muted",
+        tone === "info" && "bg-blue-soft text-blue",
+        tone === "navy" && "bg-navy text-on-navy",
         className,
       )}
     >
+      {dot && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />}
       {children}
     </span>
   );

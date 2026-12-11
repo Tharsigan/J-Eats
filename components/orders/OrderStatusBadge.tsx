@@ -4,9 +4,9 @@ import { statusLabel } from "@/lib/utils";
 
 export function OrderStatusBadge({ status, className }: { status: OrderStatus; className?: string }) {
   const tone =
-    status === "cancelled" ? "danger" : status === "delivered" ? "brand" : status === "placed" ? "warn" : "soft";
+    status === "cancelled" ? "danger" : status === "delivered" ? "soft" : status === "placed" ? "warn" : "info";
   return (
-    <Badge tone={tone} className={className}>
+    <Badge tone={tone} dot={status !== "delivered" && status !== "cancelled"} className={className}>
       {status === "delivered" ? "Completed" : statusLabel(status)}
     </Badge>
   );

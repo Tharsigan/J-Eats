@@ -66,7 +66,7 @@ export default function MyEventsPage() {
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2">
           {items.map((e) => (
-            <li key={e.id} className={cn("flex gap-4 rounded-[1.4rem] p-3", e.type === "movie" ? "event-card-movie" : "event-card-stall")}>
+            <li key={e.id} className={cn("flex gap-4 rounded-2xl p-3", e.type === "movie" ? "event-card-movie" : "event-card-stall")}>
               <EventImage event={e} restricted={e.status !== "approved" && e.status !== "completed"} className="w-28 shrink-0 sm:w-32" rounded="rounded-xl" />
               <div className="min-w-0 flex-1 py-1">
                 <div className="flex flex-wrap items-center gap-2">

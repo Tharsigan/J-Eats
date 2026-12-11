@@ -11,7 +11,7 @@ export function EventCard({ event, nowMs }: { event: CampusEvent; nowMs: number 
   const movie = event.type === "movie";
   const status = countdown(event.startsAt, event.endsAt, nowMs);
   return (
-    <article className={cn("event-card flex flex-col rounded-[1.4rem] p-3", movie ? "event-card-movie" : "event-card-stall")}>
+    <article className={cn("event-card flex flex-col rounded-2xl p-3", movie ? "event-card-movie" : "event-card-stall")}>
       <div className="relative">
         <EventImage event={event} />
         <span
