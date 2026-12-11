@@ -16,10 +16,14 @@ POST /api/courier/withdraw             {amount?} ask for a payout (default: the 
 GET  /api/courier/payouts              my payout requests, newest first
 POST /api/courier/jobs/<id>/fee-claim  {note?} the customer didn't pay my cash fee (within 24 hours of
                                        delivery). A J Eats admin decides (routes/admin_ops.py).
+POST /api/courier/jobs/<id>/problem    {reason, note?} I can't complete this delivery (reason: no_answer,
+                                       address, refused or other). Moves no money: a J Eats admin answers
+                                       (tell me to retry, or cancel the order with the usual rules).
 
 Accepting, declining and losing a job (background.py) each write a job_offers row,
 which GET /api/courier/performance (routes/analytics.py) turns into an acceptance rate.
 """
+import re
 import secrets
 from datetime import datetime, time, timedelta, timezone
 
@@ -319,5 +323,53 @@ def fee_claim(job_id: str):
                     f"review it; if it is approved, {fee} is moved from your wallet to the rider.",
                href="/customer/wallet", type="rider_fee_claim")
         log_event(tx, "warn", f"Rider {rider['name']} reported an unpaid {fee} fee on {order['id']} ({cid})")
+        out = _job_out(tx, job_id)
+    return jsonify(out), 201
+
+
+PROBLEM_REASONS = {
+    "no_answer": "the customer isn't answering",
+    "address": "the address is wrong or can't be reached",
+    "refused": "the customer refused the order",
+    "other": "another problem",
+}
+
+
+@bp.post("/courier/jobs/<job_id>/problem")
+@require_role("courier")
+def report_problem(job_id: str):
+    """The rider can't complete a delivery they picked up. Records the report and tells the admins and
+    the customer. No money moves and the job stays picked: an admin tells the rider to retry, or cancels
+    the order through the existing admin cancel (which settles it by fault). Plan revision 4, A2."""
+    rider = current_user()
+    body = request.get_json(silent=True) or {}
+    reason = body.get("reason")
+    if reason not in PROBLEM_REASONS:
+        return error(400, "Choose what went wrong: no answer, address, refused or other.")
+    note = re.sub(r"\s+", " ", str(body.get("note") or "")).strip()[:200] or None
+    if reason == "other" and not note:
+        return error(400, "Say briefly what went wrong.")
+    if not has_column("delivery_problems", "reason"):
+        return error(409, "Delivery problem reports need migration 017.")
+    with transaction() as tx:
+        job, order = _lock_job_and_order(tx, job_id, rider["id"])
+        if not job or job["status"] != "picked" or not order:
+            return error(409, "You can report a problem only for a delivery you have picked up.")
+        if tx.query_one("SELECT 1 FROM delivery_problems WHERE job_id = %s AND status = 'open'", (job_id,)):
+            return error(409, "You have already reported this delivery. A J Eats admin will get back to you.")
+        pid = new_id("dp")
+        tx.execute(
+            """INSERT INTO delivery_problems (id, order_id, job_id, courier_id, reason, note, status, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s, 'open', %s)""",
+            (pid, order["id"], job_id, rider["id"], reason, note, utcnow()),
+        )
+        what = PROBLEM_REASONS[reason]
+        notify(tx, role="admin", title=f"Delivery problem · {order['id']}",
+               body=f"{rider['name']} reports {what}{f': {note}' if note else ''}. Tell the rider to retry, or cancel "
+                    "the order.", href="/admin/delivery-problems", type="delivery_problem_report")
+        notify(tx, user_id=order["customer_id"], title=f"Your rider needs you · {order['id']}",
+               body=f"{rider['name']} can't complete your delivery: {what}. Please be at {order['destination']} "
+                    "and keep your phone on.", href=f"/customer/track?id={order['id']}", type="delivery_problem")
+        log_event(tx, "warn", f"Rider {rider['name']} reported a delivery problem on {order['id']}: {reason} ({pid})")
         out = _job_out(tx, job_id)
     return jsonify(out), 201

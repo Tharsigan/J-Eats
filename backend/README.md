@@ -239,7 +239,15 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | GET / PATCH / POST | `/api/admin/vendors/finance`, `/admin/vendors/<id>/commission`, `/admin/vendors/<id>/settlements`, GET `/admin/settlements` | admin | what each cafeteria is owed; `{rate}` commission percent (0 to 50, new orders only; 409 while commission is turned off); pay a cafeteria `{amount?, reference?, method?}` |
 | GET / POST / PATCH | `/api/admin/promos`, `/admin/promos/<code>` | admin | promo codes: `percent`, `fixed` or `free_delivery`, with minimum subtotal, first order only, per-customer and total limits, start and end dates, on/off |
 | GET | `/api/cafeteria/finance` | cafeteria | my balance, earnings, commission, cash kept, settlements and ledger rows |
-| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings, on-time delivery target); GET also returns the read-only `paymentGateway` (`unavailable`, `simulated` or `payhere`) |
+| GET / PUT | `/api/admin/settings` | signed in / admin | platform settings (fees, cash cutoff, ordering on/off, background job timings, on-time delivery target, `weatherMode`, and `riderFees`: normal and rainy delivery fee per customer category, whole rupees, normal ≤ rainy ≤ 100); GET also returns the read-only `paymentGateway` (`unavailable`, `simulated` or `payhere`) and, for a customer, `myRiderFee` with its parts. Every rate change and weather switch is recorded with the admin |
+| GET | `/api/admin/pricing-changes?limit=` | admin | that change history (who, when, old and new value), newest first |
+| GET | `/api/admin/rider-fee-claims?status=` and POST `/<id>/approve`, `/<id>/reject` | admin | riders' reports that a customer didn't pay the cash fee |
+| GET | `/api/admin/delivery-problems?status=` and POST `/<id>/retry {note}` | admin | riders' delivery-problem reports; retry tells the rider to try again (no money moves). To give up, `POST /api/admin/orders/<id>/cancel {reason, fault}` closes the report and settles by fault |
+| GET | `/api/admin/refunds` and POST `/<id>/sent`, `/<id>/failed` | admin | refund records; card refunds stay pending until marked sent (or failed) |
+| GET | `/api/cafeteria/direct-payments` | cafeteria | cash delivery orders waiting for the food payment at my counter |
+| POST | `/api/cafeteria/orders/<id>/direct-payment {receipt, amount}`, `/direct-payment/reject {reason}` | cafeteria | confirm the counter payment (the amount must equal the food total exactly; receipt unique per cafeteria; at least an hour before the slot) or reject it (the order is cancelled) |
+| POST | `/api/cafeteria/refunds/<id>/returned {note?}` | cafeteria | record handing a counter-paid refund back in cash |
+| POST | `/api/courier/jobs/<id>/fee-claim {note?}`, `/problem {reason, note?}` | courier | report an unpaid cash fee (within 24 h of delivery), or a delivery that can't be completed (`no_answer`, `address`, `refused`, `other`) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
 | GET | `/api/locations`, `/api/locations?kind=pickup` | anyone | campus map pins (cafeterias, pickup points) from `campus_locations` |
 
@@ -314,7 +322,9 @@ the same as the demo did.
 
 **After migrating an existing database:** the first background pass cancels
 and refunds every order that is still `placed` and older than the timeout,
-including old demo orders such as the seeded pre-order `JE-1043`.
+including old demo orders such as the seeded pre-order `JE-1043`. A cash
+delivery order waiting for its counter payment is not on that timeout: it is
+cancelled when the payment is still unconfirmed an hour before its slot.
 
 ### Money (Phase 3)
 
@@ -336,7 +346,13 @@ including old demo orders such as the seeded pre-order `JE-1043`.
   platform. A cash order reaches the
   ledger on delivery: the cafeteria kept the cash, so its balance goes down by
   the total. Promo discounts are paid by J Eats, never by the cafeteria.
-  Cancelling a paid order refunds it from the platform.
+  Cancelling follows `settlement.py` (migration 016): before the kitchen
+  accepts, a full refund; after it accepts, when the customer cancels, the
+  cafeteria keeps 50% of the food (never the rider fee); when the cafeteria or
+  J Eats is at fault, a full refund. A rider who already accepted is paid the
+  fee from the customer's wallet (customer at fault) or by the cafeteria.
+  Card refunds and cash refunds of counter-paid orders stay pending in
+  `refunds` until staff record them.
 - **Cafeteria settlements.** An admin pays a cafeteria what it is owed
   (`vendor_settlements`). A negative balance means it owes J Eats for cash
   orders; later online sales pay that off.

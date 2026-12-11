@@ -7,6 +7,7 @@ from catalog import DEFAULT_IMAGE
 from common import money
 from db import query
 from order_flow import prep_from
+import rider_fee
 import settlement
 from serializers import iso
 
@@ -94,6 +95,8 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "lines": olines,
             "total": money(r["total"]),
             "deliveryFee": money(r["delivery_fee"]),
+            # Its parts as saved at checkout (migration 017); null for older orders.
+            "feeBreakdown": rider_fee.fee_json(r),
             # v2 (from 11 Dec 2026): the delivery fee is the rider's, paid in cash at the door, not in total.
             "riderFeeCash": r.get("money_model") == "v2" and r["fulfillment"] == "delivery",
             "discount": money(r["discount"]) or None,

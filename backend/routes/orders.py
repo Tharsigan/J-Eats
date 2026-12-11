@@ -299,7 +299,20 @@ def place_order():
             # Money is Decimal from here on (exact cents), so the checkout's journal balances to the cent.
             # The rider fee (one per cafeteria) is paid to the rider in cash, so it is not part of
             # what the wallet or card pays; the wallet must still hold it as a guarantee.
-            fee = rider_fee.fee_for(user, cfg) if fulfillment == "delivery" else Decimal("0.00")
+            # The rates are read inside this transaction, which holds the settings lock, and an admin
+            # changing a rate takes the same lock: the fee and its parts can't come from two versions.
+            fee_parts = rider_fee.quote(user, cfg, rider_fee.rates(tx.query)) if fulfillment == "delivery" else None
+            fee = fee_parts["final"] if fee_parts else Decimal("0.00")
+            expected = body.get("expectedFee")
+            if fee_parts and expected is not None:
+                try:
+                    expected = finance.dec(expected)
+                except Exception:  # noqa: BLE001 - unreadable: treat as changed
+                    expected = None
+                if expected != fee:
+                    raise OrderError(409, f"The delivery fee is now {rs(fee)}"
+                                          f"{' (rain rates are on)' if fee_parts['weather'] == 'rainy' else ''}. "
+                                          "Check your order and place it again.")
             vendor_subtotals = {vid: sum((l["unitPrice"] * l["qty"] for l in ls), Decimal("0")) for vid, ls in by_vendor.items()}
             discounts, promo = promo_discount(tx, user["id"], body.get("promoCode"), vendor_subtotals)
             grand_total = finance.dec(sum(vendor_subtotals.values(), Decimal("0")) - sum(discounts.values(), Decimal("0")))
@@ -365,6 +378,12 @@ def place_order():
                      promo if discount else None, finance.new_order_rate(cfg, vendor), dest, slot, scheduled_for,
                      pre_order, notes, now),
                 )
+                if fee_parts and rider_fee.ready():
+                    # The fee's parts, frozen with the order and never recalculated (migration 017).
+                    tx.execute("""UPDATE orders SET fee_category = %s, fee_weather = %s, fee_normal = %s,
+                                  fee_rain_surcharge = %s WHERE id = %s""",
+                               (fee_parts["category"], fee_parts["weather"], fee_parts["normal"],
+                                fee_parts["surcharge"], order_id))
                 if direct and total > 0:
                     settlement.create_direct_payment(tx, ref=payment_ref, user_id=user["id"], vendor_id=vendor_id,
                                                      amount=total)
@@ -566,7 +585,10 @@ def receipt(order_id: str):
             f"Status     {o['status'].replace('_', ' ')}",
             "-" * 52,
             *[f"  {l['qty']} × {l['name']:<32} {rs(l['unitPrice'] * l['qty'])}" for l in o["lines"]],
-            *([f"  Rider fee, paid to the rider in cash  {rs(o.get('deliveryFee', 0))}"] if o.get("riderFeeCash")
+            *([f"  Rider fee, paid to the rider in cash  {rs(o.get('deliveryFee', 0))}"]
+              + ([f"    ({rs(o['feeBreakdown']['normal'])} + {rs(o['feeBreakdown']['rainSurcharge'])} rain)"]
+                 if (o.get("feeBreakdown") or {}).get("rainSurcharge") else [])
+              if o.get("riderFeeCash")
               else [f"  Delivery fee{'':<29} {rs(o.get('deliveryFee', 0))}"]),
             *([f"  Promo {promo}{'':<{max(1, 35 - len(promo))}}-{rs(o['discount'])}"] if o.get("discount") else []),
             "-" * 52,
@@ -652,7 +674,7 @@ def awaiting_direct_payments():
 def verify_direct_payment(order_id: str):
     """Staff confirm the customer paid the whole food bill at this counter. {receipt, amount}: the
     counter receipt number (unique per cafeteria, so one payment can't count for two orders) and the
-    amount taken, which must cover the food."""
+    amount taken, which must equal the food total exactly."""
     vid = _vendor_or_404()
     body = request.get_json(silent=True) or {}
     receipt = re.sub(r"\s+", " ", str(body.get("receipt") or "")).strip()[:40]
@@ -678,11 +700,14 @@ def verify_direct_payment(order_id: str):
         if due and utcnow() > due:
             return error(409, f"Too late: counter payments must be confirmed by {campus_time_label(due)}, an hour "
                               "before the delivery slot. Reject the payment instead.")
-        if amount < finance.dec(order["total"]):
-            return error(400, f"The food comes to {rs(order['total'])}. Take the full amount before confirming.")
+        if amount != finance.dec(order["total"]):
+            # Exact amount only (plan revision 4, A1): J Eats records the food bill, not the cash tendered;
+            # any change comes from the cafeteria's till as usual.
+            return error(400, f"The food comes to {rs(order['total'])}. Enter exactly {rs(order['total'])} "
+                              "(give any change from your till as usual).")
         if tx.query_one("SELECT 1 FROM payments WHERE vendor_id = %s AND receipt_ref = %s", (vid, receipt)):
             return error(409, f"Receipt {receipt} is already used for another order.")
-        settlement.verify_direct_payment(tx, order, pay, staff, receipt)
+        settlement.verify_direct_payment(tx, order, pay, staff, receipt, amount)
         notify(tx, user_id=order["customer_id"], title=f"Payment received · {order_id}",
                body=f"The cafeteria confirmed your {rs(order['total'])} food payment (receipt {receipt}). Pay the rider "
                     "only the delivery fee.", href=f"/customer/track?id={order_id}", type="payment_received")

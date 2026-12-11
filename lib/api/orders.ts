@@ -1,7 +1,7 @@
 import { nextOrderId, nextRef, readDb, writeDb, type MockDb } from "../mock-db/db";
 import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from "../mock-db/events";
 import { closesAtMinutes, hoursText, opensAtMinutes, slotOutsideHours } from "../hours";
-import { riderFeeFor } from "../riderFee";
+import { RIDER_FEES, riderFeeQuote } from "../riderFee";
 import { cancelPreview, isCounterPaid, payBy } from "../settlement";
 import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod, Vendor } from "../types";
 import { delay, formatRs, paymentLabel } from "../utils";
@@ -27,6 +27,8 @@ export type PlaceOrderPayload = {
   promoCode?: string;
   /** A saved address (live API): the server fills the delivery destination from it. */
   addressId?: string;
+  /** The delivery fee checkout showed. If the rates or the rain switch changed since, the order is refused (409). */
+  expectedFee?: number;
 };
 
 export type DietWarning = { itemId: string; name: string; missing: string[] };
@@ -95,6 +97,10 @@ export function releaseOrder(db: MockDb, order: Order, reason: string, by: strin
     const job = db.jobs.find((j) => j.id === order.jobId);
     if (job && job.status !== "delivered") job.status = "cancelled";
   }
+  // An open rider problem report ends with the cancel (as on the API).
+  (db.deliveryProblems ?? []).forEach((p) => {
+    if (p.orderId === order.id && p.status === "open") Object.assign(p, { status: "cancelled", resolvedAt: at, resolveNote: `Order cancelled: ${reason}` });
+  });
   order.settlement = { ...q, stage: q.stage, riderPaid: 0, cancelledBy: by === "Customer" ? "customer" : "cafeteria" };
   order.cancelQuote = undefined;
   if (order.paymentStatus !== "paid") return;
@@ -241,7 +247,14 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         throw new ApiError(400, "To pay at the cafeteria for a delivery, choose a delivery slot more than an hour away: the cafeteria must confirm your payment at least an hour before it. Or pay online now.");
       }
       // The rider fee is paid to the rider in cash (one per cafeteria); the wallet only guarantees it.
-      const fee = payload.fulfillment === "delivery" ? riderFeeFor(user.customerSubRole, db.settings.weatherMode) : 0;
+      const feeParts =
+        payload.fulfillment === "delivery"
+          ? riderFeeQuote(user.customerSubRole, db.settings.weatherMode, { ...RIDER_FEES, ...(db.feeRates ?? {}) })
+          : undefined;
+      const fee = feeParts?.final ?? 0;
+      if (feeParts && payload.expectedFee !== undefined && payload.expectedFee !== fee) {
+        throw new ApiError(409, `The delivery fee is now ${formatRs(fee)}${feeParts.weather === "rainy" ? " (rain rates are on)" : ""}. Check your order and place it again.`);
+      }
       const promo = promoDiscount(payload.promoCode);
       let discountLeft = promo.discount;
       const grandTotal =
@@ -292,6 +305,7 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
           lines,
           total: subtotal - discount,
           deliveryFee: fee,
+          feeBreakdown: feeParts,
           riderFeeCash: payload.fulfillment === "delivery",
           discount: discount || undefined,
           promoCode: discount ? promo.code : undefined,

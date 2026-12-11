@@ -1,19 +1,23 @@
 import { readDb, resetDb, writeDb, type MockDb } from "../mock-db/db";
 import { logEvent, notify } from "../mock-db/events";
 import type {
+  CustomerSubRole,
+  DeliveryProblem,
   LedgerEntry,
   Order,
   PlatformSettings,
+  PricingChange,
   Role,
   SystemLog,
   User,
   VerificationApplication,
   VerificationStatus,
 } from "../types";
-import { RIDER_FEES, riderFeeFor } from "../riderFee";
+import { RIDER_FEE_CATEGORY, RIDER_FEES, rateProblem, riderFeeQuote, type RateTable } from "../riderFee";
 import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, apiFetchBlob, currentSession, isLive } from "./client";
 import { hourBuckets, rangeStart, type StatsRange } from "./cafeteria";
+import { releaseOrder } from "./orders";
 
 export type { SystemLog };
 
@@ -297,18 +301,27 @@ export async function getPlatformStats(range: StatsRange = "today"): Promise<Pla
   return apiFetch(`/admin/stats?range=${range}`);
 }
 
+/** The demo's live rates (starting rates until an admin changes them). */
+export function mockFeeRates(db: MockDb): RateTable {
+  return { ...RIDER_FEES, ...(db.feeRates ?? {}) };
+}
+
+function settingsOut(db: MockDb, userId?: string): PlatformSettings {
+  const user = userId ? db.users.find((u) => u.id === userId) : undefined;
+  const weatherMode = db.settings.weatherMode ?? "normal";
+  const table = mockFeeRates(db);
+  const mine = user?.role === "customer" ? riderFeeQuote(user.customerSubRole, weatherMode, table) : undefined;
+  return {
+    ...db.settings,
+    weatherMode,
+    riderFees: (Object.keys(table) as CustomerSubRole[]).map((category) => ({ category, label: RIDER_FEE_CATEGORY[category], ...table[category] })),
+    ...(mine ? { myRiderFee: mine.final, myRiderFeeParts: mine } : {}),
+  };
+}
+
 export async function getSettings(): Promise<PlatformSettings> {
   if (!isLive("admin")) {
-    const db = readDb();
-    const session = currentSession();
-    const user = session ? db.users.find((u) => u.id === session.userId) : undefined;
-    const weatherMode = db.settings.weatherMode ?? "normal";
-    return {
-      ...db.settings,
-      weatherMode,
-      riderFees: (Object.keys(RIDER_FEES) as (keyof typeof RIDER_FEES)[]).map((category) => ({ category, ...RIDER_FEES[category] })),
-      ...(user?.role === "customer" ? { myRiderFee: riderFeeFor(user.customerSubRole, weatherMode) } : {}),
-    };
+    return settingsOut(readDb(), currentSession()?.userId);
   }
   return apiFetch("/admin/settings");
 }
@@ -318,13 +331,46 @@ export async function saveSettings(next: PlatformSettings): Promise<PlatformSett
     await delay(200);
     if (next.deliveryFee < 0 || next.riderPayout < 0) throw new ApiError(400, "Fees cannot be negative.");
     if (next.cashCutoffHour < 0 || next.cashCutoffHour > 23) throw new ApiError(400, "Cash cutoff must be an hour between 0 and 23.");
+    for (const r of next.riderFees ?? []) {
+      const problem = rateProblem(r.normal, r.rainy);
+      if (problem) throw new ApiError(400, `${RIDER_FEE_CATEGORY[r.category] ?? r.category}: ${problem}`);
+    }
+    const session = currentSession();
     return writeDb((db) => {
       const before = db.settings;
-      const { riderFees: _fees, myRiderFee: _mine, ...kept } = next;
-      void _fees;
+      const admin = db.users.find((u) => u.id === session?.userId);
+      const adminName = admin?.name ?? "Admin";
+      const { riderFees, myRiderFee: _mine, myRiderFeeParts: _parts, ...kept } = next;
       void _mine;
+      void _parts;
       db.settings = { ...kept, maxActiveJobsPerRider: Math.max(1, Math.round(next.maxActiveJobsPerRider)) };
       db.menu.forEach((m) => (m.deliveryFrom = db.settings.deliveryFee));
+      const history = (db.pricingChanges ??= []);
+      const record = (c: Omit<PricingChange, "id" | "changedAt" | "changedBy" | "adminName">) =>
+        history.unshift({ id: uid("pc"), changedAt: new Date().toISOString(), changedBy: admin?.id ?? null, adminName, ...c });
+      const wasWeather = before.weatherMode ?? "normal";
+      const nowWeather = db.settings.weatherMode ?? "normal";
+      if (wasWeather !== nowWeather) {
+        record({ field: "weather_mode", oldValue: wasWeather, newValue: nowWeather });
+        logEvent(db, "ok", `${adminName} switched delivery fees to ${nowWeather} rates`);
+      }
+      if (riderFees) {
+        const table = mockFeeRates(db);
+        const changed: string[] = [];
+        for (const r of riderFees) {
+          const old = table[r.category];
+          if (!old) continue;
+          for (const column of ["normal", "rainy"] as const) {
+            if (old[column] !== r[column]) {
+              record({ field: "rate", category: r.category, column, oldValue: old[column].toFixed(2), newValue: r[column].toFixed(2) });
+              changed.push(`${RIDER_FEE_CATEGORY[r.category]} ${column} ${formatRs(old[column])} → ${formatRs(r[column])}`);
+            }
+          }
+          table[r.category] = { normal: r.normal, rainy: r.rainy };
+        }
+        db.feeRates = table;
+        if (changed.length) logEvent(db, "ok", `${adminName} changed delivery fees: ${changed.join("; ")}`);
+      }
       if (before.orderingOpen !== db.settings.orderingOpen) {
         notify(
           db,
@@ -338,13 +384,77 @@ export async function saveSettings(next: PlatformSettings): Promise<PlatformSett
         "ok",
         `Settings saved · delivery ${formatRs(db.settings.deliveryFee)} · rider payout ${formatRs(db.settings.riderPayout)} · cash until ${db.settings.cashCutoffHour}:00 · ordering ${db.settings.orderingOpen ? "open" : "paused"}`,
       );
-      return { ...db.settings };
+      return settingsOut(db, session?.userId);
     });
   }
   return apiFetch("/admin/settings", { method: "PUT", body: JSON.stringify(next) });
 }
 
-/** Restore the original seed data (demo convenience; no backend equivalent needed). */
+/** Every change to the delivery fee rates and the rain switch, newest first. */
+export async function getPricingChanges(): Promise<PricingChange[]> {
+  if (!isLive("admin")) {
+    await delay(100);
+    return [...(readDb().pricingChanges ?? [])];
+  }
+  return apiFetch("/admin/pricing-changes");
+}
+
+/** Riders' delivery-problem reports (open first). */
+export async function getDeliveryProblems(status: "open" | "all" = "open"): Promise<DeliveryProblem[]> {
+  if (!isLive("admin")) {
+    await delay(100);
+    const db = readDb();
+    const rows = (db.deliveryProblems ?? []).filter((p) => status === "all" || p.status === "open");
+    return rows.map((p) => {
+      const o = db.orders.find((x) => x.id === p.orderId);
+      return { ...p, customerName: o?.customerName ?? null, destination: o?.destination ?? null, orderStatus: o?.status ?? null };
+    });
+  }
+  return apiFetch(`/admin/delivery-problems?status=${status}`);
+}
+
+/** Cancel any active order (J Eats support). `fault` decides the split, as for every cancel: customer
+ * (the cafeteria keeps 50% of the food after accepting; the rider is paid from the customer's wallet),
+ * cafeteria (full refund; the cafeteria pays the rider) or system (full refund). */
+export async function adminCancelOrder(id: string, reason: string, fault: "customer" | "cafeteria" | "system"): Promise<Order> {
+  if (!isLive("admin")) {
+    await delay(200);
+    return writeDb((db) => {
+      const order = db.orders.find((o) => o.id === id);
+      if (!order) throw new ApiError(404, "Order not found.");
+      if (!reason.trim()) throw new ApiError(400, "Give a reason for cancelling the order.");
+      if (["delivered", "cancelled"].includes(order.status)) throw new ApiError(409, "Only active orders can be cancelled.");
+      releaseOrder(db, order, reason.trim(), "J Eats support", fault);
+      logEvent(db, "warn", `Admin cancelled ${id}: ${reason.trim()}`);
+      return { ...order };
+    });
+  }
+  return apiFetch(`/admin/orders/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason, fault }) });
+}
+
+/** Tell the rider to try again. Moves no money. To give up, cancel the order instead. */
+export async function retryDelivery(problemId: string, note: string): Promise<DeliveryProblem> {
+  if (!isLive("admin")) {
+    await delay(150);
+    return writeDb((db) => {
+      const p = (db.deliveryProblems ?? []).find((x) => x.id === problemId);
+      if (!p) throw new ApiError(404, "Report not found.");
+      if (p.status !== "open") throw new ApiError(409, "This report is already answered.");
+      const text = note.trim().replace(/\s+/g, " ").slice(0, 200);
+      if (!text) throw new ApiError(400, "Tell the rider what to do, for example \"Customer is coming down, wait 5 minutes\".");
+      p.status = "resolved";
+      p.resolvedAt = new Date().toISOString();
+      p.resolveNote = text;
+      const job = db.jobs.find((j) => j.id === p.jobId);
+      if (job) job.problem = { reason: p.reason, note: p.note, status: "resolved", answer: text };
+      notify(db, { userId: p.courierId }, `Try again · ${p.orderId}`, `J Eats support: ${text}`, "/courier/navigate");
+      logEvent(db, "ok", `Admin told the rider to retry ${p.orderId}: ${text}`);
+      return { ...p };
+    });
+  }
+  return apiFetch(`/admin/delivery-problems/${problemId}/retry`, { method: "POST", body: JSON.stringify({ note }) });
+}
+
 export async function resetDemoData(): Promise<{ ok: boolean }> {
   if (!isLive("admin")) {
     await delay(200);

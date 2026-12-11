@@ -220,9 +220,11 @@ for testing.
   item ids and quantities; the server ignores any price it sends.
 - **One order per cafeteria.** A mixed cart is split so each kitchen gets
   its own ticket and its own money flow.
-- **Cash before 11 AM.** The proposal's cash rule is an admin setting
+- **Cash before 11 AM (pickup).** The proposal's cash rule is an admin setting
   (`cash_cutoff_hour`, default 11); cash pre-orders for later days remain
-  possible.
+  possible. For delivery the rider never carries food money: the food is paid
+  online, from the wallet, or at the cafeteria counter, where staff confirm it
+  at least an hour before the slot; the rider collects only the delivery fee.
 - **Handover code.** A delivery is only completed when the rider enters a
   4-digit code that only the customer sees, which protects both sides.
 - **A ledger, not just balances.** Each wallet, cafeteria, the platform and
@@ -272,7 +274,7 @@ traceability matrix) and the earlier [test report](test-report.md). Summary:
 | O3 Integrated navigation | Partly met | schematic campus map with cafeterias and pickup points from the database; no real map or GPS |
 | O4 Rating system | Met | meal reviews, delivery and cleanliness ratings with averages |
 | O5 Peer-to-peer delivery | Met (availability-based) | job board, accept, pickup, handover code, rider pay and payouts; matching ignores location |
-| O6 Payments | Met, card simulated by default | wallet, cash with 11 AM cutoff, card via simulated or PayHere; ledger and reconciliation |
+| O6 Payments | Met; card payments off until PayHere is configured | wallet; cash pickup with 11 AM cutoff; cash delivery paid at the cafeteria counter (off until top-ups work); card via PayHere (simulated in tests); 50% cancellation rule and refund records; ledger and reconciliation |
 | O7 Cafeteria management | Met | menu, photos, prices, stock, dietary labels, order handling, queue broadcast, earnings |
 | O8 Analytics | Met | sales, commission, top items, peak hours, prep and delivery times, rider leaderboard, CSV |
 | O9 Role-based access | Met | four roles, approvals, route guard and per-route role checks |

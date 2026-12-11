@@ -18,12 +18,15 @@ import {
 } from "../mock-data/campus";
 import type {
   CourierJob,
+  CustomerSubRole,
+  DeliveryProblem,
   LedgerEntry,
   MenuItem,
   Notification,
   Order,
   OrderStatus,
   PlatformSettings,
+  PricingChange,
   Review,
   SavedAddress,
   Stall,
@@ -64,6 +67,10 @@ export type MockDb = {
   addresses?: Record<string, SavedAddress[]>;
   /** Phase 5: per user, category -> switches. */
   notificationPrefs?: Record<string, Record<string, { inApp: boolean; email: boolean }>>;
+  /** Revision 4 (added lazily): delivery fee rates admins edit, their history, riders' problem reports. */
+  feeRates?: Record<CustomerSubRole, { normal: number; rainy: number }>;
+  pricingChanges?: PricingChange[];
+  deliveryProblems?: DeliveryProblem[];
   counters: { order: number; ref: number };
 };
 

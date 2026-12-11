@@ -315,7 +315,10 @@ export async function verifyCounterPayment(id: string, receipt: string, amount: 
       if (cp.payBy && Date.now() > Date.parse(cp.payBy)) {
         throw new ApiError(409, "Too late: counter payments must be confirmed an hour before the delivery slot. Reject the payment instead.");
       }
-      if (!(amount >= order.total)) throw new ApiError(400, `The food comes to ${formatRs(order.total)}. Take the full amount before confirming.`);
+      // Exact amount only, as on the API (plan revision 4, A1): change comes from the till as usual.
+      if (!(Math.round(amount * 100) === Math.round(order.total * 100))) {
+        throw new ApiError(400, `The food comes to ${formatRs(order.total)}. Enter exactly ${formatRs(order.total)} (give any change from your till as usual).`);
+      }
       if (db.orders.some((o) => o.vendorId === order.vendorId && o.counterPayment?.receipt === ref)) {
         throw new ApiError(409, `Receipt ${ref} is already used for another order.`);
       }

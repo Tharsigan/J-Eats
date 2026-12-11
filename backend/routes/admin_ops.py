@@ -12,6 +12,14 @@ PUT  /api/admin/settings   {deliveryFee, riderPayout, cashCutoffHour, orderingOp
                             acceptTimeoutMinutes?, jobAbandonMinutes?, preorderReminderMinutes?,
                             deliveryTargetMinutes?}
                             weatherMode? ("normal" | "rainy": picks the rider fee column)
+                            riderFees? [{category, normal, rainy}] whole rupees, 0 <= normal <= rainy <= 100
+                            (migration 017). Every changed rate and every weather switch is recorded in
+                            pricing_changes with the admin; orders already placed keep their fee.
+GET  /api/admin/pricing-changes?limit=   that history, newest first
+GET  /api/admin/delivery-problems?status=open|resolved|cancelled|all   riders' delivery-problem reports
+POST /api/admin/delivery-problems/<id>/retry  {note}  tell the rider to try again (no money moves).
+                            To give up, cancel the order (POST /api/admin/orders/<id>/cancel): that
+                            closes the report and settles the order by fault.
 GET  /api/admin/rider-fee-claims?status=open|approved|rejected   riders' unpaid-fee reports
 POST /api/admin/rider-fee-claims/<id>/approve  {note?}  move the fee: customer's wallet -> rider's earnings
 POST /api/admin/rider-fee-claims/<id>/reject   {note}   nothing moves; the customer's guarantee is freed
@@ -20,6 +28,8 @@ POST /api/admin/reset      refused: the browser demo reset never touches MariaDB
 The lists (ledger, logs, orders) take the date filters, paging (?limit=&offset=,
 X-Total-Count header) and ?format=csv described in listing.py.
 """
+import re
+
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
@@ -278,7 +288,10 @@ def get_settings():
     out = settings_json(settings())
     user = current_user()
     if user and user["role"] == "customer":
-        out["myRiderFee"] = money(rider_fee.fee_for(user, settings()))
+        fee = rider_fee.quote(user, settings())
+        out["myRiderFee"] = money(fee["final"])
+        out["myRiderFeeParts"] = {"category": fee["category"], "weather": fee["weather"], "normal": money(fee["normal"]),
+                                  "rainSurcharge": money(fee["surcharge"]), "final": money(fee["final"])}
     return jsonify(out)
 
 
@@ -303,6 +316,15 @@ def save_settings():
     weather = body.get("weatherMode")
     if weather is not None and weather not in rider_fee.WEATHER:
         return error(400, "Weather must be normal or rainy.")
+    new_rates = None
+    if body.get("riderFees") is not None:
+        new_rates, problem = _read_rates(body.get("riderFees"))
+        if problem:
+            return error(400, problem)
+        if not rider_fee.ready():
+            if new_rates != {c: rider_fee.DEFAULT_FEES[c] for c in new_rates}:
+                return error(409, "Editable delivery fees need migration 017. Run python migrate.py first.")
+            new_rates = None  # the unchanged table the screen sends back: nothing to save
     timings = {}
     for name, (col, _default, lo, hi) in TIMINGS.items():
         if body.get(name) is None:
@@ -324,10 +346,15 @@ def save_settings():
                  max_active_jobs_per_rider = VALUES(max_active_jobs_per_rider)""",
             (fee, payout, cutoff, open_now, max_jobs),
         )
+        admin = current_user()
         if weather is not None:
             tx.execute("UPDATE platform_settings SET weather_mode = %s WHERE id = 1", (weather,))
-            if not before or before.get("weather_mode") != weather:
-                log_event(tx, "ok", f"Rider fees now on {weather} rates")
+            was = rider_fee.weather(before)
+            if not before or was != weather:
+                _pricing_change(tx, admin, "weather_mode", None, None, was if before else None, weather)
+                log_event(tx, "ok", f"{admin['name']} switched delivery fees to {weather} rates")
+        if new_rates is not None:
+            _save_rates(tx, admin, new_rates)
         if timings:
             tx.execute(f"UPDATE platform_settings SET {', '.join(f'{c} = %s' for c in timings)} WHERE id = 1",
                        tuple(timings.values()))
@@ -339,6 +366,136 @@ def save_settings():
                             f"ordering {'open' if open_now else 'paused'}")
         row = tx.query_one("SELECT * FROM platform_settings WHERE id = 1")
     return jsonify(settings_json(row))
+
+
+def _read_rates(raw) -> tuple[dict | None, str | None]:
+    """[{category, normal, rainy}] from the request -> ({category: (normal, rainy)}, None) or (None, why)."""
+    if not isinstance(raw, list) or not raw:
+        return None, "Send the delivery fees as a list of {category, normal, rainy}."
+    out: dict = {}
+    for row in raw:
+        cat = (row or {}).get("category") if isinstance(row, dict) else None
+        if cat not in rider_fee.CATEGORIES:
+            return None, "Unknown customer category in the delivery fees."
+        if cat in out:
+            return None, f"{rider_fee.CATEGORY_LABELS[cat]} appears twice in the delivery fees."
+        try:
+            normal, rainy = finance.dec(row["normal"]), finance.dec(row["rainy"])
+        except Exception:  # noqa: BLE001 - missing or unreadable
+            return None, "Enter a normal and a rainy fee for every category."
+        problem = rider_fee.check_rate(normal, rainy)
+        if problem:
+            return None, f"{rider_fee.CATEGORY_LABELS[cat]}: {problem}"
+        out[cat] = (normal, rainy)
+    return out, None
+
+
+def _pricing_change(tx, admin: dict, field: str, category, column, old, new, note=None) -> None:
+    tx.execute(
+        """INSERT INTO pricing_changes (changed_at, changed_by, field, category, rate_column, old_value, new_value, note)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+        (utcnow(), admin["id"], field, category, column, None if old is None else str(old), str(new), note),
+    )
+
+
+def _save_rates(tx, admin: dict, new_rates: dict) -> None:
+    """Change the rates that differ, recording each changed value (who, old, new, when). New orders use
+    them from now on; existing orders keep the fee and parts they were placed with."""
+    current = {r["category"]: r for r in tx.query("SELECT * FROM delivery_fee_rates FOR UPDATE")}
+    changed = []
+    for cat, (normal, rainy) in new_rates.items():
+        row = current.get(cat)
+        old_n = finance.dec(row["normal_fee"]) if row else None
+        old_r = finance.dec(row["rainy_fee"]) if row else None
+        if old_n == normal and old_r == rainy:
+            continue
+        tx.execute(
+            """INSERT INTO delivery_fee_rates (category, normal_fee, rainy_fee, updated_by, updated_at)
+               VALUES (%s, %s, %s, %s, %s)
+               ON DUPLICATE KEY UPDATE normal_fee = VALUES(normal_fee), rainy_fee = VALUES(rainy_fee),
+                 updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)""",
+            (cat, normal, rainy, admin["id"], utcnow()),
+        )
+        for column, old, new in (("normal", old_n, normal), ("rainy", old_r, rainy)):
+            if old != new:
+                _pricing_change(tx, admin, "rate", cat, column, old, new)
+                changed.append(f"{rider_fee.CATEGORY_LABELS[cat]} {column} {rs(old) if old is not None else '-'} → {rs(new)}")
+    if changed:
+        log_event(tx, "ok", f"{admin['name']} changed delivery fees: {'; '.join(changed)}")
+
+
+@bp.get("/admin/pricing-changes")
+@require_role("admin")
+def pricing_changes():
+    """Every change to the delivery fee rates and the rain switch, newest first."""
+    if not rider_fee.ready():
+        return jsonify([])
+    try:
+        limit = max(1, min(500, int(request.args.get("limit", 100))))
+    except ValueError:
+        limit = 100
+    rows = query("""SELECT p.*, u.name AS admin_name FROM pricing_changes p LEFT JOIN users u ON u.id = p.changed_by
+                    ORDER BY p.changed_at DESC, p.id DESC LIMIT %s""", (limit,))
+    return jsonify([{
+        "id": r["id"], "changedAt": iso(r["changed_at"]), "changedBy": r["changed_by"], "adminName": r["admin_name"],
+        "field": r["field"], "category": r["category"], "column": r["rate_column"],
+        "oldValue": r["old_value"], "newValue": r["new_value"], "note": r["note"],
+    } for r in rows])
+
+
+# ---------------------------------------------------------------- delivery problems
+def problem_json(r: dict) -> dict:
+    return {
+        "id": r["id"], "orderId": r["order_id"], "jobId": r["job_id"], "courierId": r["courier_id"],
+        "courierName": r.get("courier_name"), "customerName": r.get("customer_name"),
+        "destination": r.get("destination"), "orderStatus": r.get("order_status"),
+        "reason": r["reason"], "note": r["note"], "status": r["status"], "createdAt": iso(r["created_at"]),
+        "resolvedAt": iso(r["resolved_at"]), "resolveNote": r["resolve_note"],
+    }
+
+
+_PROBLEM_SQL = """SELECT p.*, r.name AS courier_name, u.name AS customer_name, o.destination, o.status AS order_status
+                    FROM delivery_problems p
+                    LEFT JOIN users r ON r.id = p.courier_id
+                    LEFT JOIN orders o ON o.id = p.order_id
+                    LEFT JOIN users u ON u.id = o.customer_id"""
+
+
+@bp.get("/admin/delivery-problems")
+@require_role("admin")
+def delivery_problems():
+    """Riders' delivery-problem reports, open first. ?status=open|resolved|cancelled|all (default open)."""
+    if not has_column("delivery_problems", "reason"):
+        return jsonify([])
+    status = request.args.get("status", "open")
+    where, args = ("", ()) if status == "all" else (" WHERE p.status = %s", (status,))
+    rows = query(_PROBLEM_SQL + where + " ORDER BY p.status = 'open' DESC, p.created_at DESC LIMIT 200", args)
+    return jsonify([problem_json(r) for r in rows])
+
+
+@bp.post("/admin/delivery-problems/<problem_id>/retry")
+@require_role("admin")
+def retry_delivery(problem_id: str):
+    """Answer a report by telling the rider to try again (after reaching the customer). {note} is sent to
+    the rider. Moves no money. To give up instead, cancel the order with POST /admin/orders/<id>/cancel,
+    which closes the report and settles the order by fault."""
+    note = re.sub(r"\s+", " ", str((request.get_json(silent=True) or {}).get("note") or "")).strip()[:200]
+    if not note:
+        return error(400, "Tell the rider what to do, for example \"Customer is coming down, wait 5 minutes\".")
+    admin = current_user()
+    with transaction() as tx:
+        row = tx.query_one("SELECT * FROM delivery_problems WHERE id = %s FOR UPDATE", (problem_id,))
+        if not row:
+            return error(404, "Report not found.")
+        if row["status"] != "open":
+            return error(409, "This report is already answered.")
+        tx.execute("""UPDATE delivery_problems SET status = 'resolved', resolved_by = %s, resolved_at = %s,
+                      resolve_note = %s WHERE id = %s""", (admin["id"], utcnow(), note, problem_id))
+        notify(tx, user_id=row["courier_id"], title=f"Try again · {row['order_id']}",
+               body=f"J Eats support: {note}", href="/courier/navigate", type="delivery_problem_resolved")
+        log_event(tx, "ok", f"Admin {admin['name']} told the rider to retry {row['order_id']}: {note}")
+        out = problem_json(tx.query_one(_PROBLEM_SQL + " WHERE p.id = %s", (problem_id,)))
+    return jsonify(out)
 
 
 # ---------------------------------------------------------------- rider fee complaints

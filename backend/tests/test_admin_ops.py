@@ -26,8 +26,9 @@ def test_logs(client, admin_headers):
                        "at": "2026-11-16T12:11:00.000Z", "createdAt": "2026-11-16T12:11:00.000Z"}
 
 
-FEES = [{"category": "student", "normal": 20.0, "rainy": 30.0}, {"category": "academic", "normal": 50.0, "rainy": 60.0},
-        {"category": "non-academic", "normal": 10.0, "rainy": 30.0}]
+FEES = [{"category": "student", "label": "Student", "normal": 20.0, "rainy": 30.0},
+        {"category": "academic", "label": "Lecturer / academic staff", "normal": 50.0, "rainy": 60.0},
+        {"category": "non-academic", "label": "Non-academic staff", "normal": 10.0, "rainy": 30.0}]
 
 
 def test_settings_round_trip(client, admin_headers, sql):

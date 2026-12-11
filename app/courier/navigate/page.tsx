@@ -5,7 +5,8 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { completeJob, getActiveJob, pickUpJob } from "@/lib/api/courier";
+import { PROBLEM_REASONS, completeJob, getActiveJob, pickUpJob, reportDeliveryProblem } from "@/lib/api/courier";
+import type { CourierJob, DeliveryProblemReason } from "@/lib/types";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { formatRs } from "@/lib/utils";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import { useState } from "react";
 
 export default function NavigatePage() {
   const router = useRouter();
-  const { data: job, loading } = useApi(getActiveJob);
+  const { data: job, loading, reload } = useApi(getActiveJob);
   const { busy, error, run } = useAction();
   const [code, setCode] = useState("");
 
@@ -102,6 +103,7 @@ export default function NavigatePage() {
         </div>
         {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
       </Card>
+      {picked && <ProblemReport jobId={job.id} problem={job.problem ?? null} onDone={() => void reload()} />}
       <Card className="h-72 p-0">
         <CampusRoute from={job.from} to={job.to} progress={picked ? 0.5 : 0} />
       </Card>
@@ -109,5 +111,73 @@ export default function NavigatePage() {
         View earnings after drop-off →
       </Link>
     </div>
+  );
+}
+
+/** "I can't complete this delivery": tells J Eats support and the customer. No money moves. */
+function ProblemReport({ jobId, problem, onDone }: { jobId: string; problem: NonNullable<CourierJob["problem"]> | null; onDone: () => void }) {
+  const { busy, error, run } = useAction();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<DeliveryProblemReason>("no_answer");
+  const [note, setNote] = useState("");
+  if (problem?.status === "open") {
+    return (
+      <Card className="note-warn text-sm">
+        <p className="font-semibold">Problem reported: {PROBLEM_REASONS[problem.reason]}.</p>
+        <p className="mt-1">J Eats support and the customer have been told. Keep the food and wait for support&apos;s answer here.</p>
+      </Card>
+    );
+  }
+  return (
+    <Card className="text-sm">
+      {problem?.status === "resolved" && problem.answer && (
+        <p className="note-ok mb-2 rounded-xl px-3 py-2">J Eats support: {problem.answer}</p>
+      )}
+      {!open ? (
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Can&apos;t complete this delivery?
+        </Button>
+      ) : (
+        <div className="space-y-2">
+          <p className="font-semibold">What went wrong?</p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(PROBLEM_REASONS) as DeliveryProblemReason[]).map((r) => (
+              <Button key={r} type="button" size="sm" variant={reason === r ? "primary" : "outline"} onClick={() => setReason(r)}>
+                {{ no_answer: "No answer", address: "Address problem", refused: "Refused", other: "Other" }[r]}
+              </Button>
+            ))}
+          </div>
+          <input
+            className="field w-full"
+            maxLength={200}
+            placeholder={reason === "other" ? "Say briefly what went wrong" : "Note for support (optional)"}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            aria-label="Note for support"
+          />
+          <p className="text-xs text-muted">Nothing is charged by reporting. Support tells you to try again, or cancels the order.</p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              disabled={busy === "problem" || (reason === "other" && !note.trim())}
+              onClick={() =>
+                void run("problem", () => reportDeliveryProblem(jobId, reason, note), "Reported. J Eats support will answer here.").then((r) => {
+                  if (r) {
+                    setOpen(false);
+                    onDone();
+                  }
+                })
+              }
+            >
+              {busy === "problem" ? "Sending…" : "Report to J Eats support"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {error && <p className="note-danger mt-2 rounded-xl px-3 py-2">{error}</p>}
+    </Card>
   );
 }
