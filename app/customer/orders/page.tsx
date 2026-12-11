@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { listSlots } from "@/lib/api/menu";
 import { ACTIVE_STATUSES, cancelOrder, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
+import { cancelQuoteText } from "@/components/orders/MoneyNotes";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order } from "@/lib/types";
 import { downloadText, formatRs, formatWhen } from "@/lib/utils";
@@ -125,14 +126,20 @@ export default function OrdersPage() {
                 </td>
                 <td className="pr-5">
                   {o.status === "cancelled" ? (
-                    <span className="text-muted">{o.paymentStatus === "refunded" ? "Refunded" : "No charge"}</span>
+                    <span className="text-muted">
+                      {({ refunded: "Refunded", part_refunded: "50% refunded", refund_pending: "Refund pending", paid: "Not refunded" } as Record<string, string>)[
+                        o.paymentStatus ?? ""
+                      ] ?? "No charge"}
+                    </span>
                   ) : (
                     <button
                       type="button"
                       className="text-brand hover:underline"
                       onClick={() => void getReceipt(o.id).then((t) => downloadText(`receipt-${o.id}.txt`, t))}
                     >
-                      {o.paymentStatus === "pending" ? "Pay on pickup" : "Paid"} · RC-{o.id.slice(3)} ↓
+                      {o.paymentStatus === "pending"
+                        ? o.counterPayment ? "Pay at the cafeteria counter" : "Pay on pickup"
+                        : "Paid"} · RC-{o.id.slice(3)} ↓
                     </button>
                   )}
                 </td>
@@ -230,9 +237,7 @@ export default function OrdersPage() {
                 <input className="field mt-1" value={reason} onChange={(e) => setReason(e.target.value)} />
               </label>
               <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">
-                {selected.paymentStatus === "paid"
-                  ? `${formatRs(selected.total)} will be refunded to your ${selected.payment === "wallet" ? "wallet" : "card"}.`
-                  : "No charge has been made yet."}
+                {cancelQuoteText(selected)}
               </p>
               <div className="mt-4 flex gap-2">
                 <Button variant="soft" onClick={() => setConfirming(false)}>
@@ -244,7 +249,7 @@ export default function OrdersPage() {
                     disabled={busy === "cancel"}
                     onClick={() =>
                       void run("cancel", () => cancelOrder(selected.id, reason), (o) =>
-                        `${o.id} cancelled.${o.paymentStatus === "refunded" ? ` Refund of ${formatRs(o.total)} completed.` : ""}`,
+                        `${o.id} cancelled.${o.settlement?.customerRefund ? ` ${formatRs(o.settlement.customerRefund)} refund ${o.paymentStatus === "refund_pending" ? "on its way" : "completed"}.` : ""}`,
                       ).then(() => setConfirming(false))
                     }
                   >

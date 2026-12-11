@@ -59,5 +59,6 @@ export function downloadText(filename: string, content: string, type = "text/pla
 /** Payment status for people: a cancelled order that was never paid reads "not charged", not "pending". */
 export function paymentLabel(order: { status?: string; paymentStatus?: string }): string {
   const status = order.paymentStatus ?? "paid";
-  return status === "pending" && order.status === "cancelled" ? "not charged" : status;
+  if (status === "pending" && order.status === "cancelled") return "not charged";
+  return { part_refunded: "partly refunded", refund_pending: "refund pending" }[status] ?? status;
 }

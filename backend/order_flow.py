@@ -19,6 +19,7 @@ from datetime import datetime, time, timedelta, timezone
 import finance
 import rider_fee
 import notifier
+import settlement
 from common import local_now, new_id, notify, rs, settings, utcnow
 from inventory import move_stock
 
@@ -106,12 +107,18 @@ def new_handover_code() -> str:
     return f"{secrets.randbelow(10_000):04d}"
 
 
+DEFAULT_FAULT = {"customer": "customer", "cafeteria": "cafeteria", "system": "system"}
+
+
 def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None = None,
-                  reason: str | None = None, denied: str | None = None) -> dict:
+                  reason: str | None = None, denied: str | None = None, fault: str | None = None) -> dict:
     """Move a locked order row to `target`. Returns the updated order row.
 
     `reason` is the cancel reason. `denied` is the message for a change that
     isn't allowed (409). The caller must hold `SELECT ... FOR UPDATE` on the order.
+    `fault` (cancels) is who caused it: customer, cafeteria or system; it decides the
+    refund split and who pays the rider (settlement.py). Customers, cafeterias and the
+    system default to themselves; an admin must say.
     """
     if target not in STATUSES:
         raise FlowError(400, "Unknown order status.")
@@ -120,6 +127,15 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
                                        f"{target.replace('_', ' ')}.")
     if (target == "accepted" and order["payment_method"] == "card" and order["payment_status"] == "pending"):
         raise FlowError(409, "This order is waiting for its card payment. It can be accepted once it is paid.")
+    if target == "accepted" and settlement.ready() and settlement.awaiting_direct_pay(tx.query_one, order):
+        raise FlowError(409, f"The customer pays {rs(order['total'])} for this food at your counter. Confirm the payment "
+                             "before accepting the order.")
+    if target == "cancelled":
+        fault = fault or DEFAULT_FAULT.get(actor["role"])
+        if fault not in settlement.FAULTS:
+            raise FlowError(400, "Say who caused the cancellation: customer (cafeteria keeps 50% of the food after "
+                                 "accepting, the rider is paid from the customer's wallet), cafeteria (full refund, the "
+                                 "cafeteria pays the rider) or system (full refund, nobody pays the rider).")
     if target == "preparing" and actor["role"] != "admin":
         start = prep_from(order)
         if start and utcnow() < start:
@@ -135,9 +151,14 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
 
     if target == "cancelled":
         cancel_reason = (reason or "Cancelled")[:255]
-        payment_status = _release(tx, order, actor)
+        payment_status = _release(tx, order, actor, job, fault)
         if job and job["status"] != "delivered":
             tx.execute("UPDATE courier_jobs SET status = 'cancelled' WHERE id = %s", (job["id"],))
+            if job["courier_id"] and job["status"] in ("accepted", "picked"):
+                # The rider who took the job hears about it straight away.
+                notify(tx, user_id=job["courier_id"], title=f"Delivery cancelled · {order['id']}",
+                       body=f"{order['id']} was cancelled: {cancel_reason}. You don't need to collect or deliver it.",
+                       href="/courier/jobs", type="job_cancelled")
     elif target == "ready" and order["fulfillment"] == "delivery" and not job:
         _open_job(tx, order, now)
     elif target == "out_for_delivery":
@@ -166,16 +187,18 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
     return tx.query_one("SELECT * FROM orders WHERE id = %s", (order["id"],))
 
 
-def _release(tx, order: dict, actor: dict) -> str:
-    """Put stock back and refund a paid order. Returns the new payment status."""
+def _release(tx, order: dict, actor: dict, job: dict | None = None, fault: str = "system") -> str:
+    """Put stock back and settle the money (refund, cafeteria share, rider fee). Returns the new payment status."""
     qty: dict[str, int] = {}
     for line in tx.query("SELECT item_id, qty FROM order_lines WHERE order_id = %s ORDER BY id", (order["id"],)):
         qty[line["item_id"]] = qty.get(line["item_id"], 0) + line["qty"]
     for item_id, n in qty.items():
         move_stock(tx, item_id, n, "cancel", order_id=order["id"], actor_id=actor["id"])
+    if finance.is_v2(order) and settlement.ready():
+        return settlement.settle(tx, order, job, actor, fault)
     if order["payment_status"] != "paid":
         return order["payment_status"]
-    finance.refund_order(tx, order)
+    finance.refund_order(tx, order)  # orders placed before 11 Dec 2026: full refund, as then
     return "refunded"
 
 

@@ -12,10 +12,13 @@ J Eats admin sets:
 
 The fee is snapshotted on the order (orders.delivery_fee) and never recalculated.
 
-Wallet guarantee: to order delivery, the wallet must hold the fee on top of what
-it pays for food. That fee stays reserved while the order is active and for
-CLAIM_WINDOW after delivery, or while a rider's complaint is open. No money moves
-for the reservation; it only lowers what the customer can spend.
+Wallet guarantee (owner's decision D4, 11 Dec 2026): only cash delivery orders (the food
+paid at the cafeteria counter) need it; online- and wallet-paid deliveries don't. The wallet
+must hold the fee when the order is placed. It stays reserved while the order is active and
+for CLAIM_WINDOW after delivery, or while a rider's complaint is open. No money moves for the
+reservation; it only lowers what the customer can spend. It is not a payment of the fee.
+Decision D1: cash delivery stays off while wallet top-ups are unavailable, so nobody needs a
+balance they can't top up (routes/orders.py).
 
 Complaint: if the customer doesn't pay, the rider reports it within CLAIM_WINDOW.
 A J Eats admin who approves it moves the fee from the customer's wallet to the
@@ -61,7 +64,7 @@ def table() -> list[dict]:
 _RESERVED_SQL = """
     SELECT COALESCE(SUM(o.delivery_fee), 0) AS n
       FROM orders o
-     WHERE o.customer_id = %s AND o.money_model = 'v2' AND o.fulfillment = 'delivery'
+     WHERE o.customer_id = %s AND o.money_model = 'v2' AND o.fulfillment = 'delivery' AND o.payment_method = 'cash'
        AND o.status <> 'cancelled' AND o.delivery_fee > 0
        AND NOT EXISTS (SELECT 1 FROM rider_fee_claims c WHERE c.order_id = o.id AND c.status <> 'open')
        AND (o.rider_fee_hold_until IS NULL OR o.rider_fee_hold_until > %s

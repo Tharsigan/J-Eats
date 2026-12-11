@@ -28,6 +28,7 @@ import analytics
 import finance
 import payments
 import rider_fee
+import settlement
 from db import query, query_one, transaction
 from listing import csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
 from order_flow import ACTIVE, STATUSES, change_status
@@ -195,19 +196,22 @@ def override_status(order_id: str):
 @bp.post("/admin/orders/<order_id>/cancel")
 @require_role("admin")
 def admin_cancel(order_id: str):
-    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:200]
+    body = request.get_json(silent=True) or {}
+    reason = str(body.get("reason") or "").strip()[:200]
     if not reason:
         return error(400, "Give a reason for cancelling the order.")
+    fault = body.get("fault")
+    if fault not in ("customer", "cafeteria", "system"):
+        fault = "invalid"  # change_status refuses it, after its 409 for orders that can't be cancelled
     admin = current_user()
     with transaction() as tx:
         order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (order_id,))
         if not order:
             return error(404, "Order not found.")
-        updated = change_status(tx, order, "cancelled", actor_of(admin), reason=reason, note=f"Admin: {reason}",
-                                denied="Only active orders can be cancelled.")
-        refund = f" {rs(order['total'])} refunded to your {order['payment_method']}." if updated["payment_status"] == "refunded" else ""
+        change_status(tx, order, "cancelled", actor_of(admin), reason=reason, note=f"Admin ({fault}): {reason}",
+                      denied="Only active orders can be cancelled.", fault=fault)
         notify(tx, user_id=order["customer_id"], title=f"Order {order_id} cancelled",
-               body=f"J Eats support cancelled it: {reason}.{refund}", href="/customer/orders", type="order_cancelled")
+               body=f"J Eats support cancelled it: {reason}. {settlement.customer_note(tx, order)}", href="/customer/orders", type="order_cancelled")
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"J Eats support: {reason}", "/cafeteria/orders", type="kitchen_order_cancelled")
         log_event(tx, "warn", f"Admin {admin['name']} cancelled {order_id}: {reason}")
         out = orders_json(tx.query("SELECT * FROM orders WHERE id = %s", (order_id,)), tx.query, show_code=True)[0]

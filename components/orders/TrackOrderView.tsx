@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { getVendorQueue } from "@/lib/api/menu";
 import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
+import { CounterPaymentNote, RefundNotes, cancelQuoteText } from "@/components/orders/MoneyNotes";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
 import { formatRs, formatWhen, paymentLabel } from "@/lib/utils";
@@ -134,10 +135,14 @@ export function TrackOrderView() {
               {order.riderFeeCash && !!order.deliveryFee && (
                 <p className="mt-1 text-sm font-semibold">Pay your rider {formatRs(order.deliveryFee)} in cash at the door.</p>
               )}
+              <CounterPaymentNote order={order} />
             </div>
           </div>
           {order.status === "cancelled" ? (
-            <p className="note-danger mt-6 rounded-xl px-3 py-2 text-sm">{eta(order)}</p>
+            <>
+              <p className="note-danger mt-6 rounded-xl px-3 py-2 text-sm">{eta(order)}</p>
+              <RefundNotes order={order} />
+            </>
           ) : (
             <ol className="mt-6 space-y-3">
               {steps.map((s, i) => {
@@ -187,6 +192,7 @@ export function TrackOrderView() {
                 variant="outline"
                 size="sm"
                 disabled={busy === "cancel"}
+                title={cancelQuoteText(order)}
                 onClick={() => void run("cancel", () => cancelOrder(order.id, "Cancelled from tracking page"), "Order cancelled.")}
               >
                 Cancel order

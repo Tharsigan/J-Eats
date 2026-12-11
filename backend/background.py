@@ -30,8 +30,9 @@ import threading
 from datetime import datetime, time, timedelta, timezone
 
 from common import local_now, log_event, notify, notify_vendor, rs, settings, utcnow
-from db import get_db, query, transaction
+from db import get_db, query, query_one, transaction
 from inventory import move_stock
+import settlement
 from order_flow import DEFAULT_SLOT, SYSTEM, FlowError, change_status, due_at  # noqa: F401 (due_at is used by tests too)
 
 log = logging.getLogger("jeats.jobs")
@@ -58,7 +59,17 @@ def cancel_unaccepted(now: datetime) -> list[str]:
     cancelled = []
     for row in rows:
         due = due_at(row)
-        if due is None:
+        direct = (settlement.ready() and settlement.is_direct(row) and settlement.scheduled_at(row) is not None
+                  and query_one("SELECT 1 FROM payments WHERE ref = %s AND provider = 'cafeteria'", (row["payment_ref"],)))
+        pay_by = settlement.verify_by(row) if direct and settlement.awaiting_direct_pay(query_one, row) else None
+        if direct and pay_by is None:
+            # Paid at the counter: the kitchen has until the delivery slot, like a pre-order.
+            due = settlement.scheduled_at(row)
+        if pay_by is not None:
+            # A cash delivery order waits for the counter payment, not for the kitchen.
+            late = pay_by <= now
+            reason = "The cafeteria didn't confirm the food payment an hour before the delivery time"
+        elif due is None:
             late = row["created_at"] <= now - timedelta(minutes=limit)
             reason = f"Not accepted by the kitchen within {limit} minutes"
         else:
@@ -70,13 +81,14 @@ def cancel_unaccepted(now: datetime) -> list[str]:
             order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (row["id"],))
             if not order or order["status"] != "placed":
                 continue  # the kitchen got to it first
+            if pay_by is not None and not settlement.awaiting_direct_pay(tx.query_one, order):
+                continue  # the cafeteria confirmed the payment meanwhile
             try:
                 updated = change_status(tx, order, "cancelled", SYSTEM, reason=reason, note=f"Automatic: {reason}")
             except FlowError:
                 continue
-            refund = f" {rs(order['total'])} refunded to your {order['payment_method']}." if updated["payment_status"] == "refunded" else ""
             notify(tx, user_id=order["customer_id"], title=f"Order {order['id']} cancelled",
-                   body=f"{reason}.{refund} Sorry about that.", href="/customer/orders", type="order_cancelled")
+                   body=f"{reason}. {settlement.customer_note(tx, order)} Sorry about that.", href="/customer/orders", type="order_cancelled")
             notify_vendor(tx, order["vendor_id"], f"Order {order['id']} cancelled automatically",
                           f"{reason}.", "/cafeteria/orders", type="kitchen_order_cancelled")
             log_event(tx, "warn", f"Order {order['id']} cancelled automatically: {reason}")
@@ -93,10 +105,12 @@ def reopen_abandoned_jobs(now: datetime) -> list[str]:
     reopened = []
     for row in rows:
         with transaction() as tx:
+            # Order first, then the job: the lock order every cancel and rider action uses.
+            peek = tx.query_one("SELECT order_id FROM courier_jobs WHERE id = %s", (row["id"],))
+            order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (peek["order_id"],)) if peek else None
             job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s FOR UPDATE", (row["id"],))
             if not job or job["status"] != "accepted" or job["accepted_at"] > now - timedelta(minutes=limit):
                 continue
-            order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (job["order_id"],))
             rider_id = job["courier_id"]
             tx.execute("UPDATE courier_jobs SET status = 'open', courier_id = NULL, accepted_at = NULL WHERE id = %s", (job["id"],))
             # The rider who let it go is not offered the same job again.

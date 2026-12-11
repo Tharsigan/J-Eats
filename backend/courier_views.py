@@ -44,6 +44,13 @@ def jobs_json(rows: list[dict], q=query) -> list[dict]:
             # The customer pays this job's fee to the rider in cash (orders from 11 Dec 2026).
             "cashFee": bool(order and order.get("riderFeeCash")),
             "feeClaim": claims.get(r["order_id"]),
+            # The rider never collects food money: the food is paid online, from the wallet or at the
+            # cafeteria counter before delivery. These say so on the job card.
+            "foodAmount": order["total"] if order else None,
+            "foodPaid": (order.get("paymentStatus") == "paid") if order else None,
+            # Paid to this rider because the order was cancelled after they accepted it.
+            "compensation": ((order.get("settlement") or {}).get("riderPaid") or None)
+            if order and r["status"] == "cancelled" and r["courier_id"] else None,
             "order": order,
         }
         out.append({k: v for k, v in job.items() if v is not None})

@@ -122,7 +122,9 @@ def test_admin_cancel_refunds_and_restocks(client, customer_headers, caf, admin_
     advance(client, caf, o["id"], 3)  # ready: too late for the customer or (for delivery) the rider flow
     assert balance(sql) == 300
     assert client.post(f"/api/admin/orders/{o['id']}/cancel", json={}, headers=admin_headers).status_code == 400
-    res = client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "Customer fell ill"}, headers=admin_headers)
+    assert client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "x"}, headers=admin_headers).status_code == 400
+    res = client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "Customer fell ill", "fault": "system"},
+                      headers=admin_headers)
     assert res.status_code == 200 and res.get_json()["status"] == "cancelled"
     assert res.get_json()["paymentStatus"] == "refunded" and res.get_json()["cancelReason"] == "Customer fell ill"
     assert balance(sql) == 2500

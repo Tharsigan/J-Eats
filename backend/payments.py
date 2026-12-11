@@ -93,22 +93,34 @@ def create(tx, *, ref: str, purpose: str, user_id: str, amount) -> dict:
     return tx.query_one("SELECT * FROM payments WHERE ref = %s", (ref,))
 
 
-def refunded(tx, ref: str | None, amount, order_id: str) -> None:
-    """Note a card refund on its payment. With PayHere, staff send it from the merchant portal."""
-    if not ref:
-        return
-    pay = tx.query_one("SELECT * FROM payments WHERE ref = %s FOR UPDATE", (ref,))
-    if not pay:
-        return
+def _apply_refund(tx, pay: dict, amount) -> None:
     done = min(dec(pay["refunded_amount"]) + dec(amount), dec(pay["amount"]))
     status = "refunded" if done >= dec(pay["amount"]) else pay["status"]
     tx.execute("UPDATE payments SET refunded_amount = %s, status = %s WHERE id = %s", (done, status, pay["id"]))
-    if pay["provider"] == "payhere":
-        from common import log_event, notify, rs
 
-        msg = f"Refund {rs(amount)} for {order_id} on card payment {ref} in the PayHere merchant portal."
-        log_event(tx, "warn", msg)
-        notify(tx, role="admin", title=f"Card refund to send · {order_id}", body=msg, href="/admin/ledger", type="refund_to_send")
+
+def refund_requested(tx, ref: str | None, amount, order_id: str) -> bool:
+    """A card refund is owed. Returns True when staff still have to send it (PayHere): the payment is
+    left as it is until they record it with refund_sent(). A simulated (test) payment is refunded at once."""
+    if not ref:
+        return False
+    pay = tx.query_one("SELECT * FROM payments WHERE ref = %s FOR UPDATE", (ref,))
+    if not pay:
+        return False
+    if pay["provider"] == "payhere":
+        from common import log_event, rs
+
+        log_event(tx, "warn", f"Card refund {rs(amount)} for {order_id} on {ref} waits for staff (PayHere merchant portal).")
+        return True
+    _apply_refund(tx, pay, amount)
+    return False
+
+
+def refund_sent(tx, ref: str | None, amount) -> None:
+    """Staff sent a card refund from the gateway: record it on the payment."""
+    pay = tx.query_one("SELECT * FROM payments WHERE ref = %s FOR UPDATE", (ref,)) if ref else None
+    if pay:
+        _apply_refund(tx, pay, amount)
 
 
 # ----------------------------------------------------------- PayHere

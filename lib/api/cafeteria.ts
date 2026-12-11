@@ -4,7 +4,7 @@ import type { CourierJob, InventoryRow, MenuItem, Order, OrderStatus, Vendor } f
 import { checkHours, closesAtMinutes, hoursText, opensAtMinutes, toMinutes } from "../hours";
 import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
-import { releaseOrder } from "./orders";
+import { cancelNote, releaseOrder } from "./orders";
 
 const DEFAULT_IMAGE =
   "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80";
@@ -223,6 +223,9 @@ export async function advanceOrder(id: string, next?: OrderStatus): Promise<Orde
       if (target === "delivered" && order.fulfillment === "delivery") {
         throw new ApiError(409, "Delivery orders are completed by the rider.");
       }
+      if (target === "accepted" && order.counterPayment?.status === "awaiting") {
+        throw new ApiError(409, `The customer pays ${formatRs(order.total)} for this food at your counter. Confirm the payment before accepting the order.`);
+      }
       const at = new Date().toISOString();
       order.status = target;
       order.timeline = [...(order.timeline ?? []), { status: target, at }];
@@ -236,6 +239,8 @@ export async function advanceOrder(id: string, next?: OrderStatus): Promise<Orde
           // From 11 Dec 2026 the rider's pay is the customer's cash fee, not a J Eats payout.
           payout: order.riderFeeCash ? (order.deliveryFee ?? 0) : db.settings.riderPayout,
           cashFee: order.riderFeeCash,
+          foodAmount: order.total,
+          foodPaid: order.paymentStatus === "paid",
           distanceM: 350 + Math.floor(Math.random() * 700),
           items: order.items.reduce((n, i) => n + i.qty, 0),
           status: "open",
@@ -281,7 +286,7 @@ export async function rejectOrder(id: string, reason: string): Promise<Order> {
           db,
           { userId: order.customerId },
           `Order ${order.id} declined`,
-          `${order.vendorName}: ${order.cancelReason}.${order.paymentStatus === "refunded" ? ` ${formatRs(order.total)} refunded.` : ""}`,
+          `${order.vendorName}: ${order.cancelReason}. ${cancelNote(order)}`,
           "/customer/orders",
         );
       }
@@ -290,6 +295,87 @@ export async function rejectOrder(id: string, reason: string): Promise<Order> {
     });
   }
   return apiFetch(`/cafeteria/orders/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) });
+}
+
+/** Staff confirm the customer paid the whole food bill at this counter (cash delivery orders). */
+export async function verifyCounterPayment(id: string, receipt: string, amount: number): Promise<Order> {
+  if (!isLive("orders")) {
+    await delay(200);
+    return writeDb((db) => {
+      const order = db.orders.find((o) => o.id === id && o.vendorId === myVendorId(db));
+      if (!order) throw new ApiError(404, "Order not found.");
+      const cp = order.counterPayment;
+      if (!cp) throw new ApiError(409, "This order is not paid at your counter.");
+      if (cp.status === "verified") throw new ApiError(409, "This payment was already confirmed.");
+      if (cp.status !== "awaiting" || order.status !== "placed") {
+        throw new ApiError(409, "Only orders still waiting for the kitchen can have their payment confirmed.");
+      }
+      const ref = receipt.trim().replace(/\s+/g, " ").slice(0, 40);
+      if (ref.length < 3) throw new ApiError(400, "Enter the receipt number from your counter (at least 3 characters).");
+      if (cp.payBy && Date.now() > Date.parse(cp.payBy)) {
+        throw new ApiError(409, "Too late: counter payments must be confirmed an hour before the delivery slot. Reject the payment instead.");
+      }
+      if (!(amount >= order.total)) throw new ApiError(400, `The food comes to ${formatRs(order.total)}. Take the full amount before confirming.`);
+      if (db.orders.some((o) => o.vendorId === order.vendorId && o.counterPayment?.receipt === ref)) {
+        throw new ApiError(409, `Receipt ${ref} is already used for another order.`);
+      }
+      const at = new Date().toISOString();
+      order.counterPayment = { ...cp, status: "verified", receipt: ref, verifiedAt: at };
+      order.paymentStatus = "paid";
+      if (order.customerId) {
+        notify(db, { userId: order.customerId }, `Payment received · ${order.id}`,
+          `The cafeteria confirmed your ${formatRs(order.total)} food payment (receipt ${ref}). Pay the rider only the delivery fee.`,
+          `/customer/track?id=${order.id}`);
+      }
+      logEvent(db, "ok", `${order.vendorName}: counter payment for ${order.id} confirmed (receipt ${ref})`);
+      return { ...order };
+    });
+  }
+  return apiFetch(`/cafeteria/orders/${id}/direct-payment`, { method: "POST", body: JSON.stringify({ receipt, amount }) });
+}
+
+/** The customer didn't pay at the counter: cancel the order (nothing was charged). */
+export async function rejectCounterPayment(id: string, reason: string): Promise<Order> {
+  if (!isLive("orders")) {
+    await delay(200);
+    return writeDb((db) => {
+      const order = db.orders.find((o) => o.id === id && o.vendorId === myVendorId(db));
+      if (!order) throw new ApiError(404, "Order not found.");
+      if (order.counterPayment?.status !== "awaiting") throw new ApiError(409, "Only an unconfirmed counter payment can be rejected.");
+      const why = reason.trim() || "Food not paid at the counter";
+      order.counterPayment = { ...order.counterPayment, status: "rejected", note: why };
+      releaseOrder(db, order, why, "Counter payment", "customer");
+      if (order.customerId) {
+        notify(db, { userId: order.customerId }, `Order ${order.id} cancelled`,
+          `The cafeteria couldn't confirm your food payment: ${why}. Nothing was charged.`, "/customer/orders");
+      }
+      return { ...order };
+    });
+  }
+  return apiFetch(`/cafeteria/orders/${id}/direct-payment/reject`, { method: "POST", body: JSON.stringify({ reason }) });
+}
+
+/** The cafeteria handed a counter-paid refund back to the customer in cash. */
+export async function cashRefundReturned(refundId: string, note?: string): Promise<Order> {
+  if (!isLive("orders")) {
+    await delay(200);
+    return writeDb((db) => {
+      const order = db.orders.find((o) => o.vendorId === myVendorId(db) && o.refunds?.some((r) => r.id === refundId));
+      const refund = order?.refunds?.find((r) => r.id === refundId);
+      if (!order || !refund || refund.source !== "cafeteria_direct") throw new ApiError(404, "Refund not found.");
+      if (refund.status === "completed") throw new ApiError(409, "This refund is already recorded as handed back.");
+      refund.status = "completed";
+      refund.reference = note?.trim() || undefined;
+      refund.resolvedAt = new Date().toISOString();
+      order.paymentStatus = (order.settlement?.cafeteriaKept ?? 0) > 0 ? "part_refunded" : "refunded";
+      if (order.customerId) {
+        notify(db, { userId: order.customerId }, `Cash refund given · ${order.id}`,
+          `The cafeteria recorded that it gave you ${formatRs(refund.amount)} back in cash.`, "/customer/orders");
+      }
+      return { ...order };
+    });
+  }
+  return apiFetch(`/cafeteria/refunds/${refundId}/returned`, { method: "POST", body: JSON.stringify({ note }) });
 }
 
 export async function broadcastQueue(n: number): Promise<{ queueLength: number }> {

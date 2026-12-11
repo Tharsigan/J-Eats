@@ -10,6 +10,36 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (cancellation rules and cash delivery, 11 Dec 2026)
+- Cancelling before the kitchen accepts refunds everything paid. After it accepts, when the customer
+  cancels, the cafeteria keeps 50% of the food (Rs. 120 → 60/60); the rider fee is never part of it.
+  Cafeteria-caused cancels refund in full. A rider who already accepted the job is paid their fee:
+  from the customer's wallet guarantee, or by the cafeteria when it caused the cancel.
+- Cash delivery: the rider never carries food money. The customer pays the whole food bill at the
+  cafeteria counter; staff record the receipt number and amount (their own orders only, once per
+  receipt) at least an hour before the delivery slot, or the order is cancelled. The kitchen can't
+  accept it until then, and the rider collects only the delivery fee. The old 11:00 cash cutoff no
+  longer applies to delivery. Migration 016 adds the counter details to `payments`.
+- Refund records (`refunds`) name their source (online, wallet, cash paid at the cafeteria) and
+  status. Card refunds stay pending until staff mark them sent on the new Admin → Refunds page; a
+  counter-paid refund stays pending until the cafeteria records handing the cash back.
+- The rider-fee wallet guarantee now applies only to cafeteria-prepaid (cash) delivery; online- and
+  wallet-paid deliveries need none (owner's decision D4). Cafeteria-prepaid delivery stays off while
+  wallet top-ups are unavailable (decision D1). Category rainy rates are unchanged (D2).
+- Admins cancelling an order must say who was at fault (customer, cafeteria or system).
+- Customers see what a cancel would do before confirming; riders see the food amount and that it
+  is paid.
+
+### Fixed (refund, wallet and settlement audit, 11 Dec 2026)
+- A stall donation racing a delivery order could spend the rider fee the wallet
+  was holding. The donation now locks the wallet before it reads the hold.
+- Rider actions (accept, pickup, complete) and the abandoned-job sweep lock the
+  order before the job, the same order a cancel uses, so they can no longer
+  deadlock with a cafeteria or admin cancel.
+- A rider whose accepted job is cancelled now gets a notification.
+- Only customers can top up a wallet.
+- Delivery cash orders say "Pay on delivery" instead of "Pay on pickup".
+
 ### Changed
 - **Rider fee is the rider's cash; J Eats takes and pays nothing** (owner's
   decisions, 11 Dec 2026, migration 015). New delivery orders (money_model v2)

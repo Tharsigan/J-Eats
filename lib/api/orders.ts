@@ -2,6 +2,7 @@ import { nextOrderId, nextRef, readDb, writeDb, type MockDb } from "../mock-db/d
 import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from "../mock-db/events";
 import { closesAtMinutes, hoursText, opensAtMinutes, slotOutsideHours } from "../hours";
 import { riderFeeFor } from "../riderFee";
+import { cancelPreview, isCounterPaid, payBy } from "../settlement";
 import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod, Vendor } from "../types";
 import { delay, formatRs, paymentLabel } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
@@ -37,6 +38,8 @@ export type PlaceOrderResult = {
   checkout?: GatewayCheckout;
   /** Meals that miss one of the customer's dietary preferences (live API). */
   dietWarnings?: DietWarning[];
+  /** Cash delivery: pay for the food at the cafeteria counter by this time (ISO). */
+  payAtCafeteriaBy?: string;
 };
 
 /** J Eats offers no promo codes (11 Dec 2026): discounts come from cafeterias, on the live API. */
@@ -50,10 +53,10 @@ export function promoDiscount(code: string | undefined): { discount: number; cod
   throw new ApiError(400, `Promo code “${c}” is not valid. ${NO_PLATFORM_PROMOS}`);
 }
 
-/** Rider fees this customer's wallet is guaranteeing in the demo: active delivery orders. */
+/** Rider fees this customer's wallet is guaranteeing in the demo: active cafeteria-prepaid deliveries (decision D4). */
 export function riderFeeHeld(db: MockDb, userId: string): number {
   return db.orders
-    .filter((o) => o.customerId === userId && o.riderFeeCash && !["delivered", "cancelled"].includes(o.status))
+    .filter((o) => o.customerId === userId && o.riderFeeCash && o.counterPayment && !["delivered", "cancelled"].includes(o.status))
     .reduce((n, o) => n + (o.deliveryFee ?? 0), 0);
 }
 
@@ -71,8 +74,15 @@ export async function checkPromo(code: string, lines: { itemId: string; quantity
 
 const sortNewest = (a: Order, b: Order) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
 
-/** Restore stock and refund wallet/card payments for an order that will not be fulfilled. */
-export function releaseOrder(db: MockDb, order: Order, reason: string, by: string) {
+/** Restore stock and settle the money for an order that will not be fulfilled (lib/settlement.ts rules).
+ * `fault` is who caused it: the customer (cafeteria keeps 50% after accepting) or the cafeteria (full refund). */
+export function releaseOrder(db: MockDb, order: Order, reason: string, by: string,
+                             fault: "customer" | "cafeteria" | "system" = by === "Customer" ? "customer" : "cafeteria") {
+  const q = { ...cancelPreview({ ...order, cancelQuote: undefined }), fault };
+  if (fault !== "customer") {
+    q.customerRefund = q.foodPaid;
+    q.cafeteriaKept = 0;
+  }
   order.lines?.forEach((l) => {
     const item = db.menu.find((m) => m.id === l.itemId);
     if (item) item.stock += l.qty;
@@ -85,19 +95,48 @@ export function releaseOrder(db: MockDb, order: Order, reason: string, by: strin
     const job = db.jobs.find((j) => j.id === order.jobId);
     if (job && job.status !== "delivered") job.status = "cancelled";
   }
-  if (order.paymentStatus === "paid") {
-    order.paymentStatus = "refunded";
-    if (order.payment === "wallet" && order.customerId && db.wallets[order.customerId]) {
-      walletTxn(db, order.customerId, {
-        label: `Refund · ${order.id}`,
-        amount: order.total,
-        type: "credit",
-        kind: "refund",
-        ref: order.id,
-      });
-    }
-    addLedger(db, { ref: order.id, party: order.customerName, amount: order.total, type: "refund" });
+  order.settlement = { ...q, stage: q.stage, riderPaid: 0, cancelledBy: by === "Customer" ? "customer" : "cafeteria" };
+  order.cancelQuote = undefined;
+  if (order.paymentStatus !== "paid") return;
+  const refund = q.customerRefund;
+  const cash = order.payment === "cash";
+  order.paymentStatus = refund <= 0 ? "paid" : cash ? "refund_pending" : q.cafeteriaKept > 0 ? "part_refunded" : "refunded";
+  if (refund <= 0) return;
+  order.refunds = [{
+    id: `rf_${order.id}`,
+    source: order.payment === "card" ? "online" : order.payment === "wallet" ? "wallet" : "cafeteria_direct",
+    destination: order.payment === "card" ? "card" : order.payment === "wallet" ? "wallet" : "cash",
+    amount: refund,
+    // Cash paid at the counter is the cafeteria's to hand back; it records that it did.
+    status: cash ? "pending" : "completed",
+    createdAt: at,
+  }];
+  if (order.payment === "wallet" && order.customerId && db.wallets[order.customerId]) {
+    walletTxn(db, order.customerId, {
+      label: `Refund · ${order.id}`,
+      amount: refund,
+      type: "credit",
+      kind: "refund",
+      ref: order.id,
+    });
   }
+  if (!cash) addLedger(db, { ref: order.id, party: order.customerName, amount: refund, type: "refund" });
+}
+
+/** One sentence for the customer on what a cancel did with their money (same words as the API). */
+export function cancelNote(order: Order): string {
+  const s = order.settlement;
+  if (!s) return order.paymentStatus === "refunded" ? `${formatRs(order.total)} refunded to your ${order.payment}.` : "No charge was made.";
+  const parts: string[] = [];
+  if (s.customerRefund > 0) {
+    parts.push(order.payment === "cash"
+      ? `${formatRs(s.customerRefund)} is yours to collect in cash at the cafeteria counter`
+      : `${formatRs(s.customerRefund)} refunded to your ${order.payment}`);
+  }
+  if (s.cafeteriaKept > 0) parts.push(`the cafeteria keeps ${formatRs(s.cafeteriaKept)} (50% of the food) because it had already accepted the order`);
+  if (!parts.length) return "No charge was made.";
+  const text = parts.join("; ");
+  return `${text[0].toUpperCase()}${text.slice(1)}.`;
 }
 
 export async function listOrders(): Promise<Order[]> {
@@ -165,7 +204,8 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
       if (payload.slot && slotTooSoon(payload.slot, payload.scheduledFor)) {
         throw new ApiError(400, `Orders must be placed at least ${SLOT_LEAD_MINUTES} minutes before their time slot. Choose a later slot.`);
       }
-      if (payload.payment === "cash" && !payload.preOrder && new Date().getHours() >= db.settings.cashCutoffHour) {
+      const counter = isCounterPaid(payload);
+      if (payload.payment === "cash" && !counter && !payload.preOrder && new Date().getHours() >= db.settings.cashCutoffHour) {
         throw new ApiError(
           400,
           `Cash orders close at ${db.settings.cashCutoffHour}:00 for same-day orders. Pay with card or your wallet, or pre-order to pay cash for a later day.`,
@@ -192,13 +232,21 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         const vendorId = db.menu.find((m) => m.id === l.itemId)!.vendorId;
         byVendor.set(vendorId, [...(byVendor.get(vendorId) ?? []), l]);
       });
+      // Cash delivery: the food is paid at the cafeteria counter, an hour before the slot at the latest.
+      const counterBy = counter ? payBy({ ...payload, createdAt: new Date().toISOString() }) : undefined;
+      if (counter && byVendor.size > 1) {
+        throw new ApiError(400, "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Order from each cafeteria separately, or pay online.");
+      }
+      if (counter && (!counterBy || counterBy.getTime() <= Date.now())) {
+        throw new ApiError(400, "To pay at the cafeteria for a delivery, choose a delivery slot more than an hour away: the cafeteria must confirm your payment at least an hour before it. Or pay online now.");
+      }
       // The rider fee is paid to the rider in cash (one per cafeteria); the wallet only guarantees it.
       const fee = payload.fulfillment === "delivery" ? riderFeeFor(user.customerSubRole, db.settings.weatherMode) : 0;
       const promo = promoDiscount(payload.promoCode);
       let discountLeft = promo.discount;
       const grandTotal =
         [...byVendor.values()].reduce((n, ls) => n + ls.reduce((m, l) => m + l.unitPrice * l.quantity, 0), 0) - promo.discount;
-      const feesTotal = fee * byVendor.size;
+      const feesTotal = counter ? fee * byVendor.size : 0;
       if (feesTotal > 0 || payload.payment === "wallet") {
         const wallet = walletFor(db, user.id);
         const held = riderFeeHeld(db, user.id);
@@ -260,6 +308,7 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
           notes: payload.notes.trim() || undefined,
           paymentRef,
           paymentStatus: payload.payment === "cash" ? "pending" : "paid",
+          counterPayment: counterBy ? { status: "awaiting", amount: subtotal - discount, payBy: counterBy.toISOString() } : undefined,
           timeline: [{ status: "placed", at: createdAt }],
         };
         db.orders.unshift(order);
@@ -294,10 +343,11 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         db,
         { userId: user.id },
         "Order confirmed",
-        `${created.map((o) => o.id).join(", ")} · ${formatRs(grandTotal)} · ${payload.payment === "card" ? "card (simulated)" : payload.payment}`,
+        `${created.map((o) => o.id).join(", ")} · ${formatRs(grandTotal)} · ${payload.payment === "card" ? "card (simulated)" : payload.payment}${
+          counterBy ? ` · pay ${formatRs(grandTotal)} for the food at the cafeteria counter by ${counterBy.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, or the order is cancelled` : ""}`,
         `/customer/track?id=${created[0].id}`,
       );
-      return { orders: created, total: grandTotal, paymentRef };
+      return { orders: created, total: grandTotal, paymentRef, payAtCafeteriaBy: counterBy?.toISOString() };
     });
   }
   const placed = await apiFetch<PlaceOrderResult>("/orders", { method: "POST", body: JSON.stringify(payload) });
@@ -322,7 +372,7 @@ export async function cancelOrder(id: string, reason: string): Promise<Order> {
         db,
         { userId: order.customerId },
         `Order ${order.id} cancelled`,
-        order.paymentStatus === "refunded" ? `${formatRs(order.total)} refunded to your ${order.payment}.` : "No charge was made.",
+        cancelNote(order),
         "/customer/orders",
       );
       logEvent(db, "info", `Order ${order.id} cancelled by customer`);

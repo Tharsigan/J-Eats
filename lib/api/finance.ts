@@ -3,7 +3,7 @@
  * promo codes) and the cafeteria's own earnings. These read the real money ledger in MariaDB, so they need
  * the Flask API; the browser demo has no ledger of its own and says so.
  */
-import type { RiderFeeClaim } from "../types";
+import type { Refund, RiderFeeClaim } from "../types";
 import { ApiError, apiFetch, isLive } from "./client";
 
 const NEEDS_API = "Finance needs the J Eats API. Run the Flask server and set NEXT_PUBLIC_USE_MOCKS=false.";
@@ -246,4 +246,21 @@ export async function approveRiderFeeClaim(id: string, note = ""): Promise<Rider
 export async function rejectRiderFeeClaim(id: string, note: string): Promise<RiderFeeClaim> {
   needsApi("admin");
   return apiFetch(`/admin/rider-fee-claims/${encodeURIComponent(id)}/reject`, { method: "POST", body: JSON.stringify({ note }) });
+}
+
+/** Every refund with its source and status. Card refunds wait for staff to send them from the gateway. */
+export async function listRefunds(status?: Refund["status"]): Promise<Refund[]> {
+  needsApi("admin");
+  return apiFetch(`/admin/refunds${status ? `?status=${status}` : ""}`);
+}
+
+/** Staff sent a card refund from the gateway's merchant portal: record its reference. */
+export async function markRefundSent(id: string, reference: string): Promise<Refund> {
+  needsApi("admin");
+  return apiFetch(`/admin/refunds/${encodeURIComponent(id)}/sent`, { method: "POST", body: JSON.stringify({ reference }) });
+}
+
+export async function markRefundFailed(id: string, reason: string): Promise<Refund> {
+  needsApi("admin");
+  return apiFetch(`/admin/refunds/${encodeURIComponent(id)}/failed`, { method: "POST", body: JSON.stringify({ reason }) });
 }

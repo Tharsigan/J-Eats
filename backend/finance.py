@@ -45,7 +45,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import pymysql
 
 import notifier
-from common import has_column, utcnow
+from common import has_column, notify, rs, utcnow
 
 CENT = Decimal("0.01")
 PLATFORM = "platform"
@@ -228,11 +228,13 @@ def order_paid(tx, order: dict, *, party: str | None = None) -> None:
     notifier.email_receipt(tx, order)
 
 
-def refund_order(tx, order: dict) -> None:
-    """Give back a paid order's total: to the wallet, or to the card."""
+def refund_order(tx, order: dict) -> bool:
+    """Give back a paid order's total: to the wallet, or to the card. Returns True when a card
+    refund is still to be sent by staff (PayHere)."""
     total = dec(order["total"])
+    live = False
     if total <= 0:
-        return
+        return live
     method = order["payment_method"]
     party = _names(tx, order["customer_id"]).get(order["customer_id"], "Customer")
     common = dict(user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"])
@@ -242,11 +244,23 @@ def refund_order(tx, order: dict) -> None:
                    ref=order["id"], method="wallet", **common)
         move(tx, "platform", PLATFORM, "debit", total, kind="refund", external=method == "card", method=method,
              ledger_type="refund", party=party, ref=order["id"], label=f"Refund · {order['id']}", **common)
-        if method == "card":
-            import payments
+    import settlement
 
-            payments.refunded(tx, order["payment_ref"], total, order["id"])
+    if method == "card":
+        import payments
+
+        live = payments.refund_requested(tx, order["payment_ref"], total, order["id"])
+        if settlement.ready():
+            settlement._refund_row(tx, order, "online", "card", total, "pending" if live else "completed")
+        if live:
+            notify(tx, role="admin", title=f"Card refund to send · {order['id']}",
+                   body=f"Refund {rs(total)} for {order['id']} on card payment {order['payment_ref']} in the PayHere "
+                        "merchant portal, then mark it sent on the Refunds page.",
+                   href="/admin/refunds", type="refund_to_send")
+    elif settlement.ready():
+        settlement._refund_row(tx, order, "wallet", "wallet", total, "completed")
     notifier.email_refund(tx, order, total)
+    return live
 
 
 def is_v2(order: dict) -> bool:
@@ -294,7 +308,9 @@ def order_delivered(tx, order: dict) -> None:
     vacct = vendor_account(order["vendor_id"])
     party = _names(tx, order["customer_id"]).get(order["customer_id"], "Customer")
     link = dict(user_id=order["customer_id"], vendor_id=order["vendor_id"], order_id=order["id"], ref=order["id"])
-    cash = order["payment_method"] == "cash"
+    # Cash taken at delivery or collection is booked now. A cash delivery order paid at the cafeteria
+    # counter (payment_status already 'paid') was booked when staff verified it (journal direct-pay:<order>).
+    cash = order["payment_method"] == "cash" and order["payment_status"] != "paid"
     # v1: the cafeteria gets the full food price and J Eats funded any discount.
     # v2: the cafeteria funds its own promo, so it gets food minus discount (= the order total).
     food = subtotal(order) - (dec(order["discount"]) if is_v2(order) else 0)

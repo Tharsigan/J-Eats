@@ -18,6 +18,25 @@ def body(item="m_kottu", **kw):
             "destination": "Library", "slot": "12:30", "notes": "", **kw}
 
 
+def tomorrow_cash(**kw):
+    """A cash delivery order for tomorrow's 12:30 slot: the food is paid at the cafeteria counter, which
+    must confirm it by 11:30 tomorrow (owner's revised architecture, 11 Dec 2026)."""
+    from datetime import date
+    return body(payment="cash", preOrder=True, scheduledFor=(date.today() + timedelta(days=2)).isoformat(), **kw)
+
+
+def counter_paid(client, caf, h, sql, item="m_kottu"):
+    """A cash delivery order whose food the cafeteria confirmed at its counter, due today."""
+    res = client.post("/api/orders", json=tomorrow_cash(item=item), headers=h)
+    assert res.status_code == 201, res.get_json()
+    o = res.get_json()["orders"][0]
+    res = client.post(f"/api/cafeteria/orders/{o['id']}/direct-payment",
+                      json={"receipt": f"R-{o['id']}", "amount": o["total"]}, headers=caf)
+    assert res.status_code == 200, res.get_json()
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL WHERE id = %s", (o["id"],))
+    return o
+
+
 def set_wallet(client, admin_headers, sql, user, amount):
     """Give a test customer a balance through the ledger (a balanced journal), so reconcile stays clean."""
     current = bal(sql, user)
@@ -75,55 +94,43 @@ def test_pickup_has_no_rider_fee(client, customer_headers):
     assert o["deliveryFee"] == 0 and o["riderFeeCash"] is False
 
 
-def test_wallet_must_hold_the_rider_fee(client, customer_headers, admin_headers, sql):
-    set_wallet(client, admin_headers, sql, "u_cus", 1110)  # food 1100 + fee 20 = 1120 needed
-    res = client.post("/api/orders", json=body(), headers=customer_headers)
-    assert res.status_code == 402 and "keep Rs. 20 in your wallet for the rider's fee" in res.get_json()["error"]
-    assert bal(sql, "u_cus") == 1110 and not sql("SELECT 1 FROM orders WHERE customer_id='u_cus' AND money_model='v2'")
-    set_wallet(client, admin_headers, sql, "u_cus", 1120)
-    assert client.post("/api/orders", json=body(), headers=customer_headers).status_code == 201
+def test_only_cafeteria_prepaid_delivery_needs_the_guarantee(client, customer_headers, admin_headers, sql):
+    """Owner's decision D4 (11 Dec 2026): online- and wallet-paid deliveries need no fee in the wallet."""
+    set_wallet(client, admin_headers, sql, "u_cus", 1100)  # exactly the food, nothing for the fee
+    o = client.post("/api/orders", json=body(), headers=customer_headers)
+    assert o.status_code == 201 and o.get_json()["orders"][0]["riderFeeCash"] is True
     w = client.get("/api/wallet", headers=customer_headers).get_json()
-    assert w["balance"] == 20 and w["riderFeeHeld"] == 20 and w["available"] == 0
-    assert_reconciled(client, admin_headers)
-
-
-def test_cash_order_still_needs_the_fee_in_the_wallet(client, customer_headers, admin_headers, sql, monkeypatch, app):
-    import routes.orders as orders
-    from common import local_now
-    with app.app_context():
-        now = local_now()
-    monkeypatch.setattr(orders, "local_now", lambda: now.replace(hour=10))
-    set_wallet(client, admin_headers, sql, "u_cus", 10)
-    res = client.post("/api/orders", json=body(payment="cash"), headers=customer_headers)
-    assert res.status_code == 402 and "rider's fee" in res.get_json()["error"]
-    set_wallet(client, admin_headers, sql, "u_cus", 20)
-    o = client.post("/api/orders", json=body(payment="cash"), headers=customer_headers).get_json()["orders"][0]
-    assert o["total"] == 1100 and bal(sql, "u_cus") == 20  # nothing taken; the Rs. 20 is only set aside
+    assert w["balance"] == 0 and w["riderFeeHeld"] == 0
+    res = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers)
+    assert res.status_code == 402 and "keep Rs. 20 in your wallet for the rider's fee" in res.get_json()["error"]
 
 
 def test_reserved_fee_cant_back_a_second_order_or_a_donation(client, customer_headers, admin_headers, sql):
-    set_wallet(client, admin_headers, sql, "u_cus", 1140)
-    assert client.post("/api/orders", json=body(), headers=customer_headers).status_code == 201  # 1100 + 20 held
-    # 40 left, 20 of it held: a second delivery needs 20 more on top of its food.
-    res = client.post("/api/orders", json=body(item="m_rolls"), headers=customer_headers)
-    assert res.status_code == 402 and "Rs. 20 is already set aside" in res.get_json()["error"]
+    set_wallet(client, admin_headers, sql, "u_cus", 40)
+    assert client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers).status_code == 201
+    assert client.post("/api/orders", json=tomorrow_cash(item="m_rice_curry"), headers=customer_headers).status_code == 201
+    w = client.get("/api/wallet", headers=customer_headers).get_json()
+    assert w["balance"] == 40 and w["riderFeeHeld"] == 40 and w["available"] == 0
+    res = client.post("/api/orders", json=tomorrow_cash(item="m_rolls"), headers=customer_headers)
+    assert res.status_code == 402 and "Rs. 40 is already set aside" in res.get_json()["error"], res.get_json()
     stall = sql("SELECT id FROM stalls LIMIT 1")
     if stall:
-        set_wallet(client, admin_headers, sql, "u_cus", 60)
         res = client.post(f"/api/stalls/{stall[0]['id']}/support", json={"amount": 50}, headers=customer_headers)
         assert res.status_code in (402, 409)
 
 
 def test_cancelling_frees_the_guarantee(client, customer_headers, admin_headers, sql):
-    o = client.post("/api/orders", json=body(), headers=customer_headers).get_json()["orders"][0]
+    set_wallet(client, admin_headers, sql, "u_cus", 100)
+    o = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers).get_json()["orders"][0]
     assert client.get("/api/wallet", headers=customer_headers).get_json()["riderFeeHeld"] == 20
     client.post(f"/api/orders/{o['id']}/cancel", json={}, headers=customer_headers)
     w = client.get("/api/wallet", headers=customer_headers).get_json()
-    assert w["riderFeeHeld"] == 0 and w["balance"] == 2500  # food refunded; the fee was never charged
+    assert w["riderFeeHeld"] == 0 and w["balance"] == 100  # the fee was only set aside, never charged
 
 
 def test_guarantee_lasts_24_hours_after_delivery(client, customer_headers, caf, rider, admin_headers, sql):
-    o = client.post("/api/orders", json=body(), headers=customer_headers).get_json()["orders"][0]
+    set_wallet(client, admin_headers, sql, "u_cus", 100)
+    o = counter_paid(client, caf, customer_headers, sql)
     advance(client, caf, o["id"], 3)
     deliver_by_rider(client, rider, sql, o)
     assert client.get("/api/wallet", headers=customer_headers).get_json()["riderFeeHeld"] == 20
@@ -132,7 +139,8 @@ def test_guarantee_lasts_24_hours_after_delivery(client, customer_headers, caf, 
 
 
 def test_unpaid_fee_report_approved_moves_the_fee_wallet_to_wallet(client, customer_headers, caf, rider, admin_headers, sql):
-    o = client.post("/api/orders", json=body(), headers=customer_headers).get_json()["orders"][0]
+    set_wallet(client, admin_headers, sql, "u_cus", 100)
+    o = counter_paid(client, caf, customer_headers, sql)
     advance(client, caf, o["id"], 3)
     jid = sql("SELECT id FROM courier_jobs WHERE order_id=%s", (o["id"],))[0]["id"]
     # Not before delivery.
@@ -193,9 +201,14 @@ def test_cash_food_delivery_leaves_j_eats_at_zero(client, customer_headers, caf,
         now = local_now()
     monkeypatch.setattr(orders, "local_now", lambda: now.replace(hour=10))
     p0, v0 = bal(sql, "platform"), bal(sql, "vendor:v_cc")
-    o = client.post("/api/orders", json=body(payment="cash"), headers=customer_headers).get_json()["orders"][0]
+    o = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers).get_json()["orders"][0]
+    res = client.post(f"/api/cafeteria/orders/{o['id']}/direct-payment", json={"receipt": "R-1001", "amount": 1100},
+                      headers=caf)
+    assert res.status_code == 200, res.get_json()
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL WHERE id = %s", (o["id"],))  # due today
     advance(client, caf, o["id"], 3)
     deliver_by_rider(client, rider, sql, o)
+    # The food was paid at the counter and the rider took only the fee: J Eats and the cafeteria end level.
     assert bal(sql, "platform") == p0 and bal(sql, "vendor:v_cc") == v0 and bal(sql, "u_cou") == 0
     assert_reconciled(client, admin_headers)
 

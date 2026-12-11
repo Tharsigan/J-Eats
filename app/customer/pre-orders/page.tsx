@@ -22,6 +22,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMounted } from "@/lib/hooks/useMounted";
+import { payBy } from "@/lib/settlement";
 import { useEffect, useMemo, useState } from "react";
 
 function isoDay(offset: number) {
@@ -139,12 +140,27 @@ export default function CheckoutPage() {
   }
   // Spendable now: the balance minus rider fees already set aside for other deliveries.
   const balance = wallet?.available ?? wallet?.balance ?? 0;
-  const needFromWallet = (method === "wallet" ? total : 0) + fees;
+  // Only cafeteria-prepaid (cash) delivery needs the rider fee guaranteed by the wallet (decision D4).
+  const guarantee = method === "cash" && mode === "delivery" ? fees : 0;
+  const needFromWallet = (method === "wallet" ? total : 0) + guarantee;
   const cutoff = settings?.cashCutoffHour ?? 11;
-  const cashOk = preorder || new Date().getHours() < cutoff;
-  const cashClosedReason = `Cash isn't available now: cash orders close at ${cutoff}:00 for same-day orders. Pay with ${
-    cardOk ? "card or your wallet" : "your wallet"
-  }, or choose Pre-order to pay cash for a later day.`;
+  // Cash delivery: the rider never carries food money. The food is paid at the cafeteria counter
+  // and confirmed there at least an hour before the slot (one cafeteria per order).
+  const counterBy = mode === "delivery" && selectedSlot
+    ? payBy({ slot: selectedSlot, scheduledFor: isoDay(effectiveDay), preOrder: preorder })
+    : undefined;
+  const cashOk = mode === "delivery"
+    ? cardOk && vendorIds.size <= 1 && !!counterBy && counterBy.getTime() > new Date().getTime()
+    : preorder || new Date().getHours() < cutoff;
+  const cashClosedReason = mode === "delivery"
+    ? !cardOk
+      ? "Pay-at-the-cafeteria delivery opens once wallet top-ups are switched on. Pay from your wallet, or choose pickup."
+      : vendorIds.size > 1
+      ? "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Pay online, or order from each cafeteria separately."
+      : "To pay at the cafeteria for a delivery, choose a slot more than an hour away: the cafeteria must confirm your payment at least an hour before it."
+    : `Cash isn't available now: cash orders close at ${cutoff}:00 for same-day orders. Pay with ${
+        cardOk ? "card or your wallet" : "your wallet"
+      }, or choose Pre-order to pay cash for a later day.`;
 
   const problems = useMemo(
     () =>
@@ -443,8 +459,10 @@ export default function CheckoutPage() {
                 </p>
                 <p className="mt-1 text-xs">
                   {settings?.weatherMode === "rainy" ? "Rainy-day rate. " : ""}It is not part of the total below, and J Eats
-                  takes nothing from it. Your wallet must keep {formatRs(fees)} free until 24 hours after delivery; if you
-                  don&apos;t pay the rider, J Eats can move it from your wallet to the rider.
+                  takes nothing from it.
+                  {method === "cash"
+                    ? ` Paying at the cafeteria counter: your wallet must keep ${formatRs(fees)} free until 24 hours after delivery; if you don't pay the rider, J Eats can move it from your wallet to the rider.`
+                    : ""}
                 </p>
               </div>
             )}
@@ -488,14 +506,21 @@ export default function CheckoutPage() {
                 disabled={!cashOk}
                 title={cashOk ? "" : cashClosedReason}
               >
-                Cash {cashOk ? "" : `· closed after ${cutoff}:00`}
+                {mode === "delivery" ? "Pay at the cafeteria counter" : `Cash ${cashOk ? "" : `· closed after ${cutoff}:00`}`}
               </Button>
             </div>
             {!cashOk && <p className="mt-2 text-xs text-muted">{cashClosedReason}</p>}
+            {method === "cash" && mode === "delivery" && cashOk && counterBy && (
+              <p className="note-warn mt-2 rounded-xl px-3 py-2 text-xs">
+                Pay {formatRs(total)} for the food at the cafeteria counter by{" "}
+                {counterBy.toLocaleString("en-GB", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" })}. Staff
+                confirm it in J Eats; if they haven&apos;t by then, the order is cancelled. The rider collects only the delivery fee.
+              </p>
+            )}
             <Badge tone="soft" className="mt-3">
-              {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : pay === "unavailable" ? "Card · not available yet" : "Card · test payment, no charge") : "Cash on pickup / delivery"}
+              {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : pay === "unavailable" ? "Card · not available yet" : "Card · test payment, no charge") : mode === "delivery" ? "Food paid at the cafeteria counter, before delivery" : "Cash on pickup"}
             </Badge>
-            {(method === "wallet" || fees > 0) && (
+            {(method === "wallet" || guarantee > 0) && (
               <>
                 <p className="mt-3 text-sm">
                   Wallet free to use: {formatRs(balance)}
@@ -503,7 +528,7 @@ export default function CheckoutPage() {
                 </p>
                 <p className={`text-sm font-semibold ${balance < needFromWallet ? "text-danger" : ""}`}>
                   {method === "wallet" ? `After paying ${formatRs(total)}` : "Free"}
-                  {fees > 0 ? ` and setting aside ${formatRs(fees)}` : ""}: {formatRs(balance - needFromWallet)}
+                  {guarantee > 0 ? ` and setting aside ${formatRs(guarantee)}` : ""}: {formatRs(balance - needFromWallet)}
                 </p>
                 {balance < needFromWallet && (
                   <Link href="/customer/wallet" className="mt-1 inline-block text-sm font-semibold text-brand">

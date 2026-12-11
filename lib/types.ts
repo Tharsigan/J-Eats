@@ -183,8 +183,16 @@ export type Order = {
   jobId?: string;
   cancelReason?: string;
   paymentRef?: string;
-  paymentStatus?: "paid" | "pending" | "refunded";
+  paymentStatus?: "paid" | "pending" | "refunded" | "part_refunded" | "refund_pending";
   createdAt?: string;
+  /** Cash delivery: the food is paid at the cafeteria counter and verified there before delivery. */
+  counterPayment?: CounterPayment;
+  /** Every refund on this order, with where it came from and where it goes back. */
+  refunds?: Refund[];
+  /** What a cancel did with the money. */
+  settlement?: CancelSettlement;
+  /** While the customer may still cancel: what a cancel would do now. */
+  cancelQuote?: CancelQuote;
   timeline?: { status: OrderStatus; at: string; note?: string; by?: string }[];
   reviewed?: boolean;
   /** Number the counter calls out (per cafeteria per day). */
@@ -196,6 +204,47 @@ export type Order = {
   /** The customer's delivery / cleanliness rating, once given (one per order). */
   serviceRating?: ServiceRating;
 };
+
+export type CounterPayment = {
+  status: "awaiting" | "verified" | "rejected";
+  amount: number;
+  /** ISO time: the cafeteria must confirm the payment by then (an hour before the slot). */
+  payBy?: string;
+  receipt?: string;
+  verifiedAt?: string;
+  note?: string;
+};
+
+export type Refund = {
+  id: string;
+  /** The payment refunded: online (card), wallet, or cash paid at the cafeteria counter. */
+  source: "online" | "wallet" | "cafeteria_direct";
+  destination: "wallet" | "card" | "cash";
+  amount: number;
+  status: "pending" | "completed" | "failed";
+  reference?: string;
+  createdAt?: string;
+  resolvedAt?: string;
+  /** Admin list only. */
+  orderId?: string;
+  customerName?: string;
+  paymentRef?: string;
+  failureReason?: string;
+};
+
+export type CancelQuote = {
+  stage: OrderStatus;
+  fault: "customer" | "cafeteria" | "system";
+  foodTotal: number;
+  foodPaid: number;
+  cafeteriaKept: number;
+  customerRefund: number;
+  riderCommitted: boolean;
+  riderFee: number;
+  riderPayer: "none" | "customer" | "cafeteria";
+};
+
+export type CancelSettlement = CancelQuote & { riderPaid: number; cancelledBy: string };
 
 export type ServiceRating = {
   deliveryRating?: number;
@@ -257,6 +306,12 @@ export type CourierJob = {
   cashFee?: boolean;
   /** The rider's unpaid-fee report on this job, if any. */
   feeClaim?: "open" | "approved" | "rejected";
+  /** The food's price. The rider never collects it: it is paid online, from the wallet or at the counter. */
+  foodAmount?: number;
+  /** True once the food is paid (riders then collect only their fee). */
+  foodPaid?: boolean;
+  /** Paid to the rider because the order was cancelled after they accepted it. */
+  compensation?: number;
 };
 
 export type InventoryRow = {
