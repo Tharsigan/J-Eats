@@ -34,6 +34,9 @@ bp = Blueprint("menu", __name__)
 
 SLOT_TIMES = ["08:30", "10:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"]
 SLOT_CAPACITY = 6
+# Menu items of retired cafeterias (vendors.archived_at, migration 019) are left out of
+# the menu lists. Looking one up by id still works, so order history can show it.
+LISTED = "vendor_id IN (SELECT id FROM vendors WHERE archived_at IS NULL)"
 
 
 def review_json(row: dict) -> dict:
@@ -79,11 +82,12 @@ def list_menu():
             f"""SELECT * FROM menu_items WHERE id IN (
                   SELECT item_id FROM menu_item_tags WHERE tag_id IN ({marks})
                   GROUP BY item_id HAVING COUNT(DISTINCT tag_id) = %s)
+                AND {LISTED}
                 ORDER BY vendor_id, name""",
             (*wanted, len(wanted)),
         )
     else:
-        rows = query("SELECT * FROM menu_items ORDER BY vendor_id, name")
+        rows = query(f"SELECT * FROM menu_items WHERE {LISTED} ORDER BY vendor_id, name")
     return jsonify([menu_item_json(r, fee) for r in diet.attach(query, rows)])
 
 
@@ -100,7 +104,7 @@ def related(item_id: str):
     item = _find_item(item_id)
     vendor = item["vendor_id"] if item else None
     rows = query(
-        "SELECT * FROM menu_items WHERE id <> %s AND available = TRUE "
+        f"SELECT * FROM menu_items WHERE id <> %s AND available = TRUE AND {LISTED} "
         "ORDER BY (vendor_id = %s) DESC, rating DESC, name LIMIT 3",
         (item["id"] if item else item_id, vendor),
     )
@@ -186,7 +190,7 @@ def add_review(item_id: str):
 
 @bp.get("/vendors")
 def list_vendors():
-    rows = query("SELECT * FROM vendors ORDER BY name")
+    rows = query("SELECT * FROM vendors WHERE archived_at IS NULL ORDER BY name")
     live = live_queues(query, rows)
     ratings = service_averages(query, [r["id"] for r in rows])
     out = []

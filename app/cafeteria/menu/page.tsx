@@ -14,7 +14,10 @@ import { formatRs } from "@/lib/utils";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
-const CATEGORIES = ["Rice & Curry", "Student pick", "Quick bite", "Snacks", "Breakfast", "Burgers", "Pizza", "Cool down"];
+const CATEGORIES = [
+  "Rice & Curry", "Kottu", "South Indian", "Buns", "Student pick", "Quick bite", "Snacks", "Breakfast", "Drinks", "Desserts",
+  "Burgers", "Pizza", "Cool down",
+];
 const EMPTY: NewMenuItem = {
   name: "",
   category: "Snacks",
