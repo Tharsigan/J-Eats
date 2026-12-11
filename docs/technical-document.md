@@ -220,6 +220,7 @@ A database lock stops two runs at once. Statements must be safe to repeat
 | 015 | rider fee paid in cash: `weather_mode`, `rider_fee_hold_until`, `rider_fee_claims`, cafeteria promo codes |
 | 016 | counter payments on `payments`, `cancellation_settlements`, `refunds`, ledger kinds `cancel_retention` and `rider_compensation` |
 | 017 | `delivery_fee_rates` (admin-editable normal and rainy fee per category), `pricing_changes`, per-order fee parts, `delivery_problems`; rider fees up to Rs. 100 |
+| 018 | Schema for the approved payment rules: per-order guarantee and deadlines, idempotent checkout, counter top-up codes and staff confirmations, top-up limits, compensation payer, settlement direction, refund settlement; no money table written |
 
 ## 5. API design
 
