@@ -4,7 +4,7 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { acceptJob, declineJob, getOnline, listJobs } from "@/lib/api/courier";
+import { acceptJob, declineJob, getOnline, listJobs, reportUnpaidFee } from "@/lib/api/courier";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
 import { formatRs, timeAgo } from "@/lib/utils";
@@ -17,7 +17,7 @@ const TABS = ["Open", "Mine", "Completed"] as const;
 export default function JobsPage() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const { data: jobs, loading } = useApi(listJobs);
+  const { data: jobs, loading, reload } = useApi(listJobs);
   const { data: online } = useApi(getOnline);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Open");
   const { busy, error, message, run } = useAction();
@@ -76,7 +76,10 @@ export default function JobsPage() {
               {j.distanceM} m · {j.items} item(s) · {timeAgo(j.completedAt ?? j.createdAt)}
             </p>
           </div>
-          <p className="font-bold text-brand">{formatRs(j.payout)}</p>
+          <div className="text-right">
+            <p className="font-bold text-brand">{formatRs(j.payout)}</p>
+            {j.cashFee && <p className="text-xs text-muted">cash from the customer</p>}
+          </div>
           {j.status === "open" ? (
             <div className="flex gap-2">
               <Button onClick={() => void take(j.id)} disabled={busy === j.id || hasActive} title={hasActive ? "Finish your active delivery first" : ""}>
@@ -90,6 +93,21 @@ export default function JobsPage() {
             <Link href="/courier/navigate">
               <Button>Continue →</Button>
             </Link>
+          ) : j.status === "delivered" && j.cashFee && !j.feeClaim ? (
+            <Button
+              variant="outline"
+              disabled={busy === `f${j.id}`}
+              title="Within 24 hours of delivery. A J Eats admin checks it and can move the fee from the customer's wallet to you."
+              onClick={() =>
+                void run(`f${j.id}`, () => reportUnpaidFee(j.id), "Reported. A J Eats admin will review it.").then((r) => r && reload())
+              }
+            >
+              Customer didn&apos;t pay the fee
+            </Button>
+          ) : j.feeClaim ? (
+            <Badge tone={j.feeClaim === "approved" ? "brand" : j.feeClaim === "rejected" ? "danger" : "warn"}>
+              Unpaid fee report · {j.feeClaim}
+            </Badge>
           ) : (
             <Button variant="outline" disabled>
               {j.status}

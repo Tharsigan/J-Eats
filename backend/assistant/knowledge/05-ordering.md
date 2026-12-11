@@ -17,7 +17,7 @@ A cart with items from several cafeterias becomes one order per cafeteria. Price
 
 ## Pickup, delivery and pre-orders
 - Pickup: collect the food at the cafeteria counter. You get a pickup token number for the day.
-- Delivery: a student rider brings it to the campus location you chose. A delivery fee set by J-Eats is added per cafeteria. You get a 4-digit handover code that you tell the rider when they arrive.
+- Delivery: a student rider brings it to the campus location you chose. You pay the rider a rider fee in cash at the door (one per cafeteria; see Delivery), and your wallet must keep that amount free as a guarantee. You get a 4-digit handover code that you tell the rider when they arrive.
 - Pre-order: order now for a time slot on another day (pickup or delivery). You get a reminder before the slot.
 
 ## Time slots
@@ -39,7 +39,7 @@ Customers can cancel while the order is "placed" or "accepted". Once the cafeter
 If the cafeteria does not accept an order within 20 minutes (setting), J-Eats cancels and refunds it automatically. Pre-orders get until their slot time.
 
 ## Promo codes
-Promo codes can give a percentage off, a fixed amount off, or free delivery, with conditions such as a minimum meal subtotal, first order only, or a use limit. J-Eats pays the discount, not the cafeteria.
+J-Eats offers no promo codes. Cafeterias create their own codes on their Promos page: a percentage or a fixed amount off that cafeteria's food, with conditions such as a minimum subtotal, first order only, or a use limit. The cafeteria pays the discount. A code works only on that cafeteria's items. Older J-Eats codes such as FIRSTBITE and CAMPUSCREW no longer work.
 
 ## Previous orders
 My Orders (/customer/orders) lists all your orders with filters (Active, Pre-Orders, Completed, Cancelled). Open one to see its items, timeline, receipt, and to rate it after delivery.

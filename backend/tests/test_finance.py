@@ -109,20 +109,21 @@ def test_wallet_pickup_order_credits_the_cafeteria_less_commission(client, custo
     assert_reconciled(client, admin_headers)
 
 
-def test_delivery_order_pays_rider_from_the_platform(client, customer_headers, caf, rider, admin_headers, sql, commission_on):
+def test_delivery_rider_fee_is_cash_and_j_eats_takes_nothing_for_it(client, customer_headers, caf, rider, admin_headers, sql,
+                                                                  commission_on):
+    # 11 Dec 2026: Mira (student, normal weather) pays the rider Rs. 20 in cash; the wallet pays food only.
     o = place(client, customer_headers, fulfillment="delivery", destination="Library")["orders"][0]
-    assert o["total"] == 1200
+    assert o["total"] == 1100 and o["deliveryFee"] == 20 and o["riderFeeCash"] is True
+    p0 = bal(sql, "platform")
     advance(client, caf, o["id"], 3)
     deliver_by_rider(client, rider, sql, o)
-    assert bal(sql, "u_cou") == 150 and bal(sql, "vendor:v_cc") == 990
-    assert bal(sql, "platform") == 1200 - 1100 + 110 - 150  # commission + delivery fee - rider payout
-    [earn] = sql("SELECT * FROM financial_transactions WHERE account_type='wallet' AND kind='rider_earning'")
-    assert earn["ledger_type"] == "payout" and earn["party"] == "Ari Perera" and earn["order_id"] == o["id"]
+    assert bal(sql, "u_cou") == 0 and bal(sql, "vendor:v_cc") == 990  # J Eats pays the rider nothing
+    assert bal(sql, "platform") - p0 == -1100 + 110  # the held sale goes to the cafeteria; only commission stays
+    assert not sql("SELECT 1 FROM financial_transactions WHERE kind='rider_earning'")
     summary = client.get("/api/admin/finance/summary?range=today", headers=admin_headers).get_json()
-    assert summary["sales"] == {"online": 1200, "cash": 0, "total": 1200, "deliveredOrders": 1}
-    assert summary["commission"] == 110 and summary["riderEarnings"] == 150 and summary["deliveryFees"] == 100
-    assert summary["platformRevenue"] == 110 and summary["platformNet"] == 60  # commission; net after the rider
-    assert summary["commissionEnabled"] is True and summary["balances"]["owedToCafeterias"] == 990
+    assert summary["sales"] == {"online": 1100, "cash": 0, "total": 1100, "deliveredOrders": 1}
+    assert summary["riderEarnings"] == 0 and summary["deliveryFees"] == 0 and summary["riderFeesCash"] == 20
+    assert summary["platformRevenue"] == 110 and summary["platformNet"] == 110
     assert summary["reconciliation"]["ok"] is True
     assert_reconciled(client, admin_headers)
 
@@ -237,21 +238,29 @@ def test_settle_a_cafeteria(client, customer_headers, caf, admin_headers, sql):
 
 # ----------------------------------------------------------- payouts
 def test_rider_payout_needs_admin_approval(client, customer_headers, caf, rider, admin_headers, sql):
+    # The rider's wallet only gets money from J Eats' admin recovering an unpaid cash fee.
     o = place(client, customer_headers, fulfillment="delivery", destination="Library")["orders"][0]
     advance(client, caf, o["id"], 3)
     deliver_by_rider(client, rider, sql, o)
-    assert client.post("/api/courier/withdraw", json={"amount": 500}, headers=rider).status_code == 400
-    req = client.post("/api/courier/withdraw", json={"amount": 100}, headers=rider).get_json()
-    assert req["status"] == "pending" and req["amount"] == 100
+    jid = sql("SELECT id FROM courier_jobs WHERE order_id=%s", (o["id"],))[0]["id"]
+    claim = client.post(f"/api/courier/jobs/{jid}/fee-claim", json={}, headers=rider)
+    assert claim.status_code == 201
+    [c] = client.get("/api/admin/rider-fee-claims?status=open", headers=admin_headers).get_json()
+    assert client.post(f"/api/admin/rider-fee-claims/{c['id']}/approve", json={}, headers=admin_headers).status_code == 200
+    assert bal(sql, "u_cou") == 20
+
+    assert client.post("/api/courier/withdraw", json={"amount": 50}, headers=rider).status_code == 400
+    req = client.post("/api/courier/withdraw", json={"amount": 10}, headers=rider).get_json()
+    assert req["status"] == "pending" and req["amount"] == 10
     [listed] = client.get("/api/admin/payouts?status=pending", headers=admin_headers).get_json()
-    assert listed["courierName"] == "Ari Perera" and listed["walletBalance"] == 150
+    assert listed["courierName"] == "Ari Perera" and listed["walletBalance"] == 20
     assert client.post(f"/api/admin/payouts/{req['id']}/reject", json={}, headers=admin_headers).status_code == 400
     rej = client.post(f"/api/admin/payouts/{req['id']}/reject", json={"reason": "Bank details missing"},
                       headers=admin_headers).get_json()
-    assert rej["status"] == "rejected" and bal(sql, "u_cou") == 150
+    assert rej["status"] == "rejected" and bal(sql, "u_cou") == 20
 
     req = client.post("/api/courier/withdraw", headers=rider).get_json()  # the whole balance
-    assert req["amount"] == 150
+    assert req["amount"] == 20
     ok = client.post(f"/api/admin/payouts/{req['id']}/approve", json={"reference": "SAMPATH-1"}, headers=admin_headers)
     assert ok.status_code == 200 and ok.get_json()["bankReference"] == "SAMPATH-1"
     assert bal(sql, "u_cou") == 0
@@ -270,39 +279,53 @@ def test_approval_refused_when_the_wallet_no_longer_covers_it(client, rider, adm
 
 
 # ------------------------------------------------------------- promos
-def test_promo_codes_come_from_the_database(client, admin_headers, sql, commission_on):
+def test_promo_codes_come_from_cafeterias_and_cafeterias_pay_for_them(client, admin_headers, sql, commission_on):
     anika = headers(client, "customer", "anika.staff@sjp.ac.lk", customerSubRole="academic")
-    check = lambda code, sub=1000, fees=0: client.post(  # noqa: E731
-        "/api/promos/check", json={"code": code, "subtotal": sub, "deliveryFees": fees}, headers=anika)
-    first = check("firstbite", 2000).get_json()
-    assert first == {"discount": 350, "code": "FIRSTBITE", "description": "20% off your first order, up to Rs. 350"}
-
-    res = client.post("/api/admin/promos", json={"code": "exam50", "description": "Rs. 50 off during exams",
-                                                 "kind": "fixed", "value": 50, "perUserLimit": 1}, headers=admin_headers)
-    assert res.status_code == 201 and res.get_json()["code"] == "EXAM50"
-    assert client.post("/api/admin/promos", json={"code": "EXAM50", "description": "x", "kind": "fixed", "value": 5},
+    caf = headers(client, "cafeteria", "canteen@sjp.ac.lk")
+    check = lambda code, lines=(("m_rice_curry", 1),): client.post(  # noqa: E731
+        "/api/promos/check", json={"code": code, "lines": [{"itemId": i, "quantity": q} for i, q in lines]}, headers=anika)
+    # J Eats runs no promo codes: the old platform codes stop working and admins can't make new ones.
+    assert "Discounts come from cafeterias" in check("firstbite").get_json()["error"]
+    assert "Discounts come from cafeterias" in check("CAMPUSCREW").get_json()["error"]
+    assert client.post("/api/admin/promos", json={"code": "X1", "description": "x", "kind": "fixed", "value": 5},
                        headers=admin_headers).status_code == 409
-    assert client.post("/api/admin/promos", json={"code": "BAD", "description": "x", "kind": "percent", "value": 150},
-                       headers=admin_headers).status_code == 400
+
+    res = client.post("/api/cafeteria/promos", json={"code": "exam50", "description": "Rs. 50 off during exams",
+                                                     "kind": "fixed", "value": 50, "perUserLimit": 1}, headers=caf)
+    assert res.status_code == 201 and res.get_json()["code"] == "EXAM50" and res.get_json()["vendorId"] == "v_cc"
+    assert client.post("/api/cafeteria/promos", json={"code": "EXAM50", "description": "x", "kind": "fixed", "value": 5},
+                       headers=caf).status_code == 409
+    assert client.post("/api/cafeteria/promos", json={"code": "BAD", "description": "x", "kind": "percent", "value": 150},
+                       headers=caf).status_code == 400
+    assert client.post("/api/cafeteria/promos", json={"code": "FREEDEL", "description": "x", "kind": "free_delivery"},
+                       headers=caf).status_code == 400
+    assert [p["code"] for p in client.get("/api/cafeteria/promos", headers=caf).get_json()] == ["EXAM50"]
     assert check("EXAM50").get_json()["discount"] == 50
+    # Only on that cafeteria's food.
+    assert "Add something from Central Canteen" in check("EXAM50", (("m_rolls", 1),)).get_json()["error"]
 
     body = place(client, anika, item="m_rice_curry", promoCode="EXAM50")
     assert body["total"] == 800 and body["orders"][0]["promoCode"] == "EXAM50"
     assert check("EXAM50").get_json()["error"] == "You have already used EXAM50."
-    assert [p["uses"] for p in client.get("/api/admin/promos", headers=admin_headers).get_json() if p["code"] == "EXAM50"] == [1]
+    assert [p["uses"] for p in client.get("/api/cafeteria/promos", headers=caf).get_json()] == [1]
 
-    assert client.patch("/api/admin/promos/exam50", json={"active": False, "perUserLimit": None},
-                        headers=admin_headers).get_json()["active"] is False
-    assert check("EXAM50").get_json()["error"] == "Promo code “EXAM50” is not valid."
-    client.patch("/api/admin/promos/EXAM50", json={"active": True, "endsAt": "2020-01-01T00:00:00Z",
-                                                   "startsAt": "2019-01-01T00:00:00Z"}, headers=admin_headers)
+    assert client.patch("/api/cafeteria/promos/exam50", json={"active": False, "perUserLimit": None},
+                        headers=caf).get_json()["active"] is False
+    assert "not valid" in check("EXAM50").get_json()["error"]
+    client.patch("/api/cafeteria/promos/EXAM50", json={"active": True, "endsAt": "2020-01-01T00:00:00Z",
+                                                       "startsAt": "2019-01-01T00:00:00Z"}, headers=caf)
     assert check("EXAM50").status_code == 400  # expired
-    client.patch("/api/admin/promos/EXAM50", json={"endsAt": None, "maxUses": 1}, headers=admin_headers)
+    client.patch("/api/cafeteria/promos/EXAM50", json={"endsAt": None, "maxUses": 1}, headers=caf)
     assert check("EXAM50").get_json()["error"] == "EXAM50 has been fully used."
-    # The platform pays for the discount: the cafeteria is credited the full food subtotal.
-    caf = headers(client, "cafeteria", "canteen@sjp.ac.lk")
+    # Another cafeteria can't touch it.
+    other = headers(client, "cafeteria", "cafe@sjp.ac.lk") if sql("SELECT 1 FROM users WHERE email='cafe@sjp.ac.lk'") else None
+    if other:
+        assert client.patch("/api/cafeteria/promos/EXAM50", json={"active": False}, headers=other).status_code == 404
+    # The cafeteria pays for its discount: it is credited food minus discount (850 - 50), less 10% commission on 850.
+    p0 = bal(sql, "platform")
     advance(client, caf, body["orders"][0]["id"], 4)
-    assert bal(sql, "vendor:v_cc") == 850 - 85
+    assert bal(sql, "vendor:v_cc") == 800 - 85
+    assert bal(sql, "platform") - p0 == -800 + 85  # J Eats funded nothing
     assert_reconciled(client, admin_headers)
 
 
@@ -419,8 +442,8 @@ def test_new_orders_are_charged_no_commission_and_the_cafeteria_gets_the_full_fo
     assert float(sql("SELECT commission_rate FROM vendors WHERE id='v_cc'")[0]["commission_rate"]) == 10
     summary = client.get("/api/admin/finance/summary?range=today", headers=admin_headers).get_json()
     assert summary["commission"] == 0 and summary["platformRevenue"] == 0 and summary["commissionEnabled"] is False
-    # Rider pay is unchanged in this release (Rs. 150 against a Rs. 100 fee), so J Eats is Rs. 50 short.
-    assert summary["platformNet"] == -50
+    # 11 Dec 2026: J Eats takes nothing and pays nothing; the rider's fee is the customer's cash.
+    assert summary["platformNet"] == 0 and summary["riderEarnings"] == 0 and summary["riderFeesCash"] == 20
     listed = client.get("/api/admin/vendors/finance", headers=admin_headers).get_json()
     assert all(v["commissionRate"] == 0 and v["commissionEnabled"] is False for v in listed)
     assert_reconciled(client, admin_headers)
@@ -501,7 +524,7 @@ def test_each_money_event_is_one_balanced_journal(client, customer_headers, caf,
     deliver_by_rider(client, rider, sql, o)
     ref = sql("SELECT payment_ref FROM orders WHERE id=%s", (o["id"],))[0]["payment_ref"]
     keys = {r["idempotency_key"]: r for r in sql("SELECT * FROM journal_entries")}
-    assert set(keys) == {f"checkout:{ref}", f"deliver:{o['id']}", f"rider-pay:{o['id']}"}
+    assert set(keys) == {f"checkout:{ref}", f"deliver:{o['id']}"}  # no rider-pay: the fee is cash to the rider
     assert keys[f"checkout:{ref}"]["created_by"] == "u_cus"
     # Every row of the order belongs to a journal, and each journal's internal rows net to zero.
     assert sql("SELECT COUNT(*) n FROM financial_transactions WHERE order_id=%s AND journal_id IS NULL",

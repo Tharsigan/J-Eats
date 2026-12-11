@@ -19,6 +19,7 @@ from flask import Blueprint, jsonify, request
 from auth import current_user, require_auth, require_role
 import finance
 import payments
+import rider_fee
 from common import (
     InsufficientFunds,
     error,
@@ -217,6 +218,12 @@ def support_stall(stall_id: str):
                 return error(404, "Stall not found.")
             if not stall_open(stall, local_now().date()):
                 return error(409, f"{stall['name']} is closed and no longer takes contributions.")
+            held = rider_fee.reserved(tx.query_one, user["id"], utcnow())
+            if held:
+                bal = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s FOR UPDATE", (user["id"],))
+                if finance.dec(bal["balance"] if bal else 0) - held < amount:
+                    return error(402, f"{rs(held)} of your wallet is set aside for rider fees on your deliveries. "
+                                      "Top up or wait until those orders are done.")
             link = dict(user_id=user["id"], stall_id=stall["id"], method="wallet")
             finance.wallet(tx, user["id"], "debit", amount, label=f"Stall support · {stall['name']}", kind="donation",
                            ref=stall["id"], **link)

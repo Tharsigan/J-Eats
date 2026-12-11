@@ -139,6 +139,18 @@ export async function completeJob(id: string, code = ""): Promise<CourierJob> {
         }
         notifyVendor(db, order.vendorId, `Delivered · ${order.id}`, `${rider.name} completed the drop-off.`, "/cafeteria/orders");
       }
+      if (job.cashFee) {
+        // J Eats pays riders nothing: the customer pays the fee in cash at the door.
+        notify(
+          db,
+          { userId: rider.id },
+          "Collect your fee in cash",
+          `${job.orderId}: the customer pays you ${formatRs(job.payout)} in cash. If they didn't, report it from the job within 24 hours.`,
+          "/courier/jobs",
+        );
+        logEvent(db, "ok", `Order ${job.orderId} delivered by ${rider.name} · cash fee ${formatRs(job.payout)}`);
+        return { ...job };
+      }
       walletTxn(db, rider.id, {
         label: `Delivery payout · ${job.orderId ?? job.id}`,
         amount: job.payout,
@@ -236,4 +248,22 @@ export async function withdrawEarnings(): Promise<WithdrawResult> {
     });
   }
   return apiFetch("/courier/withdraw", { method: "POST" });
+}
+
+/** The customer didn't pay this delivery's cash fee: ask a J Eats admin to take it from their wallet (within 24 hours). */
+export async function reportUnpaidFee(id: string, note = ""): Promise<CourierJob> {
+  if (!isLive("courier")) {
+    await delay(200);
+    return writeDb((db) => {
+      const rider = me(db);
+      const job = db.jobs.find((j) => j.id === id && j.courierId === rider.id);
+      if (!job || job.status !== "delivered") throw new ApiError(409, "You can report an unpaid fee only for a job you delivered.");
+      if (!job.cashFee) throw new ApiError(409, "This delivery has no cash fee to report.");
+      if (job.feeClaim) throw new ApiError(409, "You have already reported this delivery.");
+      job.feeClaim = "open";
+      notify(db, { role: "admin" }, "Rider fee not paid", `${rider.name} says the customer of ${job.orderId} didn't pay the ${formatRs(job.payout)} cash fee.${note ? ` ${note}` : ""}`, "/admin/rider-fees");
+      return { ...job };
+    });
+  }
+  return apiFetch(`/courier/jobs/${id}/fee-claim`, { method: "POST", body: JSON.stringify({ note }) });
 }

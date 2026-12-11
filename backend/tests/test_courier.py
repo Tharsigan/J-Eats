@@ -42,12 +42,12 @@ def test_riders_only(client, customer_headers):
 def test_open_job_listed_with_its_order(client, rider, ready_order):
     [job] = client.get("/api/courier/jobs", headers=rider).get_json()
     assert job["id"] == ready_order["jobId"] and job["status"] == "open" and job["from"] == "Central Canteen"
-    assert job["to"] == "Library" and job["payout"] == 150 and job["customerName"] == "Mira Sen"
+    assert job["to"] == "Library" and job["payout"] == 20 and job["cashFee"] is True and job["customerName"] == "Mira Sen"
     assert job["order"]["id"] == ready_order["id"] and job["declinedBy"] == []
     assert client.get("/api/courier/jobs/active", headers=rider).get_json() is None
 
 
-def test_full_delivery_pays_the_rider(client, rider, rider2, ready_order, customer_headers, sql):
+def test_full_delivery_rider_collects_the_fee_in_cash(client, rider, rider2, ready_order, customer_headers, sql):
     jid, oid = ready_order["jobId"], ready_order["id"]
     accepted = client.post(f"/api/courier/jobs/{jid}/accept", headers=rider).get_json()
     assert accepted["status"] == "accepted" and accepted["courierId"] == "u_cou"
@@ -73,21 +73,18 @@ def test_full_delivery_pays_the_rider(client, rider, rider2, ready_order, custom
     assert sql("SELECT status FROM orders WHERE id=%s", (oid,)) == [{"status": "delivered"}]
     assert [h["status"] for h in client.get(f"/api/orders/{oid}", headers=customer_headers).get_json()["timeline"]][-2:] == [
         "out_for_delivery", "delivered"]
-    assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cou'")[0]["balance"]) == 150
-    assert sql("SELECT kind, type FROM wallet_transactions WHERE user_id='u_cou'") == [{"kind": "earning", "type": "credit"}]
-    assert sql("SELECT party FROM financial_transactions WHERE ref=%s AND ledger_type='payout'", (oid,)) == [{"party": "Ari Perera"}]
+    # 11 Dec 2026: the rider's Rs. 20 is cash from the customer; J Eats puts nothing in the wallet.
+    assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cou'")[0]["balance"]) == 0
+    assert sql("SELECT kind, type FROM wallet_transactions WHERE user_id='u_cou'") == []
+    assert not sql("SELECT 1 FROM financial_transactions WHERE ref=%s AND ledger_type='payout'", (oid,))
     assert client.get("/api/courier/jobs/active", headers=rider).get_json() is None
 
     stats = client.get("/api/courier/stats", headers=rider).get_json()
-    assert stats["today"] == 150 and stats["todayCount"] == 1 and stats["week"] == 150 and stats["balance"] == 150
+    # Earnings count the cash fees collected; the wallet holds none of it.
+    assert stats["today"] == 20 and stats["todayCount"] == 1 and stats["week"] == 20 and stats["balance"] == 0
     assert [j["id"] for j in stats["history"]] == [jid]
-
-    # A withdrawal is a request: the money stays until an admin approves it (tests/test_finance.py).
-    req = client.post("/api/courier/withdraw", headers=rider).get_json()
-    assert req["amount"] == 150 and req["status"] == "pending"
-    assert float(sql("SELECT balance FROM wallets WHERE user_id='u_cou'")[0]["balance"]) == 150
-    assert client.post("/api/courier/withdraw", headers=rider).status_code == 409
-    assert client.get("/api/courier/stats", headers=rider).get_json()["pendingPayout"] == 150
+    res = client.post("/api/courier/withdraw", headers=rider)
+    assert res.status_code == 400 and "No earnings" in res.get_json()["error"]
 
 
 def test_cash_delivery_is_paid_on_drop_off(client, rider, customer_headers, sql, monkeypatch):

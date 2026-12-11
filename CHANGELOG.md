@@ -11,6 +11,23 @@ proposal is documented. Those changes are listed under
 ## [Unreleased]
 
 ### Changed
+- **Rider fee is the rider's cash; J Eats takes and pays nothing** (owner's
+  decisions, 11 Dec 2026, migration 015). New delivery orders (money_model v2)
+  carry a rider fee by customer category and an admin weather switch: student
+  Rs. 20/30, academic Rs. 50/60, non-academic Rs. 10/30 (normal/rainy). The
+  customer pays it to the rider in cash; it is not in the order total and J Eats
+  no longer pays riders the flat Rs. 150. One fee per cafeteria.
+- **Wallet guarantee.** A delivery order needs the fee free in the wallet; it
+  stays set aside (no money moves) until 24 hours after delivery. The wallet
+  shows `riderFeeHeld` and `available`.
+- **Unpaid-fee reports.** Within 24 hours a rider can report an unpaid fee; an
+  admin approves (fee moves customer wallet -> rider wallet, one balanced
+  journal) or rejects (nothing moves). New admin page Unpaid Rider Fees.
+- **Promo codes come from cafeterias.** Cafeterias create percent or fixed codes
+  for their own food on a new Promos page and pay for the discount. J Eats'
+  codes (FIRSTBITE, CAMPUSCREW) stop working; their rows are kept. Admins can no
+  longer create codes, only switch them off.
+- Orders placed before this change keep the old rules (money_model v1).
 - **Cafeteria opening hours: 6:00 AM to 8:00 PM, 8 PM strict.** Every
   cafeteria opens at 6:00 AM and closes at 8:00 PM by default (migration 014
   adds `vendors.opens_at`). Cafeteria admins can change both times on their

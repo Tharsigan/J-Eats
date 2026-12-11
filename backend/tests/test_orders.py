@@ -72,8 +72,9 @@ def test_one_order_per_vendor_and_delivery_fee(client, customer_headers, sql):
     assert res.status_code == 201
     orders = res.get_json()["orders"]
     assert {o["vendorId"] for o in orders} == {"v_cc", "v_fc"}
-    assert sorted(o["total"] for o in orders) == [480, 950]
-    assert res.get_json()["total"] == 1430 and balance(sql) == 1070
+    # One rider fee per cafeteria (Rs. 20 each for a student), paid to the riders in cash, not from the wallet.
+    assert sorted(o["total"] for o in orders) == [380, 850] and all(o["deliveryFee"] == 20 for o in orders)
+    assert res.get_json()["total"] == 1230 and res.get_json()["riderFeeCash"] == 40 and balance(sql) == 1270
     assert all(o["destination"] == "Library" for o in orders)
 
 
@@ -111,19 +112,24 @@ def test_not_enough_wallet_rolls_everything_back(client, customer_headers, sql):
 
 
 def test_promos(client, customer_headers, sql):
-    check = lambda code, sub, fees: client.post("/api/promos/check", json={"code": code, "subtotal": sub, "deliveryFees": fees}, headers=customer_headers)
-    # Mira already has orders, so FIRSTBITE is refused.
-    assert check("firstbite", 1000, 0).status_code == 400
-    assert check("CAMPUSCREW", 1000, 100).status_code == 400
-    assert check("CAMPUSCREW", 2000, 0).status_code == 400
-    assert check("CAMPUSCREW", 2000, 100).get_json() == {"discount": 100, "code": "CAMPUSCREW", "description": "Free delivery on orders over Rs. 1,500"}
-    assert check("", 100, 0).get_json() == {"discount": 0, "description": ""}
-    assert check("BOGUS", 100, 0).status_code == 400
+    check = lambda code, lines: client.post(  # noqa: E731
+        "/api/promos/check", json={"code": code, "lines": [{"itemId": i, "quantity": 1} for i in lines]}, headers=customer_headers)
+    # J Eats' own codes no longer work: discounts come from cafeterias only (11 Dec 2026).
+    assert check("firstbite", ["m_kottu"]).status_code == 400
+    assert check("CAMPUSCREW", ["m_kottu", "m_kottu"]).status_code == 400
+    assert check("", ["m_kottu"]).get_json() == {"discount": 0, "description": ""}
+    assert check("BOGUS", ["m_kottu"]).status_code == 400
+    sql("""INSERT INTO promo_codes (code, vendor_id, description, kind, value, max_discount, first_order_only)
+           VALUES ('CCFIRST', 'v_cc', '20% off your first Central Canteen order', 'percent', 20, 350, TRUE)""")
+    assert "first order from Central Canteen" in check("ccfirst", ["m_kottu"]).get_json()["error"]
     sql("DELETE FROM order_status_history"); sql("DELETE FROM order_lines"); sql("DELETE FROM orders")
-    assert check("FIRSTBITE", 1000, 0).get_json()["discount"] == 200
-    res = place(client, customer_headers, [line("m_kottu")], promoCode="FIRSTBITE")
-    [o] = res.get_json()["orders"]
-    assert o["total"] == 880 and o["discount"] == 220 and o["promoCode"] == "FIRSTBITE" and balance(sql) == 1620
+    assert check("CCFIRST", ["m_kottu"]).get_json()["discount"] == 220
+    res = place(client, customer_headers, [line("m_kottu"), line("m_rolls")], promoCode="CCFIRST")
+    orders = {o["vendorId"]: o for o in res.get_json()["orders"]}
+    # The discount is on Central Canteen's order only; Faculty Café's order is full price.
+    assert orders["v_cc"]["total"] == 880 and orders["v_cc"]["discount"] == 220 and orders["v_cc"]["promoCode"] == "CCFIRST"
+    assert orders["v_fc"]["total"] == 380 and not orders["v_fc"].get("discount")
+    assert balance(sql) == 2500 - 880 - 380
 
 
 def test_cancel_refunds_and_restocks(client, customer_headers, caf, sql):
@@ -192,7 +198,8 @@ def test_delivery_order_opens_a_courier_job_when_ready(client, customer_headers,
     assert last["status"] == "ready" and last["jobId"].startswith("job")
     [job] = sql("SELECT * FROM courier_jobs WHERE order_id=%s", (o["id"],))
     assert job["status"] == "open" and job["pickup_from"] == "Central Canteen" and job["drop_to"] == "Library"
-    assert float(job["payout"]) == 150 and job["items"] == 1
+    # The rider's pay is the customer's cash fee (Rs. 20 for a student), not a payout from J Eats.
+    assert float(job["payout"]) == 20 and job["items"] == 1
     assert sql("SELECT COUNT(*) n FROM notifications WHERE role='courier' AND title='New delivery job'")[0]["n"] == 1
     # The kitchen can't mark a delivery order delivered; a rider does that.
     assert client.post(f"/api/cafeteria/orders/{o['id']}/status", json={"status": "delivered"}, headers=caf).status_code == 409

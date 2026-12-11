@@ -17,6 +17,7 @@ import secrets
 from datetime import datetime, time, timedelta, timezone
 
 import finance
+import rider_fee
 import notifier
 from common import local_now, new_id, notify, rs, settings, utcnow
 from inventory import move_stock
@@ -148,6 +149,10 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
         if job and job["status"] != "delivered":
             _finish_job(tx, order, job, now)
         finance.order_delivered(tx, order)
+        if finance.is_v2(order) and order["fulfillment"] == "delivery":
+            # The wallet keeps guaranteeing the rider's cash fee for the complaint window.
+            tx.execute("UPDATE orders SET rider_fee_hold_until = %s WHERE id = %s",
+                       (now + rider_fee.CLAIM_WINDOW, order["id"]))
 
     tx.execute(
         "UPDATE orders SET status = %s, payment_status = %s, cancel_reason = %s WHERE id = %s",
@@ -179,13 +184,17 @@ def _open_job(tx, order: dict, now) -> None:
     vendor = tx.query_one("SELECT name FROM vendors WHERE id = %s", (order["vendor_id"],))
     items = tx.query_one("SELECT COALESCE(SUM(qty), 0) AS n FROM order_lines WHERE order_id = %s", (order["id"],))["n"]
     drop = order["destination"] or "Campus pickup zone"
+    # v2: the rider's pay is the customer's cash fee; v1 (older orders): the flat payout from J Eats.
+    v2 = finance.is_v2(order)
+    payout = order["delivery_fee"] if v2 else cfg["rider_payout"]
+    earn = f"collect {rs(payout)} cash from the customer" if v2 else f"earn {rs(payout)}"
     tx.execute(
         """INSERT INTO courier_jobs (id, order_id, pickup_from, drop_to, payout, distance_m, items, status, created_at)
            VALUES (%s, %s, %s, %s, %s, %s, %s, 'open', %s)""",
-        (new_id("job"), order["id"], vendor["name"], drop, cfg["rider_payout"], random.randint(350, 1049), int(items), now),
+        (new_id("job"), order["id"], vendor["name"], drop, payout, random.randint(350, 1049), int(items), now),
     )
     notify(tx, role="courier", title="New delivery job",
-           body=f"{vendor['name']} → {drop} · earn {rs(cfg['rider_payout'])}", href="/courier/jobs", type="job_new")
+           body=f"{vendor['name']} → {drop} · {earn}", href="/courier/jobs", type="job_new")
 
 
 def _finish_job(tx, order: dict, job: dict, now) -> None:
@@ -194,6 +203,14 @@ def _finish_job(tx, order: dict, job: dict, now) -> None:
         tx.execute("UPDATE courier_jobs SET status = 'cancelled' WHERE id = %s", (job["id"],))
         return
     tx.execute("UPDATE courier_jobs SET status = 'delivered', completed_at = %s WHERE id = %s", (now, job["id"]))
+    if finance.is_v2(order):
+        # J Eats pays riders nothing: the customer pays the fee in cash at the door.
+        fee = finance.dec(order["delivery_fee"])
+        if fee > 0:
+            notify(tx, user_id=job["courier_id"], title="Collect your fee in cash",
+                   body=f"{order['id']}: the customer pays you {rs(fee)} in cash. If they didn't, report it "
+                        "from the job within 24 hours.", href="/courier/jobs", type="delivery_earning")
+        return
     payout = float(job["payout"])
     finance.pay_rider(tx, order, job["courier_id"], payout)
     notify(tx, user_id=job["courier_id"], title="Payout credited", body=f"{rs(payout)} for {order['id']}.",

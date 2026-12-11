@@ -10,8 +10,9 @@ import type {
   VerificationApplication,
   VerificationStatus,
 } from "../types";
+import { RIDER_FEES, riderFeeFor } from "../riderFee";
 import { delay, formatRs, uid } from "../utils";
-import { ApiError, apiFetch, apiFetchBlob, isLive } from "./client";
+import { ApiError, apiFetch, apiFetchBlob, currentSession, isLive } from "./client";
 import { hourBuckets, rangeStart, type StatsRange } from "./cafeteria";
 
 export type { SystemLog };
@@ -298,7 +299,16 @@ export async function getPlatformStats(range: StatsRange = "today"): Promise<Pla
 
 export async function getSettings(): Promise<PlatformSettings> {
   if (!isLive("admin")) {
-    return { ...readDb().settings };
+    const db = readDb();
+    const session = currentSession();
+    const user = session ? db.users.find((u) => u.id === session.userId) : undefined;
+    const weatherMode = db.settings.weatherMode ?? "normal";
+    return {
+      ...db.settings,
+      weatherMode,
+      riderFees: (Object.keys(RIDER_FEES) as (keyof typeof RIDER_FEES)[]).map((category) => ({ category, ...RIDER_FEES[category] })),
+      ...(user?.role === "customer" ? { myRiderFee: riderFeeFor(user.customerSubRole, weatherMode) } : {}),
+    };
   }
   return apiFetch("/admin/settings");
 }
@@ -310,7 +320,10 @@ export async function saveSettings(next: PlatformSettings): Promise<PlatformSett
     if (next.cashCutoffHour < 0 || next.cashCutoffHour > 23) throw new ApiError(400, "Cash cutoff must be an hour between 0 and 23.");
     return writeDb((db) => {
       const before = db.settings;
-      db.settings = { ...next, maxActiveJobsPerRider: Math.max(1, Math.round(next.maxActiveJobsPerRider)) };
+      const { riderFees: _fees, myRiderFee: _mine, ...kept } = next;
+      void _fees;
+      void _mine;
+      db.settings = { ...kept, maxActiveJobsPerRider: Math.max(1, Math.round(next.maxActiveJobsPerRider)) };
       db.menu.forEach((m) => (m.deliveryFrom = db.settings.deliveryFee));
       if (before.orderingOpen !== db.settings.orderingOpen) {
         notify(

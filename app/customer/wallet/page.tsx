@@ -70,7 +70,13 @@ export default function WalletPage() {
         <div className="space-y-4">
           <Card>
             <h2 className="text-lg font-bold">Available wallet balance</h2>
-            <p className="mt-2 text-4xl font-bold">{formatRs(balance)}</p>
+            <p className="mt-2 text-4xl font-bold">{formatRs(wallet?.available ?? balance)}</p>
+            {!!wallet?.riderFeeHeld && (
+              <p className="mt-1 text-sm">
+                {formatRs(wallet.riderFeeHeld)} set aside for rider fees on your deliveries (balance {formatRs(balance)}). It frees up
+                24 hours after delivery. Pay your rider in cash.
+              </p>
+            )}
             <p className="mt-1 text-sm text-muted">{pay === "demo" ? "Updated live · demo balance" : "Updated live"}</p>
             {lastPayment && (
               <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">

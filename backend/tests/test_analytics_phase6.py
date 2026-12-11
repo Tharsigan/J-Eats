@@ -209,7 +209,7 @@ def test_job_offers_are_logged_and_rates_follow(client, app, customer_headers, c
     client.post(f"/api/orders/{o2['id']}/rating", json={"deliveryRating": 3}, headers=customer_headers)
 
     me = client.get("/api/courier/performance?range=today", headers=rider).get_json()
-    assert me["courierId"] == "u_cou" and me["deliveries"] == 2 and me["earnings"] == 300
+    assert me["courierId"] == "u_cou" and me["deliveries"] == 2 and me["earnings"] == 40  # two Rs. 20 cash fees
     assert me["avgDeliveryMinutes"] == 32.5 and me["avgTripMinutes"] == 12.5
     assert me["onTimeRate"] == 0.5 and me["targetMinutes"] == 30
     assert (me["accepted"], me["declined"], me["released"], me["acceptanceRate"]) == (2, 0, 0, 1.0)

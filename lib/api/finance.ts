@@ -3,6 +3,7 @@
  * promo codes) and the cafeteria's own earnings. These read the real money ledger in MariaDB, so they need
  * the Flask API; the browser demo has no ledger of its own and says so.
  */
+import type { RiderFeeClaim } from "../types";
 import { ApiError, apiFetch, isLive } from "./client";
 
 const NEEDS_API = "Finance needs the J Eats API. Run the Flask server and set NEXT_PUBLIC_USE_MOCKS=false.";
@@ -19,6 +20,9 @@ export type FinanceSummary = {
   sales: { total: number; online: number; cash: number; deliveredOrders: number };
   commission: number;
   deliveryFees: number;
+  /** Not J Eats money: rider fees customers paid riders in cash, and discounts cafeterias gave (orders from 11 Dec 2026). */
+  riderFeesCash?: number;
+  cafeteriaDiscounts?: number;
   discounts: number;
   /** J Eats' own income: commission only (0 while commission is off). */
   platformRevenue: number;
@@ -124,6 +128,9 @@ export type Promo = {
   endsAt?: string;
   active: boolean;
   uses: number;
+  /** The cafeteria that runs and pays for the code. None: an old J Eats code, no longer accepted. */
+  vendorId?: string;
+  vendorName?: string;
 };
 export type PromoInput = Partial<Omit<Promo, "uses" | "maxDiscount" | "perUserLimit" | "maxUses" | "startsAt" | "endsAt">> & {
   maxDiscount?: number | null;
@@ -194,10 +201,7 @@ export async function listPromos(): Promise<Promo[]> {
   return apiFetch("/admin/promos");
 }
 
-export async function createPromo(input: PromoInput & { code: string; description: string; kind: PromoKind }): Promise<Promo> {
-  needsApi("admin");
-  return apiFetch("/admin/promos", { method: "POST", body: JSON.stringify(input) });
-}
+// J Eats creates no promo codes (11 Dec 2026): cafeterias do, below.
 
 export async function updatePromo(code: string, patch: PromoInput): Promise<Promo> {
   needsApi("admin");
@@ -205,7 +209,41 @@ export async function updatePromo(code: string, patch: PromoInput): Promise<Prom
 }
 
 // ---------------------------------------------------------------- cafeteria
+/** My cafeteria's promo codes: it pays for their discounts. */
+export async function listMyPromos(): Promise<Promo[]> {
+  needsApi("cafeteria");
+  return apiFetch("/cafeteria/promos");
+}
+
+export async function createMyPromo(input: PromoInput & { code: string; description: string; kind: PromoKind }): Promise<Promo> {
+  needsApi("cafeteria");
+  return apiFetch("/cafeteria/promos", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function updateMyPromo(code: string, patch: PromoInput): Promise<Promo> {
+  needsApi("cafeteria");
+  return apiFetch(`/cafeteria/promos/${encodeURIComponent(code)}`, { method: "PATCH", body: JSON.stringify(patch) });
+}
+
 export async function getCafeteriaFinance(): Promise<CafeteriaFinance> {
   needsApi("cafeteria");
   return apiFetch("/cafeteria/finance");
+}
+
+// ---------------------------------------------------------------- rider fee reports (11 Dec 2026)
+/** Riders' reports that a customer did not pay the cash fee. */
+export async function listRiderFeeClaims(status?: RiderFeeClaim["status"]): Promise<RiderFeeClaim[]> {
+  needsApi("admin");
+  return apiFetch(`/admin/rider-fee-claims${status ? `?status=${status}` : ""}`);
+}
+
+/** Move the fee from the customer's wallet to the rider's earnings. */
+export async function approveRiderFeeClaim(id: string, note = ""): Promise<RiderFeeClaim> {
+  needsApi("admin");
+  return apiFetch(`/admin/rider-fee-claims/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ note }) });
+}
+
+export async function rejectRiderFeeClaim(id: string, note: string): Promise<RiderFeeClaim> {
+  needsApi("admin");
+  return apiFetch(`/admin/rider-fee-claims/${encodeURIComponent(id)}/reject`, { method: "POST", body: JSON.stringify({ note }) });
 }

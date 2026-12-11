@@ -134,7 +134,7 @@ def test_admin_cancel_refunds_and_restocks(client, customer_headers, caf, admin_
     assert client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "x"}, headers=caf).status_code == 403
 
 
-def test_admin_can_finish_a_delivery_and_the_rider_is_paid(client, customer_headers, caf, rider, admin_headers, sql):
+def test_admin_can_finish_a_delivery_and_the_rider_collects_cash(client, customer_headers, caf, rider, admin_headers, sql):
     o = place(client, customer_headers, fulfillment="delivery", destination="Library")
     jid = advance(client, caf, o["id"], 3)["jobId"]
     # Out for delivery needs a rider first.
@@ -145,7 +145,7 @@ def test_admin_can_finish_a_delivery_and_the_rider_is_paid(client, customer_head
     res = client.post(f"/api/admin/orders/{o['id']}/status", json={"status": "delivered"}, headers=admin_headers)
     assert res.status_code == 200 and res.get_json()["status"] == "delivered"
     assert sql("SELECT status FROM courier_jobs WHERE id=%s", (jid,)) == [{"status": "delivered"}]
-    assert balance(sql, "u_cou") == 150
+    assert balance(sql, "u_cou") == 0  # the rider's Rs. 20 is cash from the customer, not from J Eats
 
 
 # ---------------------------------------------------------------- handover code and pickup token
@@ -184,7 +184,7 @@ def test_rider_needs_the_right_code(client, customer_headers, caf, rider, sql):
 
     res = client.post(f"/api/courier/jobs/{jid}/complete", json={"code": o["handoverCode"]}, headers=rider)
     assert res.status_code == 200 and res.get_json()["status"] == "delivered"
-    assert balance(sql, "u_cou") == 150
+    assert res.get_json()["cashFee"] is True and balance(sql, "u_cou") == 0
     assert history(sql, o["id"])[-1]["actor_role"] == "courier"
 
 

@@ -31,6 +31,7 @@ import analytics
 import catalog
 import diet
 import finance
+import rider_fee
 import payments
 from common import (
     InsufficientFunds,
@@ -78,29 +79,32 @@ def actor_of(user: dict) -> dict:
 
 
 # ---------------------------------------------------------------- promos
-def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float) -> tuple[float, str | None]:
-    """The discount a promo code gives this checkout (codes live in promo_codes).
+def promo_discount(tx, user_id: str, code, vendor_subtotals: dict) -> tuple[dict, str | None]:
+    """The discount a cafeteria's promo code gives this checkout: {vendor_id: discount}.
 
-    Raises OrderError with a message for the customer when the code does not apply.
-    One checkout counts as one use, however many cafeterias it is split over.
+    J Eats runs no promo codes (11 Dec 2026): only a code with promo_codes.vendor_id works,
+    on that cafeteria's food only, and the cafeteria pays for it. Raises OrderError with a
+    message for the customer when the code does not apply. One checkout counts as one use.
     """
     c = str(code or "").strip().upper()
     if not c:
-        return 0, None
+        return {}, None
     promo = tx.query_one("SELECT * FROM promo_codes WHERE code = %s", (c[:20],))
     now = utcnow()
-    if (not promo or not promo["active"] or (promo["starts_at"] and now < promo["starts_at"])
-            or (promo["ends_at"] and now >= promo["ends_at"])):
-        raise OrderError(400, f"Promo code “{c}” is not valid.")
+    if (not promo or not promo["active"] or not promo.get("vendor_id") or promo["kind"] == "free_delivery"
+            or (promo["starts_at"] and now < promo["starts_at"]) or (promo["ends_at"] and now >= promo["ends_at"])):
+        raise OrderError(400, f"Promo code “{c}” is not valid. Discounts come from cafeterias: use a code your cafeteria gave you.")
+    vid = promo["vendor_id"]
+    vendor = tx.query_one("SELECT name FROM vendors WHERE id = %s", (vid,)) or {"name": "its cafeteria"}
+    subtotal = finance.dec(vendor_subtotals.get(vid) or 0)
+    if not subtotal:
+        raise OrderError(400, f"{c} is a {vendor['name']} code. Add something from {vendor['name']} to use it.")
     if promo["first_order_only"] and tx.query_one(
-        "SELECT 1 FROM orders WHERE customer_id = %s AND status <> 'cancelled' LIMIT 1", (user_id,)
+        "SELECT 1 FROM orders WHERE customer_id = %s AND vendor_id = %s AND status <> 'cancelled' LIMIT 1", (user_id, vid)
     ):
-        raise OrderError(400, f"{c} is only valid on your first order.")
-    subtotal, delivery_fees = finance.dec(subtotal), finance.dec(delivery_fees)
+        raise OrderError(400, f"{c} is only valid on your first order from {vendor['name']}.")
     if subtotal < finance.dec(promo["min_subtotal"]):
-        raise OrderError(400, f"{c} needs a meal subtotal of {rs(promo['min_subtotal'])} or more.")
-    if promo["kind"] == "free_delivery" and not delivery_fees:
-        raise OrderError(400, f"{c} gives free delivery — choose delivery to use it.")
+        raise OrderError(400, f"{c} needs {rs(promo['min_subtotal'])} or more of {vendor['name']} food.")
     used_sql = "SELECT COUNT(DISTINCT payment_ref) AS n FROM orders WHERE promo_code = %s AND status <> 'cancelled'"
     if promo["max_uses"] is not None and tx.query_one(used_sql, (c,))["n"] >= promo["max_uses"]:
         raise OrderError(400, f"{c} has been fully used.")
@@ -111,13 +115,11 @@ def promo_discount(tx, user_id: str, code, subtotal: float, delivery_fees: float
     value = finance.dec(promo["value"])
     if promo["kind"] == "percent":
         discount = (subtotal * value / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)  # whole rupees
-    elif promo["kind"] == "fixed":
-        discount = value
     else:
-        discount = delivery_fees
+        discount = value
     if promo["max_discount"] is not None:
         discount = min(discount, finance.dec(promo["max_discount"]))
-    return finance.dec(min(discount, subtotal + delivery_fees)), c
+    return {vid: finance.dec(min(discount, subtotal))}, c
 
 
 def hours_message(vendor: dict) -> str:
@@ -142,11 +144,18 @@ class _Reader:
 @require_role("customer")
 def check_promo():
     body = request.get_json(silent=True) or {}
-    subtotal = finance.parse_amount(body.get("subtotal") or 0)
-    fees = finance.parse_amount(body.get("deliveryFees") or 0)
-    if subtotal is None or fees is None:
-        return error(400, "Check the cart totals and try again.")
-    discount, code = promo_discount(_Reader, current_user()["id"], body.get("code"), subtotal, fees)
+    # Prices come from the database: the cart's lines decide each cafeteria's food subtotal.
+    per_vendor: dict[str, Decimal] = {}
+    for l in body.get("lines") or []:
+        try:
+            item_id, qty = str(l.get("itemId") or ""), int(l.get("quantity"))
+        except (TypeError, ValueError, AttributeError):
+            return error(400, "Check the cart and try again.")
+        item = query_one("SELECT vendor_id, price FROM menu_items WHERE id = %s", (item_id,))
+        if item and qty > 0:
+            per_vendor[item["vendor_id"]] = per_vendor.get(item["vendor_id"], Decimal("0")) + finance.dec(item["price"]) * qty
+    discounts, code = promo_discount(_Reader, current_user()["id"], body.get("code"), per_vendor)
+    discount = sum(discounts.values(), Decimal("0"))
     out = {"discount": money(discount), "description": ""}
     if code:
         out["code"] = code
@@ -286,11 +295,22 @@ def place_order():
                 item = items[l["itemId"]]
                 by_vendor.setdefault(item["vendor_id"], []).append({**l, "unitPrice": finance.dec(item["price"]), "name": item["name"]})
             # Money is Decimal from here on (exact cents), so the checkout's journal balances to the cent.
-            fee = finance.dec(cfg["delivery_fee"]) if fulfillment == "delivery" else Decimal("0.00")
-            cart_subtotal = sum((finance.dec(items[l["itemId"]]["price"]) * l["qty"] for l in clean_lines), Decimal("0"))
-            discount_total, promo = promo_discount(tx, user["id"], body.get("promoCode"), cart_subtotal, fee * len(by_vendor))
-            grand_total = finance.dec(sum((sum((l["unitPrice"] * l["qty"] for l in ls), Decimal("0")) + fee
-                                           for ls in by_vendor.values()), Decimal("0")) - discount_total)
+            # The rider fee (one per cafeteria) is paid to the rider in cash, so it is not part of
+            # what the wallet or card pays; the wallet must still hold it as a guarantee.
+            fee = rider_fee.fee_for(user, cfg) if fulfillment == "delivery" else Decimal("0.00")
+            vendor_subtotals = {vid: sum((l["unitPrice"] * l["qty"] for l in ls), Decimal("0")) for vid, ls in by_vendor.items()}
+            discounts, promo = promo_discount(tx, user["id"], body.get("promoCode"), vendor_subtotals)
+            grand_total = finance.dec(sum(vendor_subtotals.values(), Decimal("0")) - sum(discounts.values(), Decimal("0")))
+            fees_total = fee * len(by_vendor)
+            if fees_total > 0 or payment == "wallet":
+                wallet_row = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s FOR UPDATE", (user["id"],))
+                balance = finance.dec(wallet_row["balance"] if wallet_row else 0)
+                held = rider_fee.reserved(tx.query_one, user["id"], utcnow())
+                food_from_wallet = grand_total if payment == "wallet" else Decimal("0")
+                if balance - held < food_from_wallet + fees_total:
+                    raise OrderError(402, rider_fee.guarantee_message(fees_total, balance, held, food_from_wallet)
+                                     if fees_total else
+                                     f"Wallet balance {rs(balance - held)} is too low for {rs(grand_total)}. Top up first.")
 
             prefix = "CASH" if payment == "cash" else "PAY"
             payment_ref = _payment_ref(tx, prefix)
@@ -302,23 +322,21 @@ def place_order():
             now = utcnow()
             token_day = local_now().date()
             number = _next_order_number(tx)
-            discount_left = discount_total
             created_ids = []
             for vendor_id, vlines in by_vendor.items():
                 vendor = vendors.get(vendor_id) or {"name": "Campus vendor"}
                 order_id = f"JE-{number}"
                 number += 1
-                subtotal = sum((l["unitPrice"] * l["qty"] for l in vlines), Decimal("0"))
-                discount = min(discount_left, subtotal + fee)
-                discount_left -= discount
-                total = finance.dec(subtotal + fee - discount)
+                subtotal = vendor_subtotals[vendor_id]
+                discount = discounts.get(vendor_id, Decimal("0"))
+                total = finance.dec(subtotal - discount)
                 dest = vendor["name"] if fulfillment == "pickup" else destination
                 tx.execute(
                     """INSERT INTO orders (id, customer_id, vendor_id, status, fulfillment, payment_method, payment_status,
                                            payment_ref, pickup_token, token_date, handover_code, total, delivery_fee,
                                            discount, promo_code, commission_rate, destination, slot, scheduled_for,
-                                           pre_order, notes, created_at)
-                       VALUES (%s, %s, %s, 'placed', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                           pre_order, notes, money_model, created_at)
+                       VALUES (%s, %s, %s, 'placed', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'v2', %s)""",
                     (order_id, user["id"], vendor_id, fulfillment, payment, pay_status,
                      payment_ref, _next_pickup_token(tx, vendor_id, token_day), token_day,
                      new_handover_code() if fulfillment == "delivery" else None, total, fee, discount,
@@ -372,15 +390,17 @@ def place_order():
                        href=f"/customer/track?id={created_ids[0]}", type="payment_pending")
             else:
                 method = "card (simulated)" if payment == "card" else payment
+                cash_fee = f" · pay the rider {rs(fee)} in cash per delivery" if fee else ""
                 notify(tx, user_id=user["id"], title="Order confirmed",
-                       body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}", href=f"/customer/track?id={created_ids[0]}", type="order_confirmed")
+                       body=f"{', '.join(created_ids)} · {rs(grand_total)} · {method}{cash_fee}", href=f"/customer/track?id={created_ids[0]}", type="order_confirmed")
             created = orders_json(rows, tx.query, show_code=True)
             warnings = diet.clashes(tx.query, user["id"], list(items.values()))
             checkout = payments.checkout(card, user, items=f"J Eats {', '.join(created_ids)}",
                                          return_path=f"/customer/track?id={created_ids[0]}") if awaiting_card else None
     except OrderError as exc:
         return error(exc.status, str(exc))
-    out = dict(orders=created, total=money(grand_total), paymentRef=payment_ref, dietWarnings=warnings)
+    out = dict(orders=created, total=money(grand_total), paymentRef=payment_ref, dietWarnings=warnings,
+               riderFeeCash=money(fee * len(created)) if fee else 0)
     if checkout:
         out["checkout"] = checkout
     return jsonify(out), 201
@@ -516,7 +536,8 @@ def receipt(order_id: str):
             f"Status     {o['status'].replace('_', ' ')}",
             "-" * 52,
             *[f"  {l['qty']} × {l['name']:<32} {rs(l['unitPrice'] * l['qty'])}" for l in o["lines"]],
-            f"  Delivery fee{'':<29} {rs(o.get('deliveryFee', 0))}",
+            *([f"  Rider fee, paid to the rider in cash  {rs(o.get('deliveryFee', 0))}"] if o.get("riderFeeCash")
+              else [f"  Delivery fee{'':<29} {rs(o.get('deliveryFee', 0))}"]),
             *([f"  Promo {promo}{'':<{max(1, 35 - len(promo))}}-{rs(o['discount'])}"] if o.get("discount") else []),
             "-" * 52,
             f"  TOTAL{'':<36} {rs(o['total'])}",
