@@ -1,7 +1,7 @@
 import { readDb, writeDb, type MockDb } from "../mock-db/db";
 import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from "../mock-db/events";
-import type { CourierJob, Order } from "../types";
-import { delay, formatRs } from "../utils";
+import type { CourierJob, DeliveryProblemReason, Order } from "../types";
+import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
 
 const ACTIVE_JOB: CourierJob["status"][] = ["accepted", "picked"];
@@ -129,6 +129,9 @@ export async function completeJob(id: string, code = ""): Promise<CourierJob> {
       const at = new Date().toISOString();
       job.status = "delivered";
       job.completedAt = at;
+      (db.deliveryProblems ?? []).forEach((p) => {
+        if (p.jobId === job.id && p.status === "open") Object.assign(p, { status: "resolved", resolvedAt: at, resolveNote: "Order delivered" });
+      });
       const order = db.orders.find((o) => o.id === job.orderId);
       if (order) {
         order.status = "delivered";
@@ -266,4 +269,44 @@ export async function reportUnpaidFee(id: string, note = ""): Promise<CourierJob
     });
   }
   return apiFetch(`/courier/jobs/${id}/fee-claim`, { method: "POST", body: JSON.stringify({ note }) });
+}
+
+export const PROBLEM_REASONS: Record<DeliveryProblemReason, string> = {
+  no_answer: "the customer isn't answering",
+  address: "the address is wrong or can't be reached",
+  refused: "the customer refused the order",
+  other: "another problem",
+};
+
+/** I can't complete this delivery. Moves no money: a J Eats admin tells me to retry or cancels the order. */
+export async function reportDeliveryProblem(id: string, reason: DeliveryProblemReason, note = ""): Promise<CourierJob> {
+  if (!isLive("courier")) {
+    await delay(200);
+    return writeDb((db) => {
+      const rider = me(db);
+      const text = note.trim().replace(/\s+/g, " ").slice(0, 200);
+      if (!(reason in PROBLEM_REASONS)) throw new ApiError(400, "Choose what went wrong: no answer, address, refused or other.");
+      if (reason === "other" && !text) throw new ApiError(400, "Say briefly what went wrong.");
+      const job = db.jobs.find((j) => j.id === id && j.courierId === rider.id);
+      const order = job ? db.orders.find((o) => o.id === job.orderId) : undefined;
+      if (!job || job.status !== "picked" || !order) throw new ApiError(409, "You can report a problem only for a delivery you have picked up.");
+      const problems = (db.deliveryProblems ??= []);
+      if (problems.some((p) => p.jobId === id && p.status === "open")) {
+        throw new ApiError(409, "You have already reported this delivery. A J Eats admin will get back to you.");
+      }
+      problems.unshift({
+        id: uid("dp"), orderId: order.id, jobId: id, courierId: rider.id, courierName: rider.name, reason,
+        note: text || null, status: "open", createdAt: new Date().toISOString(),
+      });
+      job.problem = { reason, note: text || null, status: "open", answer: null };
+      const what = PROBLEM_REASONS[reason];
+      notify(db, { role: "admin" }, `Delivery problem · ${order.id}`, `${rider.name} reports ${what}${text ? `: ${text}` : ""}. Tell the rider to retry, or cancel the order.`, "/admin/delivery-problems");
+      if (order.customerId) {
+        notify(db, { userId: order.customerId }, `Your rider needs you · ${order.id}`, `${rider.name} can't complete your delivery: ${what}. Please be at ${order.destination} and keep your phone on.`, `/customer/track?id=${order.id}`);
+      }
+      logEvent(db, "warn", `Rider ${rider.name} reported a delivery problem on ${order.id}: ${reason}`);
+      return { ...job };
+    });
+  }
+  return apiFetch(`/courier/jobs/${id}/problem`, { method: "POST", body: JSON.stringify({ reason, note }) });
 }

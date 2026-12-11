@@ -37,8 +37,12 @@ accounts, run the money side and read analytics.
 
 **Built:** role-based accounts with email confirmation and admin approval;
 menu with live stock, dietary labels and queue times; cart, pickup or
-delivery, time slots and pre-orders; wallet, cash (before the 11 AM cutoff)
-and card payments; order tracking with handover codes; peer-to-peer
+delivery, time slots and pre-orders; wallet and card payments, cash at the
+counter for pickup (before the 11 AM cutoff), and cash delivery where the
+food is paid at the cafeteria counter and verified at least an hour before
+the slot, so the rider collects only the delivery fee (off until wallet
+top-ups are switched on); cancellation rules (50% of the food to the
+cafeteria after it accepts, when the customer cancels) and refund records; order tracking with handover codes; peer-to-peer
 delivery jobs, rider earnings and payouts; ratings for meals, delivery and
 cleanliness; cafeteria kitchen, menu, stock and earnings; admin approvals,
 users, orders, finance ledger, promo codes, reports with CSV export and
@@ -144,7 +148,9 @@ Change every seeded password before any real use.
    under *Pending Approvals* -> the account can sign in.
 6. **Admin** (`admin@jeats.lk`): Users, Transactions, Finance (payouts,
    cafeteria payments, commission, promo codes, ledger check), Reports
-   (CSV), System Settings (fees, cash cutoff, pausing orders, timings).
+   (CSV), System Settings (rain switch and the delivery fee for each customer
+   category with its change history, cash cutoff, pausing orders, timings),
+   Refunds, Unpaid Rider Fees and Delivery Problems.
 
 Use two browser windows (for example customer and cafeteria) to watch
 changes arrive live.

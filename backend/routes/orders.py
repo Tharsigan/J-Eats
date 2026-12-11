@@ -585,7 +585,10 @@ def receipt(order_id: str):
             f"Status     {o['status'].replace('_', ' ')}",
             "-" * 52,
             *[f"  {l['qty']} × {l['name']:<32} {rs(l['unitPrice'] * l['qty'])}" for l in o["lines"]],
-            *([f"  Rider fee, paid to the rider in cash  {rs(o.get('deliveryFee', 0))}"] if o.get("riderFeeCash")
+            *([f"  Rider fee, paid to the rider in cash  {rs(o.get('deliveryFee', 0))}"]
+              + ([f"    ({rs(o['feeBreakdown']['normal'])} + {rs(o['feeBreakdown']['rainSurcharge'])} rain)"]
+                 if (o.get("feeBreakdown") or {}).get("rainSurcharge") else [])
+              if o.get("riderFeeCash")
               else [f"  Delivery fee{'':<29} {rs(o.get('deliveryFee', 0))}"]),
             *([f"  Promo {promo}{'':<{max(1, 35 - len(promo))}}-{rs(o['discount'])}"] if o.get("discount") else []),
             "-" * 52,

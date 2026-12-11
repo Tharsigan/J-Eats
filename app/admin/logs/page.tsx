@@ -4,13 +4,13 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { getLogs, getSettings, resetDemoData, saveSettings } from "@/lib/api/admin";
+import { getLogs, getPricingChanges, getSettings, resetDemoData, saveSettings } from "@/lib/api/admin";
 import { isLive } from "@/lib/api/client";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useCartStore } from "@/lib/stores/cart";
-import type { PlatformSettings } from "@/lib/types";
-import { RIDER_FEE_CATEGORY } from "@/lib/riderFee";
+import type { FeeRate, PlatformSettings, PricingChange } from "@/lib/types";
+import { MAX_RIDER_FEE, RIDER_FEE_CATEGORY } from "@/lib/riderFee";
 import { formatRs, formatWhen } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -29,7 +29,8 @@ const TIMINGS: { key: "deliveryTargetMinutes" | "acceptTimeoutMinutes" | "jobAba
 export default function LogsPage() {
   const router = useRouter();
   const { data: logs } = useApi(getLogs);
-  const { data: saved } = useApi(getSettings);
+  const { data: saved, reload: reloadSaved } = useApi(getSettings);
+  const { data: history, reload: reloadHistory } = useApi(getPricingChanges);
   const [draft, setForm] = useState<PlatformSettings | null>(null);
   const [level, setLevel] = useState<(typeof LEVELS)[number]>("all");
   const [confirmReset, setConfirmReset] = useState(false);
@@ -66,7 +67,13 @@ export default function LogsPage() {
             className="mt-3 grid gap-3 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
-              void run("save", () => saveSettings(form), "Settings saved. Checkout and rider payouts use the new values.").then((r) => r && setForm(null));
+              void run("save", () => saveSettings(form), "Settings saved. New orders use the new values; orders already placed keep theirs.").then((r) => {
+                if (r) {
+                  setForm(null);
+                  void reloadSaved();
+                  void reloadHistory();
+                }
+              });
             }}
           >
             <div className="text-sm sm:col-span-2">
@@ -79,10 +86,10 @@ export default function LogsPage() {
                 ))}
               </div>
               <p className="mt-1 text-xs text-muted">
-                Customers pay the rider in cash; J Eats takes nothing.{" "}
-                {(form.riderFees ?? []).map((r) => `${RIDER_FEE_CATEGORY[r.category]} ${formatRs(r.normal)} / ${formatRs(r.rainy)}`).join(" · ")}{" "}
-                (normal / rainy). New orders use the rate in force when they are placed.
+                Customers pay the rider in cash; J Eats takes nothing. New orders use the rates in force when they are placed;
+                orders already placed never change. Every change is recorded with your name.
               </p>
+              <RateGrid rates={form.riderFees ?? []} onChange={(r) => set("riderFees", r)} />
             </div>
             <label className="text-sm font-semibold">
               Delivery fee, older orders only (Rs.)
@@ -149,6 +156,7 @@ export default function LogsPage() {
         {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
         {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
       </Card>
+      <PricingHistory rows={history ?? []} />
       <Card>
         <h2 className="font-bold">Role access</h2>
         <p className="mt-2 text-sm text-muted">
@@ -206,5 +214,77 @@ export default function LogsPage() {
         </Card>
       ))}
     </div>
+  );
+}
+
+/** Normal and rainy delivery fee per customer category (whole rupees, normal ≤ rainy ≤ the maximum). */
+function RateGrid({ rates, onChange }: { rates: FeeRate[]; onChange: (r: FeeRate[]) => void }) {
+  const edit = (i: number, key: "normal" | "rainy", value: string) =>
+    onChange(rates.map((r, j) => (j === i ? { ...r, [key]: value === "" ? Number.NaN : Number(value) } : r)));
+  if (rates.length === 0) return null;
+  return (
+    <table className="mt-2 w-full max-w-lg text-sm">
+      <thead>
+        <tr className="text-left text-xs text-muted">
+          <th className="py-1 font-semibold">Customer</th>
+          <th className="py-1 font-semibold">Normal (Rs.)</th>
+          <th className="py-1 font-semibold">Rainy (Rs.)</th>
+          <th className="py-1 font-semibold">Rain part</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rates.map((r, i) => (
+          <tr key={r.category}>
+            <td className="py-1 pr-2">{RIDER_FEE_CATEGORY[r.category] ?? r.category}</td>
+            {(["normal", "rainy"] as const).map((k) => (
+              <td key={k} className="py-1 pr-2">
+                <input
+                  className="field h-9 w-24"
+                  type="number"
+                  min={0}
+                  max={MAX_RIDER_FEE}
+                  step={1}
+                  value={Number.isNaN(r[k]) ? "" : r[k]}
+                  onChange={(e) => edit(i, k, e.target.value)}
+                  aria-label={`${RIDER_FEE_CATEGORY[r.category] ?? r.category} ${k} fee`}
+                />
+              </td>
+            ))}
+            <td className="py-1 text-muted">{Number.isFinite(r.rainy - r.normal) ? `+${formatRs(r.rainy - r.normal)}` : "–"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function changeText(c: PricingChange): string {
+  if (c.field === "weather_mode") return `Rain switch: ${c.oldValue ?? "–"} → ${c.newValue}`;
+  const who = c.category ? (RIDER_FEE_CATEGORY[c.category] ?? c.category) : "";
+  const from = c.oldValue != null ? formatRs(Number(c.oldValue)) : "–";
+  return `${who} ${c.column} fee: ${from} → ${formatRs(Number(c.newValue))}`;
+}
+
+/** Who changed delivery pricing, when, and from what to what (newest first). */
+function PricingHistory({ rows }: { rows: PricingChange[] }) {
+  return (
+    <Card>
+      <h2 className="font-bold">Delivery fee history</h2>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">No changes yet: the starting rates apply.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-line text-sm">
+          {rows.slice(0, 30).map((c) => (
+            <li key={c.id} className="flex flex-wrap justify-between gap-2 py-2">
+              <span>{changeText(c)}</span>
+              <span className="text-muted">
+                {c.note ? `${c.note} · ` : ""}
+                {c.adminName ?? (c.changedBy ? c.changedBy : "System")} · {formatWhen(c.changedAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

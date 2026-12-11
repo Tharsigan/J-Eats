@@ -49,7 +49,7 @@ export default function CheckoutPage() {
   const { data: menu } = useApi(listMenu);
   const { data: vendors } = useApi(listVendors);
   const { data: wallet } = useApi(getWallet);
-  const { data: settings } = useApi(getSettings);
+  const { data: settings, reload: reloadSettings } = useApi(getSettings);
   const { data: payConfig } = useApi(getPaymentConfig);
   const pay = paymentMode(payConfig);
   const cardOk = pay !== "unavailable";
@@ -233,8 +233,11 @@ export default function CheckoutPage() {
         scheduledFor: isoDay(effectiveDay),
         promoCode: promo?.code,
         addressId: mode === "delivery" && savedAddress && destinationDraft === null ? savedAddress.id : undefined,
+        // The fee shown here: if an admin changed the rates or the rain switch meanwhile, the order is refused.
+        expectedFee: mode === "delivery" && settings?.myRiderFee !== undefined ? fee : undefined,
       }),
     );
+    if (!result && mode === "delivery") void reloadSettings(); // show the current fee after a refusal
     if (result) {
       clear();
       try {
@@ -458,7 +461,12 @@ export default function CheckoutPage() {
                   {vendorIds.size > 1 ? ` × ${vendorIds.size} cafeterias = ${formatRs(fees)}` : ""}, paid to the rider in cash
                 </p>
                 <p className="mt-1 text-xs">
-                  {settings?.weatherMode === "rainy" ? "Rainy-day rate. " : ""}It is not part of the total below, and J Eats
+                  {settings?.myRiderFeeParts && settings.myRiderFeeParts.rainSurcharge > 0
+                    ? `Rainy-day rate: ${formatRs(settings.myRiderFeeParts.normal)} + ${formatRs(settings.myRiderFeeParts.rainSurcharge)} rain. `
+                    : settings?.weatherMode === "rainy"
+                      ? "Rainy-day rate. "
+                      : ""}
+                  It is not part of the total below, and J Eats
                   takes nothing from it.
                   {method === "cash"
                     ? ` Paying at the cafeteria counter: your wallet must keep ${formatRs(fees)} free until 24 hours after delivery; if you don't pay the rider, J Eats can move it from your wallet to the rider.`

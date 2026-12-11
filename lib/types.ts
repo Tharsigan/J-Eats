@@ -169,6 +169,8 @@ export type Order = {
   deliveryFee?: number;
   /** From 11 Dec 2026: deliveryFee is the rider's, paid in cash at the door, and is not part of total. */
   riderFeeCash?: boolean;
+  /** The delivery fee's parts, saved at checkout and never recalculated (migration 017). Absent on older orders. */
+  feeBreakdown?: FeeBreakdown;
   destination?: string;
   /** Scheduled pickup / delivery time, e.g. "12:30". */
   slot?: string;
@@ -312,6 +314,8 @@ export type CourierJob = {
   foodPaid?: boolean;
   /** Paid to the rider because the order was cancelled after they accepted it. */
   compensation?: number;
+  /** The rider's latest delivery-problem report on this job and the admin's answer. */
+  problem?: { reason: DeliveryProblemReason; note?: string | null; status: DeliveryProblem["status"]; answer?: string | null } | null;
 };
 
 export type InventoryRow = {
@@ -412,12 +416,59 @@ export type PlatformSettings = {
   paymentGateway?: "unavailable" | "simulated" | "payhere";
   /** Rider fee (11 Dec 2026): set by the J Eats admin; picks the fee column. */
   weatherMode?: WeatherMode;
-  riderFees?: { category: CustomerSubRole; normal: number; rainy: number }[];
-  /** The signed-in customer's rider fee right now (live API). */
+  /** Rates admins can edit (migration 017); every change is recorded in the pricing history. */
+  riderFees?: FeeRate[];
+  /** The signed-in customer's rider fee right now, and its parts. */
   myRiderFee?: number;
+  myRiderFeeParts?: FeeBreakdown;
 };
 
 export type WeatherMode = "normal" | "rainy";
+
+export type FeeRate = { category: CustomerSubRole; label?: string; normal: number; rainy: number };
+
+/** A delivery fee and its parts: final = normal + rainSurcharge. */
+export type FeeBreakdown = {
+  category: CustomerSubRole;
+  weather: WeatherMode;
+  normal: number;
+  rainSurcharge: number;
+  final: number;
+};
+
+/** One recorded change to a delivery fee rate or to the rain switch (GET /api/admin/pricing-changes). */
+export type PricingChange = {
+  id: number | string;
+  changedAt: string;
+  changedBy?: string | null;
+  adminName?: string | null;
+  field: "weather_mode" | "rate";
+  category?: CustomerSubRole | null;
+  column?: "normal" | "rainy" | null;
+  oldValue?: string | null;
+  newValue: string;
+  note?: string | null;
+};
+
+export type DeliveryProblemReason = "no_answer" | "address" | "refused" | "other";
+
+/** A rider's report that a delivery can't be completed (GET /api/admin/delivery-problems). Moves no money. */
+export type DeliveryProblem = {
+  id: string;
+  orderId: string;
+  jobId: string;
+  courierId: string;
+  courierName?: string | null;
+  customerName?: string | null;
+  destination?: string | null;
+  orderStatus?: OrderStatus | null;
+  reason: DeliveryProblemReason;
+  note?: string | null;
+  status: "open" | "resolved" | "cancelled";
+  createdAt: string;
+  resolvedAt?: string | null;
+  resolveNote?: string | null;
+};
 
 export type Wallet = {
   userId: string;

@@ -89,6 +89,8 @@ def test_order_saves_its_fee_parts(client, admin_headers, sql):
               (o["id"],))[0]
     assert row == {"fee_category": "academic", "fee_weather": "rainy", "fee_normal": 50, "fee_rain_surcharge": 10,
                    "delivery_fee": 60}
+    receipt = client.get(f"/api/orders/{o['id']}/receipt", headers=h).get_json()
+    assert "(Rs. 50 + Rs. 10 rain)" in str(receipt)
 
 
 def test_non_academic_rainy_is_ten_plus_twenty(client, admin_headers, sql):

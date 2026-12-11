@@ -10,6 +10,29 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (delivery pricing and rider reports, plan revision 4, 11 Dec 2026)
+- Admins edit the delivery fee for each customer category, normal and rainy (System Settings), in
+  whole rupees with normal ≤ rainy ≤ Rs. 100. The starting rates are today's: student 20/30,
+  lecturer 50/60, non-academic 10/30. No flat surcharge is added on top. Every rate change and every
+  rain switch is recorded with the admin, the old and the new value and the time (Delivery fee
+  history; `GET /api/admin/pricing-changes`), and the log names the admin.
+- Each new delivery order saves its fee's parts: category, weather, normal fee, rain surcharge and
+  the final fee (`delivery_fee`). They are never recalculated; orders placed earlier keep only their
+  total. Checkout sends the fee it showed and is refused (409) if an admin changed it meanwhile.
+  The receipt and tracking screen show "Rs. 30 (Rs. 20 + Rs. 10 rain)".
+- Riders can report a delivery they can't complete (no answer, address, refused, other). Admins
+  and the customer are told; nothing is charged. On the new Admin → Delivery Problems page an
+  admin tells the rider to retry, or cancels the order with the usual fault rules, which closes
+  the report.
+- Migration 017: `delivery_fee_rates`, `pricing_changes`, the order fee parts, `delivery_problems`;
+  rider fees in cancellation settlements may now be up to Rs. 100.
+
+### Fixed
+- Counter payments: staff must enter exactly the food total. Before, any larger amount was
+  accepted and then ignored, so the record could disagree with what staff typed.
+- README and technical documents: cash rules, cancellation and refund rules, ledger entries,
+  payment gateway default, migrations 010 to 017 and the new routes.
+
 ### Added (cancellation rules and cash delivery, 11 Dec 2026)
 - Cancelling before the kitchen accepts refunds everything paid. After it accepts, when the customer
   cancels, the cafeteria keeps 50% of the food (Rs. 120 → 60/60); the rider fee is never part of it.

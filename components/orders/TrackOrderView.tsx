@@ -133,7 +133,13 @@ export function TrackOrderView() {
                 Paid by {order.payment} · {paymentLabel(order)}
               </p>
               {order.riderFeeCash && !!order.deliveryFee && (
-                <p className="mt-1 text-sm font-semibold">Pay your rider {formatRs(order.deliveryFee)} in cash at the door.</p>
+                <p className="mt-1 text-sm font-semibold">
+                  Pay your rider {formatRs(order.deliveryFee)} in cash at the door
+                  {order.feeBreakdown && order.feeBreakdown.rainSurcharge > 0
+                    ? ` (${formatRs(order.feeBreakdown.normal)} + ${formatRs(order.feeBreakdown.rainSurcharge)} rain)`
+                    : ""}
+                  .
+                </p>
               )}
               <CounterPaymentNote order={order} />
             </div>

@@ -366,7 +366,7 @@ def report_problem(job_id: str):
         what = PROBLEM_REASONS[reason]
         notify(tx, role="admin", title=f"Delivery problem · {order['id']}",
                body=f"{rider['name']} reports {what}{f': {note}' if note else ''}. Tell the rider to retry, or cancel "
-                    "the order.", href="/admin/orders", type="delivery_problem_report")
+                    "the order.", href="/admin/delivery-problems", type="delivery_problem_report")
         notify(tx, user_id=order["customer_id"], title=f"Your rider needs you · {order['id']}",
                body=f"{rider['name']} can't complete your delivery: {what}. Please be at {order['destination']} "
                     "and keep your phone on.", href=f"/customer/track?id={order['id']}", type="delivery_problem")

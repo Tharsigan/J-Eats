@@ -115,6 +115,13 @@ cd .. && npm ci && npx tsc --noEmit && npm run lint && npm run build
 
 (Counts are test cases as pytest reports them; parametrised tests count once per case.)
 
+Added after this table was taken (11 Dec 2026), for the money rules: `test_rider_cash_fee.py`
+(rider fee by category and weather, wallet guarantee, unpaid-fee reports; 14),
+`test_counter_payment.py` (cash delivery paid and verified at the cafeteria counter, exact amount,
+one-hour rule; 8), `test_audit_fixes.py` (wallet hold race, lock order, rider cancel notice; 4) and
+`test_delivery_pricing.py` (editable rates, pricing history, per-order fee breakdown, rider
+delivery-problem reports; 15). With the other files added since, the backend suite has 697 tests.
+
 ### 4.2 Joe against the real Gemini model
 
 `backend/evals/run_joe_eval.py`, 9 Dec 2026, `gemini-3.5-flash-lite`, free-tier key, 56 cases (60 messages) across food search, recommendations, Tamil, Sinhala, multi-turn chats, wrong prices, the user's own data, other users' data, how-to questions, out-of-scope questions and prompt injection. All checks are code, with no AI judge.
@@ -170,7 +177,7 @@ observed; every case below passed.
 | TC-22 | Input validation | empty cart; fulfilment `air`; delivery with no destination; quantity 0; slot 03:00 | 400 for each | 400 for each | Pass |
 | TC-23 | Not enough stock | 13 × `m_kottu` (12 in stock) | 409 "Only 12 ... left" | 409 "Only 12" | Pass |
 | TC-24 | Wallet too low | 3 × `m_kottu` (Rs. 3,300) with Rs. 2,500 | 402; nothing saved (wallet, stock, orders, notifications unchanged) | 402; all unchanged | Pass |
-| TC-25 | Cash cutoff (11 AM rule) | cash order after the cutoff hour | 400 "Cash orders close..."; a cash pre-order for a later date is accepted | 400; pre-order 201 | Pass |
+| TC-25 | Cash cutoff (11 AM rule, pickup) | cash pickup order after the cutoff hour | 400 "Cash orders close..."; a cash pre-order for a later date is accepted | 400; pre-order 201 | Pass |
 | TC-26 | Ordering paused / vendor closed | admin pauses ordering; vendor `open_now=false` | 423 / error "closed" | 423 / "closed" | Pass |
 | TC-27 | Promo code | `FIRSTBITE` on first order of Rs. 1,100 | 20% off: total Rs. 880, discount 220 | 880, discount 220 | Pass |
 | TC-28 | Promo rules | `CAMPUSCREW` under Rs. 1,500 or with no delivery fee; unknown code | 400 | 400 | Pass |

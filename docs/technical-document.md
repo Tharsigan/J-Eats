@@ -162,8 +162,8 @@ InnoDB with foreign keys.
 | Accounts | `users`, `verification_applications`, `verification_documents`, `email_verifications`, `password_resets`, `auth_rate_limits`, `email_outbox` |
 | Menu and kitchen | `vendors`, `menu_items`, `inventory_movements`, `dietary_tags`, `menu_item_tags`, `campus_locations` |
 | Orders | `orders`, `order_lines`, `order_status_history` |
-| Delivery | `courier_jobs`, `job_declines`, `job_offers` |
-| Money | `wallets`, `wallet_transactions`, `financial_transactions`, `finance_accounts`, `payments`, `vendor_settlements`, `payout_requests`, `promo_codes`, `ledger_entries` (legacy, read-only) |
+| Delivery | `courier_jobs`, `job_declines`, `job_offers`, `rider_fee_claims`, `delivery_problems`, `delivery_fee_rates`, `pricing_changes` |
+| Money | `wallets`, `wallet_transactions`, `financial_transactions`, `finance_accounts`, `payments` (card and counter payments), `refunds`, `cancellation_settlements`, `journal_entries`, `vendor_settlements`, `payout_requests`, `promo_codes`, `ledger_entries` (legacy, read-only) |
 | Customer | `customer_preferences`, `saved_addresses`, `favourites`, `reviews`, `service_ratings` |
 | Notifications and logs | `notifications`, `notification_reads`, `notification_preferences`, `system_logs` |
 | Platform | `platform_settings` (single row), `stalls`, `schema_migrations` |
@@ -212,6 +212,14 @@ A database lock stops two runs at once. Statements must be safe to repeat
 | 007 | dietary labels, preferences, saved addresses, service ratings, one review per meal per order, stall dates |
 | 008 | notification type/category, dismissals, `notification_preferences` |
 | 009 | `job_offers`, `waste` stock reason, on-time target, dashboard indexes |
+| 010 | Joe assistant: conversations, messages, feedback, usage counters, settings |
+| 011 | `users.faculty` |
+| 012 | campus events: `campus_events`, history, notifications |
+| 013 | `orders.money_model`, `commission_enabled` (off), `journal_entries` |
+| 014 | cafeteria opening time |
+| 015 | rider fee paid in cash: `weather_mode`, `rider_fee_hold_until`, `rider_fee_claims`, cafeteria promo codes |
+| 016 | counter payments on `payments`, `cancellation_settlements`, `refunds`, ledger kinds `cancel_retention` and `rider_compensation` |
+| 017 | `delivery_fee_rates` (admin-editable normal and rainy fee per category), `pricing_changes`, per-order fee parts, `delivery_problems`; rider fees up to Rs. 100 |
 
 ## 5. API design
 
@@ -255,7 +263,7 @@ the actor.
 stateDiagram-v2
     [*] --> placed: customer checks out
     placed --> accepted: cafeteria / admin
-    placed --> cancelled: customer, cafeteria, admin, system (20 min timeout)
+    placed --> cancelled: customer, cafeteria, admin, system (20 min timeout; counter payment unconfirmed 1 h before the slot)
     accepted --> preparing: cafeteria / admin
     accepted --> cancelled: customer, cafeteria, admin, system
     preparing --> ready: cafeteria / admin
@@ -269,18 +277,46 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
+Every cancel names who caused it (`fault`: customer, cafeteria or system;
+customers, cafeterias and the system default to themselves, an admin must
+choose) and is settled by `settlement.py` (migration 016) in one journal
+`cancel:<order>`: before the kitchen accepts, everything paid for the food is
+refunded; after it accepts, when the customer is at fault, the cafeteria keeps
+50% of the food (`orders.total`, never the rider fee); when the cafeteria or
+J Eats is at fault, a full refund. If a rider had accepted the job, the rider
+is paid the fee from the customer's wallet (customer at fault; a claim opens
+if the wallet is short) or by the cafeteria (cafeteria at fault). Each cancel
+writes a `cancellation_settlements` row and a `refunds` row per refund.
+
+A rider who can't complete a picked-up delivery reports it
+(`POST /api/courier/jobs/<id>/problem`, table `delivery_problems`, migration
+017). The report moves no money: an admin tells the rider to retry, or cancels
+the order with the usual fault rules, which closes the report.
+
 Placing an order (`POST /api/orders`):
 
 1. Validate lines, fulfilment, slot, delivery destination, ordering open,
-   vendor open, and the **cash cutoff** (cash orders close at
+   vendor open, and the **cash cutoff** for cash pickup (closes at
    `cash_cutoff_hour`, default 11:00, unless it is a pre-order). This is the
-   proposal's "cash only if paid before 11 am" rule.
+   proposal's "cash only if paid before 11 am" rule. **Cash delivery** has its
+   own rule instead: one cafeteria, a slot more than an hour away, and the food
+   paid at that cafeteria's counter, where staff confirm the exact amount and a
+   receipt number at least an hour before the slot (`payments` provider
+   `cafeteria`). The rider collects only the delivery fee. The customer's wallet
+   must keep that fee free as a guarantee until 24 hours after delivery. Cash
+   delivery is refused while wallet top-ups are unavailable.
 2. Split the cart into **one order per vendor**; prices and stock come from
    the database, never from the browser.
 3. Apply a promo code (`promo_codes`: percent, fixed or free delivery, with
    limits). J Eats pays the discount, not the cafeteria.
-4. Take payment: wallet (balance checked, 402 if too low), card (simulated
-   or PayHere), or cash (on collection/delivery).
+4. Take payment: wallet (balance checked, 402 if too low), card (PayHere,
+   or simulated in tests), or cash (at the counter). For delivery the rider fee
+   comes from `delivery_fee_rates` (normal and rainy rate per customer
+   category, edited by admins, every change in `pricing_changes`) and the
+   rain switch; it is frozen on the order with its parts (`fee_category`,
+   `fee_weather`, `fee_normal`, `fee_rain_surcharge`; `delivery_fee` is the
+   total) and never recalculated. Checkout sends the fee it showed
+   (`expectedFee`); if it changed meanwhile the order is refused (409).
 5. Reserve stock (`inventory_movements` `sale`), hide sold-out items, notify
    the cafeteria and customer, assign a daily **pickup token**, and for
    delivery orders a 4-digit **handover code** only the customer sees.
@@ -329,17 +365,21 @@ in phpMyAdmin).
 | Event | Ledger effect |
 | --- | --- |
 | Online order paid | customer wallet (or card, external) -> platform |
-| Order delivered | platform -> cafeteria (food subtotal), cafeteria -> platform (commission, default 10%), platform -> rider wallet (rider fee) |
-| Cash order delivered | the cafeteria kept the cash: cafeteria -> platform (the total), then the delivery rows above |
-| Cancel of a paid order | platform -> customer (refund) |
+| Counter payment confirmed (`direct-pay:<order>`) | the cafeteria holds the cash: cafeteria -> platform (the food total) |
+| Order delivered (`deliver:<order>`) | platform -> cafeteria (food total), cafeteria -> platform (commission, off by default: `commission_enabled`). The rider fee is cash from customer to rider and is not booked |
+| Cash pickup collected | the cafeteria kept the cash: cafeteria -> platform (the total), then the delivery rows above |
+| Cancel (`cancel:<order>`) | platform -> customer wallet (wallet refund) or card (external, pending until sent); platform -> cafeteria (the 50% it keeps); customer wallet or cafeteria -> rider wallet (rider compensation) |
+| Cash refund handed back (`direct-refund:<refund>`) | platform -> cafeteria (the cash it gave back) |
 | Settlement | platform pays the cafeteria by bank transfer (external) |
 | Rider payout | request, admin approves, wallet -> bank (external) |
 
 ### 6.4 Payments
 
-`payments.py` supports two gateways chosen by `PAYMENT_GATEWAY`:
+`payments.py` supports two gateways chosen by `PAYMENT_GATEWAY`; the default
+is `unavailable`, which refuses card payments and wallet top-ups (and so
+cash delivery, whose wallet guarantee needs top-ups):
 
-- `simulated` (default): card orders and top-ups are marked paid at once and
+- `simulated` (tests only): card orders and top-ups are marked paid at once and
   still get a `payments` row. Nothing is charged.
 - `payhere`: the API answers `pending` with a signed checkout form
   (`hash = MD5(merchant_id + order_id + amount + currency + MD5(secret))`),
@@ -471,8 +511,8 @@ version control and CI.
 | Courier matching "based on location and availability" | Partly. Matching uses availability (online, approved, one active job); location is not used. |
 | Mobile application | Not built. The web app is responsive and works in phone browsers; it is not an installable PWA or native app. |
 | Live deployment (Vercel + Render/AWS) | Not done. The system runs locally; nothing is deployed. |
-| Real card payments | Implemented for PayHere but not exercised against the live sandbox; the default is simulated. |
+| Real card payments | Implemented for PayHere but not exercised against the live sandbox; the default is `unavailable` (card payments, top-ups and cash delivery off). |
 | Real emails | Need an SMTP server (`SMTP_*`); otherwise emails are printed in the API log. |
 | Production server | `python app.py` is Flask's development server. Server-Sent Events need a threaded server (for example waitress or gunicorn with threads) in production. |
-| Frontend automated tests | None yet; the frontend is checked by TypeScript, ESLint and a production build. |
+| Frontend automated tests | Unit tests for the money helpers (`npm test`, `tests/frontend/`); screens are checked by TypeScript, ESLint and a production build. |
 | `my-react-app/` | An unused Vite starter left in the repository; it is not part of the app. |
