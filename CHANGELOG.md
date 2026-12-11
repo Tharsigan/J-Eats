@@ -10,6 +10,45 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Approved business rules (owner's decisions, 11 Dec 2026; replace D4 and parts of D1 and PR #33)
+Recorded here before they are built, phase by phase. Until each phase ships, the app keeps its
+current behaviour.
+- R1 Every delivery order, whatever the payment method, reserves its rider fee (the fee saved on the
+  order, rain rate included) in the customer's wallet until 24 hours after delivery. Reserved money
+  can't be spent. The guarantee is never waived, including while online payments are off.
+- R2 Customers can top up their wallet in cash at an authorised cafeteria counter. Staff record the
+  exact amount and receipt against the customer's one-time code, with their own name; every top-up
+  is in the ledger. Rs. 20 to Rs. 5,000 a top-up and Rs. 10,000 a customer a day (Asia/Colombo),
+  admin-editable. Reversed top-ups still count toward the day's limit.
+- R3 Food refunds: 100% if cancelled before the kitchen accepts; after it accepts, a customer-caused
+  cancel refunds 50% and the cafeteria keeps 50%; cafeteria- or system-caused cancels refund 100%.
+- R4 Once a rider has accepted the job, any cancel pays the rider the full saved fee: from the
+  customer's guarantee if the customer caused it, otherwise from the payer an admin chooses (R8):
+  the customer or the cafeteria.
+- R5 Delivery jobs open when the kitchen accepts the order.
+- R6 Customers can't cancel a cash-delivery order once the cafeteria has verified its payment.
+- R7 Cash-delivery orders must be placed at least 60 minutes before the delivery slot, and the
+  cafeteria must verify the full food payment at least 30 minutes before it; an order still unverified
+  at that deadline is cancelled automatically. The kitchen can't accept it until payment is verified.
+  The same rules apply when an unverified order is rescheduled. Times are Asia/Colombo (for a 2:00 PM
+  slot: order by 1:00 PM, verified by 1:30 PM). Orders placed before this change keep their deadline.
+- R8 J Eats never pays a rider from money it doesn't hold. The chosen payer, reason, amount and admin
+  are recorded; compensation is paid only when the money moves, otherwise a pending claim is opened.
+- R9 Non-academic staff keep a fixed, admin-editable rate; no rider-chosen fees.
+- R10 Card refunds are recorded as owed until the gateway refund is confirmed; failed refunds stay
+  owed, and only a failed card refund may be sent to the wallet instead.
+- R11 Existing records and orders placed earlier keep their behaviour.
+- U10 The kitchen must accept within 20 minutes of the order becoming acceptable (payment, or for a
+  scheduled order the time it becomes eligible), and never later than the slot. Cash-delivery orders
+  verified before this change keep the slot as their deadline.
+
+### Added (payment rules, phase 1: schema, 11 Dec 2026)
+- Migration 018 adds the structure the rules above need: the guarantee, cash-delivery deadline and
+  kitchen deadline saved on each order; idempotent checkout requests; counter top-up codes and staff
+  confirmations; top-up limits; the payer an admin chose for rider compensation; settlement
+  direction (to or from a cafeteria); and how a refund was settled. Nothing uses them yet. No
+  balance, ledger row or order is changed, and earlier orders keep their wallet hold exactly.
+
 ### Added (delivery pricing and rider reports, plan revision 4, 11 Dec 2026)
 - Admins edit the delivery fee for each customer category, normal and rainy (System Settings), in
   whole rupees with normal ≤ rainy ≤ Rs. 100. The starting rates are today's: student 20/30,
