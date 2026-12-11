@@ -4,7 +4,14 @@ import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { advanceOrder, incomingOrders, rejectOrder } from "@/lib/api/cafeteria";
+import {
+  advanceOrder,
+  cashRefundReturned,
+  incomingOrders,
+  rejectCounterPayment,
+  rejectOrder,
+  verifyCounterPayment,
+} from "@/lib/api/cafeteria";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
 import { formatRs, formatWhen, timeAgo } from "@/lib/utils";
@@ -29,11 +36,51 @@ function prepWaitLabel(o: Order): string | null {
 }
 
 function primaryAction(o: Order): string | null {
+  if (o.status === "placed" && o.counterPayment?.status === "awaiting") return null;
   if (o.status === "placed") return "Accept order";
   if (o.status === "accepted") return "Start preparing";
   if (o.status === "preparing") return "Mark ready";
   if (o.status === "ready" && o.fulfillment === "pickup") return "Mark collected";
   return null;
+}
+
+const clock = (iso?: string) =>
+  iso ? new Date(iso).toLocaleString("en-GB", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" }) : "";
+
+/** Cash delivery: the customer pays the whole food bill at this counter before the kitchen starts. */
+function CounterPayment({ o, busy, run }: { o: Order; busy: string | null; run: ReturnType<typeof useAction>["run"] }) {
+  const [receipt, setReceipt] = useState("");
+  const [amount, setAmount] = useState(String(o.total));
+  const [why, setWhy] = useState("Customer did not pay at the counter");
+  const cp = o.counterPayment;
+  if (!cp || cp.status !== "awaiting" || o.status !== "placed") return null;
+  const late = cp.payBy ? Date.parse(cp.payBy) < new Date().getTime() : false;
+  return (
+    <div className="rounded-xl border border-line p-3 text-sm">
+      <p className="font-semibold">Waiting for the food payment at your counter: {formatRs(cp.amount)}</p>
+      <p className="text-muted">
+        Take the full amount in cash and record the receipt {cp.payBy ? `by ${clock(cp.payBy)}` : ""}. The rider will collect only
+        the delivery fee. Unconfirmed orders are cancelled an hour before the slot.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input className="field h-9 w-40" placeholder="Receipt number" value={receipt} onChange={(e) => setReceipt(e.target.value)} aria-label="Receipt number" />
+        <input className="field h-9 w-28" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount received" />
+        <Button
+          size="sm"
+          disabled={busy === `p${o.id}` || late || receipt.trim().length < 3}
+          onClick={() => void run(`p${o.id}`, () => verifyCounterPayment(o.id, receipt, Number(amount)), `${o.id}: payment confirmed. You can accept it now.`)}
+        >
+          Confirm payment
+        </Button>
+        <input className="field h-9 w-56" value={why} onChange={(e) => setWhy(e.target.value)} aria-label="Reason for rejecting" />
+        <Button size="sm" variant="danger" disabled={busy === `x${o.id}`}
+          onClick={() => void run(`x${o.id}`, () => rejectCounterPayment(o.id, why), `${o.id} cancelled: payment not received.`)}>
+          Not paid
+        </Button>
+      </div>
+      {late && <p className="mt-1 text-danger">Too late to confirm: the hour before the slot has started.</p>}
+    </div>
+  );
 }
 
 export default function CafeteriaOrdersPage() {
@@ -82,7 +129,11 @@ export default function CafeteriaOrdersPage() {
                 </p>
                 <p className="text-sm text-muted">
                   {o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")} · {o.payment}
-                  {o.paymentStatus === "pending" ? " (collect cash)" : ""}
+                  {o.counterPayment?.status === "verified"
+                    ? ` (paid at your counter, receipt ${o.counterPayment.receipt})`
+                    : o.counterPayment
+                      ? ""
+                      : o.paymentStatus === "pending" ? " (collect cash)" : ""}
                 </p>
                 <p className="text-xs text-muted capitalize">
                   {o.fulfillment}
@@ -96,12 +147,29 @@ export default function CafeteriaOrdersPage() {
                 )}
                 {o.notes && <p className="text-xs font-semibold">Note: {o.notes}</p>}
                 {o.cancelReason && <p className="text-xs text-danger">Cancelled: {o.cancelReason}</p>}
+                {(o.settlement?.cafeteriaKept ?? 0) > 0 && (
+                  <p className="text-xs text-muted">You keep {formatRs(o.settlement!.cafeteriaKept)} (50% of the food): the customer cancelled after you accepted.</p>
+                )}
               </div>
               <div className="text-right">
                 <OrderStatusBadge status={o.status} />
                 <p className="mt-2 font-semibold">{formatRs(o.total)}</p>
               </div>
             </div>
+            <CounterPayment o={o} busy={busy} run={run} />
+            {o.refunds
+              ?.filter((r) => r.source === "cafeteria_direct" && r.status === "pending")
+              .map((r) => (
+                <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-3 text-sm">
+                  <span>
+                    Give the customer <strong>{formatRs(r.amount)}</strong> back in cash (they paid at your counter).
+                  </span>
+                  <Button size="sm" disabled={busy === r.id}
+                    onClick={() => void run(r.id, () => cashRefundReturned(r.id), `${o.id}: cash refund recorded.`)}>
+                    Cash handed back
+                  </Button>
+                </div>
+              ))}
             <div className="flex flex-wrap items-center gap-2">
               {action && (
                 <Button
@@ -126,7 +194,7 @@ export default function CafeteriaOrdersPage() {
                       variant="danger"
                       disabled={busy === `r${o.id}`}
                       onClick={() =>
-                        void run(`r${o.id}`, () => rejectOrder(o.id, reason), `${o.id} rejected and refunded.`).then(() => setRejecting(null))
+                        void run(`r${o.id}`, () => rejectOrder(o.id, reason), `${o.id} rejected. Any payment is refunded in full.`).then(() => setRejecting(null))
                       }
                     >
                       Confirm reject

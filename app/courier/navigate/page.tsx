@@ -62,7 +62,8 @@ export default function NavigatePage() {
         {order && (
           <p className="mt-1 text-sm text-muted">
             For {order.customerName} · {order.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
-            {order.payment === "cash" ? ` · collect ${formatRs(order.total)} cash` : " · prepaid"}
+            {` · food ${formatRs(order.total)} ${order.paymentStatus === "paid" ? "already paid: don't collect it" : "not paid yet"}`}
+            {order.riderFeeCash && order.deliveryFee ? ` · collect only your ${formatRs(order.deliveryFee)} fee` : ""}
           </p>
         )}
         {order?.notes && <p className="mt-1 text-sm font-semibold">Note: {order.notes}</p>}

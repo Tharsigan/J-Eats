@@ -78,7 +78,13 @@ export default function JobsPage() {
           </div>
           <div className="text-right">
             <p className="font-bold text-brand">{formatRs(j.payout)}</p>
-            {j.cashFee && <p className="text-xs text-muted">cash from the customer</p>}
+            {j.cashFee && <p className="text-xs text-muted">your fee, in cash from the customer</p>}
+            {j.foodAmount !== undefined && (
+              <p className="text-xs text-muted">
+                Food {formatRs(j.foodAmount)} · {j.foodPaid ? "paid, don't collect" : "not paid yet"}
+              </p>
+            )}
+            {!!j.compensation && <p className="text-xs font-semibold">Paid {formatRs(j.compensation)} for the cancel</p>}
           </div>
           {j.status === "open" ? (
             <div className="flex gap-2">
