@@ -10,6 +10,17 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (eight demo canteens, 11 Dec 2026)
+- Migration 019 adds `vendors.archived_at`: a retired cafeteria is hidden from the cafeteria list,
+  the menu, related items and Joe, but its orders, payments and ledger rows are kept.
+- `backend/demo_canteens.py` sets up Open Canteen, Raahula Canteen, Aluth Kalekade Canteen, Gym
+  Canteen, Sky Canteen, Walla Canteen, Suziko and Green Cafe Canteen: one cafeteria account each
+  (username such as `opencanteen`, password `demo123`, Werkzeug hash), 100 menu items with prices in
+  LKR and bundled food photos (`public/images/menu/`). It retires every other cafeteria and suspends
+  its sign-in (kept while it still has open orders). Safe to run again; never writes a money table.
+- Food filters gain Kottu, South Indian and Buns; the cafeteria's new-item form offers the new
+  categories.
+
 ### Approved business rules (owner's decisions, 11 Dec 2026; replace D4 and parts of D1 and PR #33)
 Recorded here before they are built, phase by phase. Until each phase ships, the app keeps its
 current behaviour.

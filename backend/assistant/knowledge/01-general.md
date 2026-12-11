@@ -20,7 +20,7 @@ There are four kinds of accounts:
 - Administrators: J-Eats staff who approve new accounts, manage users, settings, finances and reports.
 
 ## The cafeterias
-The demo data has five cafeterias: Central Canteen, Faculty Café, The Burger Lab, Slice Society and Green Bowl Café. The real list, opening state and closing times always come from the app, not from this text.
+The demo has eight canteens: Open Canteen, Raahula Canteen, Aluth Kalekade Canteen, Gym Canteen, Sky Canteen, Walla Canteen, Suziko and Green Cafe Canteen. The real list, opening state and closing times always come from the app, not from this text.
 
 ## What J-Eats does not have yet
 - No live GPS tracking or real map of the rider. The campus map is a simple drawing of campus locations.
