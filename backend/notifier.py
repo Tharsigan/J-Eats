@@ -69,6 +69,7 @@ TYPES: dict[str, str] = {
     # customer orders
     "order_confirmed": "orders", "order_update": "orders", "order_cancelled": "orders", "order_declined": "orders",
     "rider_assigned": "orders", "order_on_the_way": "orders", "order_delivered": "orders",
+    "delivery_problem": "orders",  # the rider can't complete the delivery (customer side of a report)
     "finding_rider": "orders", "preorder_reminder": "orders",
     # customer money
     "payment_pending": "payments", "payment_received": "payments", "payment_failed": "payments",
@@ -90,6 +91,8 @@ TYPES: dict[str, str] = {
     # admins
     "application_new": "admin", "payout_request": "admin", "refund_to_send": "admin", "handover_locked": "admin",
     "assistant_alert": "admin",
+    "delivery_problem_report": "admin",  # a rider reported a delivery problem
+    "delivery_problem_resolved": "deliveries",  # the admin's answer to the rider
     "event_submitted": "admin",
     # campus events (stall and movie registrations)
     "event_received": "events", "event_approved": "events", "event_rejected": "events",

@@ -62,14 +62,21 @@ def test_only_the_own_cafeteria_verifies_once_for_the_full_amount(client, custom
                        headers=customer_headers).status_code == 403
     assert verify(client, caf, o["id"], receipt="R").status_code == 400
     res = verify(client, caf, o["id"], amount=1000)
-    assert res.status_code == 400 and "full amount" in res.get_json()["error"]
+    assert res.status_code == 400 and "Enter exactly" in res.get_json()["error"]
+    # Exact amount only (revision 4, A1): more than the bill is refused too, and nothing is written.
+    for wrong in (1100.01, 1099.99, 5000):
+        res = verify(client, caf, o["id"], amount=wrong)
+        assert res.status_code == 400 and "Enter exactly" in res.get_json()["error"], wrong
+    assert sql("SELECT status FROM payments WHERE ref=%s", (o["paymentRef"],)) == [{"status": "pending"}]
+    assert not sql("SELECT 1 FROM journal_entries WHERE order_id=%s", (o["id"],))
     res = verify(client, caf, o["id"])
     assert res.status_code == 200
     body_ = res.get_json()
     assert body_["paymentStatus"] == "paid" and body_["counterPayment"]["status"] == "verified"
     assert body_["counterPayment"]["receipt"] == "R-2001"
-    pay = sql("SELECT status, receipt_ref, verified_by, verified_at FROM payments WHERE ref=%s", (o["paymentRef"],))[0]
+    pay = sql("SELECT status, amount, receipt_ref, verified_by, verified_at FROM payments WHERE ref=%s", (o["paymentRef"],))[0]
     assert pay["status"] == "paid" and pay["receipt_ref"] == "R-2001" and pay["verified_by"] and pay["verified_at"]
+    assert pay["amount"] == 1100  # the payment row, the journal and the order agree
     assert verify(client, caf, o["id"]).status_code == 409  # never twice
     keys = [r["idempotency_key"] for r in sql("SELECT idempotency_key FROM journal_entries WHERE order_id=%s", (o["id"],))]
     assert keys == [f"direct-pay:{o['id']}"]

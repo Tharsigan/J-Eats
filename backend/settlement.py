@@ -289,10 +289,16 @@ def create_direct_payment(tx, *, ref: str, user_id: str, vendor_id: str, amount)
     )
 
 
-def verify_direct_payment(tx, order: dict, pay: dict, staff: dict, receipt_ref: str) -> None:
+def verify_direct_payment(tx, order: dict, pay: dict, staff: dict, receipt_ref: str, amount) -> None:
     """Cafeteria staff confirm the customer paid the whole food bill at their counter. The cafeteria
     keeps the cash, so it is booked like a cash sale now (it used to be at delivery): J Eats records the
-    sale and the cafeteria's balance goes down by the cash it already holds."""
+    sale and the cafeteria's balance goes down by the cash it already holds.
+
+    `amount` is what staff entered. It must equal the food total and the pending payment exactly, so
+    the payment row, the journal and the order always agree (plan revision 4, A1)."""
+    amount = finance.dec(amount)
+    if amount != finance.dec(order["total"]) or amount != finance.dec(pay["amount"]):
+        raise ValueError(f"counter payment {amount} does not match the food total {order['total']}")
     now = utcnow()
     tx.execute("""UPDATE payments SET status = 'paid', receipt_ref = %s, verified_by = %s, verified_at = %s, paid_at = %s,
                   status_message = 'Paid at the cafeteria counter' WHERE id = %s""",

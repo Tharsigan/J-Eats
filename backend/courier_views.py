@@ -5,7 +5,7 @@ from routes/ or assistant/.
 """
 from datetime import datetime, time, timedelta, timezone
 
-from common import local_now, money
+from common import has_column, local_now, money
 from db import query, query_one
 from order_views import orders_json
 from serializers import iso
@@ -24,6 +24,13 @@ def jobs_json(rows: list[dict], q=query) -> list[dict]:
     orders = {o["id"]: o for o in orders_json(q(f"SELECT * FROM orders WHERE id IN ({omarks})", order_ids), q)}
     claims = {c["order_id"]: c["status"] for c in
               q(f"SELECT order_id, status FROM rider_fee_claims WHERE order_id IN ({omarks})", order_ids)}
+    problems: dict[str, dict] = {}
+    if has_column("delivery_problems", "reason"):
+        jmarks = ", ".join(["%s"] * len(ids))
+        for p in q(f"""SELECT job_id, reason, note, status, resolve_note FROM delivery_problems
+                       WHERE job_id IN ({jmarks}) ORDER BY created_at""", tuple(ids)):
+            problems[p["job_id"]] = {"reason": p["reason"], "note": p["note"], "status": p["status"],
+                                     "answer": p["resolve_note"]}  # the latest report per job
     out = []
     for r in rows:
         order = orders.get(r["order_id"])
@@ -44,6 +51,8 @@ def jobs_json(rows: list[dict], q=query) -> list[dict]:
             # The customer pays this job's fee to the rider in cash (orders from 11 Dec 2026).
             "cashFee": bool(order and order.get("riderFeeCash")),
             "feeClaim": claims.get(r["order_id"]),
+            # The rider's latest delivery-problem report on this job and the admin's answer (or null).
+            "problem": problems.get(r["id"]),
             # The rider never collects food money: the food is paid online, from the wallet or at the
             # cafeteria counter before delivery. These say so on the job card.
             "foodAmount": order["total"] if order else None,

@@ -71,12 +71,13 @@ def test_fee_by_category_and_weather(client, admin_headers, sql, who, sub, norma
     assert sql("SELECT delivery_fee FROM orders WHERE id=%s", (o["id"],))[0]["delivery_fee"] == rainy
 
 
-def test_non_academic_fee_and_the_60_rupee_ceiling():
+def test_non_academic_fee_and_the_fee_ceiling():
     import rider_fee
     assert rider_fee.fee_for({"customer_sub_role": "non-academic"}, {"weather_mode": "normal"}) == 10
     assert rider_fee.fee_for({"customer_sub_role": "non-academic"}, {"weather_mode": "rainy"}) == 30
     assert rider_fee.fee_for({"customer_sub_role": None}, {}) == 20  # no category recorded: student row
-    assert max(r for pair in rider_fee.FEES.values() for r in pair) == rider_fee.MAX_FEE == 60
+    assert max(r for pair in rider_fee.FEES.values() for r in pair) == 60  # starting rates
+    assert rider_fee.MAX_FEE == 100  # the most an admin may set (migration 017)
 
 
 def test_admin_switches_the_weather(client, admin_headers, customer_headers):

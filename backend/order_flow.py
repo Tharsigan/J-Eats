@@ -20,7 +20,7 @@ import finance
 import rider_fee
 import notifier
 import settlement
-from common import local_now, new_id, notify, rs, settings, utcnow
+from common import has_column, local_now, new_id, notify, rs, settings, utcnow
 from inventory import move_stock
 
 SYSTEM = {"id": None, "role": "system", "name": "J Eats"}
@@ -175,6 +175,14 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
             tx.execute("UPDATE orders SET rider_fee_hold_until = %s WHERE id = %s",
                        (now + rider_fee.CLAIM_WINDOW, order["id"]))
 
+    if target in ("cancelled", "delivered") and has_column("delivery_problems", "reason"):
+        # An open rider problem report ends with the order: answered by the cancel or by the delivery.
+        tx.execute("""UPDATE delivery_problems SET status = %s, resolved_by = %s, resolved_at = %s,
+                        resolve_note = COALESCE(resolve_note, %s)
+                      WHERE order_id = %s AND status = 'open'""",
+                   ("cancelled" if target == "cancelled" else "resolved",
+                    actor["id"] if actor.get("role") == "admin" else None, now,
+                    f"Order {target}" + (f": {cancel_reason}" if target == "cancelled" else ""), order["id"]))
     tx.execute(
         "UPDATE orders SET status = %s, payment_status = %s, cancel_reason = %s WHERE id = %s",
         (target, payment_status, cancel_reason, order["id"]),
