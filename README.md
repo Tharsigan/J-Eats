@@ -144,8 +144,11 @@ It adds Open Canteen, Raahula Canteen, Aluth Kalekade Canteen, Gym Canteen,
 Sky Canteen, Walla Canteen, Suziko, Green Cafe Canteen, StartupHub Grind Cafe
 and Hela Bojuna Canteen with their accounts,
 menus and food photos (`public/images/menu/`, credits in
-`public/images/menu/CREDITS.md`), and retires every other cafeteria: hidden
-from customers, its account suspended, its orders and money history kept.
+`public/images/menu/CREDITS.md`), and retires the old demo cafeterias from
+`seed.sql` (and leftover "E2E Cafe" test cafeterias): hidden from customers,
+its account suspended, its orders and money history kept. Cafeterias an admin
+approves are never hidden: they appear in Explore Food straight away and
+customers can order once the cafeteria adds menu items.
 
 ## Demo walkthrough
 

@@ -258,3 +258,72 @@ def test_first_real_review_replaces_the_demo_rating(client, setup, customer_head
     assert res.status_code == 201, res.get_json()
     item = client.get("/api/menu/m_open_rolls").get_json()
     assert (item["rating"], item["reviewCount"]) == (3.0, 1)
+
+
+def _add_cafeteria(sql, vid, name, uid, mail, archived=False):
+    """A cafeteria as an admin approval creates it: a vendor listing, one menu item and its sign-in."""
+    sql("INSERT INTO vendors (id, name, location, distance_km, open_now, opens_at, closes_at, queue_length, archived_at) "
+        "VALUES (%s, %s, 'University campus', 0.5, %s, '6:00 AM', '8:00 PM', 0, %s)",
+        (vid, name, not archived, "2026-12-12 01:00:00" if archived else None))
+    sql("INSERT INTO menu_items (id, vendor_id, name, slug, category, description, price, rating, review_count, "
+        "prep_min, prep_max, stock, max_per_order, available) VALUES (%s, %s, 'Kiribath', %s, 'Breakfast', 'Milk rice.', "
+        "120, 0, 0, 5, 8, 20, 4, %s)", (f"m_{vid}", vid, f"{vid}-kiribath", not archived))
+    pw = sql("SELECT password_hash FROM users WHERE id = 'u_cus'")[0]["password_hash"]
+    sql("INSERT INTO users (id, name, email, password_hash, role, verification_status, status, vendor_id) "
+        "VALUES (%s, %s, %s, %s, 'cafeteria', 'approved', %s, %s)",
+        (uid, name, mail, pw, "suspended" if archived else "active", vid))
+
+
+def test_cafeterias_an_admin_approved_stay_visible(app, client, sql):
+    from db import transaction
+
+    _add_cafeteria(sql, "v_new_admin", "Library Kade", "u_caf_new_admin", "library.kade@sjp.ac.lk")
+    _add_cafeteria(sql, "v_e2e_test", "E2E Cafe 123", "u_caf_e2e_test", "e2e.cafeteria.123@example.com")
+    with app.app_context():
+        with transaction() as tx:
+            report = demo.apply(tx, log=lambda _m: None)
+    assert "Library Kade" not in report["retired"] and "E2E Cafe 123" in report["retired"]
+    names = {v["name"] for v in client.get("/api/vendors").get_json()}
+    assert names == TEN | {"Library Kade"}
+    menu = client.get("/api/menu?vendor=v_new_admin").get_json()
+    assert [m["name"] for m in menu] == ["Kiribath"]  # customers can see and order its food
+    assert login(client, "cafeteria", "library.kade@sjp.ac.lk").status_code == 200
+    with app.app_context():
+        assert demo.check(lambda s, p=None: sql(s, p)) == []
+
+
+def test_a_cafeteria_hidden_by_the_old_script_comes_back(app, client, sql):
+    from db import transaction
+
+    _add_cafeteria(sql, "v_lawn_old", "Faculty Lawn Stall", "u_caf_lawn_old", "lawn.old@sjp.ac.lk", archived=True)
+    with app.app_context():
+        with transaction() as tx:
+            report = demo.apply(tx, log=lambda _m: None)
+    assert report["restored"] == ["Faculty Lawn Stall"]
+    assert "Faculty Lawn Stall" in {v["name"] for v in client.get("/api/vendors").get_json()}
+    assert [m["name"] for m in client.get("/api/menu?vendor=v_lawn_old").get_json()] == ["Kiribath"]
+    assert login(client, "cafeteria", "lawn.old@sjp.ac.lk").status_code == 200
+
+
+def test_admin_approved_cafeteria_reaches_explore_food_and_survives_setup(app, client, setup, admin_headers):
+    """The whole path: an admin approves a cafeteria, it adds a meal, customers see it,
+    and running the demo setup again does not hide it."""
+    from db import transaction
+
+    assert client.post("/api/admin/approvals/app_caf_1", json={"status": "approved"},
+                       headers=admin_headers).status_code == 200
+    vendors = {v["name"]: v for v in client.get("/api/vendors").get_json()}
+    assert "Faculty Lawn Stall" in vendors  # listed in the canteen picker straight away
+    vid = vendors["Faculty Lawn Stall"]["id"]
+    caf = _auth(client, "lawn.stall@sjp.ac.lk")
+    res = client.post("/api/cafeteria/menu", headers=caf, json={
+        "name": "Kiribath", "category": "Breakfast", "description": "Milk rice with lunu miris.",
+        "price": 150, "stock": 20})
+    assert res.status_code in (200, 201), res.get_json()
+    assert [m["name"] for m in client.get(f"/api/menu?vendor={vid}").get_json()] == ["Kiribath"]
+    with app.app_context():
+        with transaction() as tx:
+            again = demo.apply(tx, log=lambda _m: None)
+    assert "Faculty Lawn Stall" not in again["retired"]
+    assert "Faculty Lawn Stall" in {v["name"] for v in client.get("/api/vendors").get_json()}
+    assert [m["name"] for m in client.get(f"/api/menu?vendor={vid}").get_json()] == ["Kiribath"]

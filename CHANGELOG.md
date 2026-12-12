@@ -10,6 +10,11 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Fixed (admin-approved cafeterias, 12 Dec 2026)
+- `demo_canteens.py` no longer hides cafeterias an admin approved. It only retires the five old
+  demo cafeterias from `seed.sql` and leftover "E2E Cafe" test cafeterias. Running it again brings
+  back any admin-approved cafeteria an earlier run hid (listing, menu items and sign-in).
+
 ### Added (two more demo canteens, 12 Dec 2026)
 - `demo_canteens.py` adds StartupHub Grind Cafe (`grindcafe`) and Hela Bojuna Canteen
   (`helabojuna`), password `demo123`. Grind Cafe has Suziko's buns, sandwiches, ice cream, rolls and
