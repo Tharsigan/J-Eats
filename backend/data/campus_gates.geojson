@@ -1,0 +1,56 @@
+{
+ "type": "FeatureCollection",
+ "metadata": {
+  "attribution": "\u00a9 OpenStreetMap contributors via Overture"
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.9057848,
+     6.8529159
+    ]
+   },
+   "properties": {
+    "id": "a97dd9e0-a291-340f-9da2-c48aa98a6c23",
+    "name": null,
+    "hours": null,
+    "status": "verified position (OSM); opening hours not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.9061172,
+     6.8535639
+    ]
+   },
+   "properties": {
+    "id": "a4e955b6-d628-3ed6-8d43-53eef5bde32f",
+    "name": null,
+    "hours": null,
+    "status": "verified position (OSM); opening hours not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.9061353,
+     6.8536221
+    ]
+   },
+   "properties": {
+    "id": "7878002b-f4f1-3cda-92eb-75b6f43daea1",
+    "name": "Main Gate Entrance",
+    "hours": null,
+    "status": "verified position (OSM); opening hours not verified"
+   }
+  }
+ ]
+}

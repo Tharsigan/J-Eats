@@ -1,0 +1,84 @@
+{
+ "type": "FeatureCollection",
+ "metadata": {
+  "status": "derived",
+  "verification": "Location not verified",
+  "method": "Convex hull of every campus place (verified OSM features and georeferenced map estimates) buffered by ~44 m. OpenStreetMap/Overture has no university boundary polygon for this campus. Used only to hide off-campus rider positions (it errs on the large side); replace with the official boundary when available.",
+  "attribution": "Derived from \u00a9 OpenStreetMap contributors data and the J-Eats campus map"
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       79.90317411104262,
+       6.851194825110791
+      ],
+      [
+       79.90208390676474,
+       6.8512233890932395
+      ],
+      [
+       79.89902002070752,
+       6.851682934262232
+      ],
+      [
+       79.89877662013244,
+       6.851860901104822
+      ],
+      [
+       79.89872663198634,
+       6.852158251440725
+      ],
+      [
+       79.89889846079511,
+       6.852406023306539
+      ],
+      [
+       79.90339047098325,
+       6.8553338930007435
+      ],
+      [
+       79.90516386740266,
+       6.855516541046567
+      ],
+      [
+       79.90539388856769,
+       6.8554667515864445
+      ],
+      [
+       79.90649794108445,
+       6.853798544616438
+      ],
+      [
+       79.90649561515569,
+       6.85325301906781
+      ],
+      [
+       79.90613915905638,
+       6.852664386227789
+      ],
+      [
+       79.90526649787623,
+       6.8517435925766845
+      ],
+      [
+       79.90496311104262,
+       6.85159882511079
+      ],
+      [
+       79.90317411104262,
+       6.851194825110791
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "name": "University of Sri Jayewardenepura (approximate)"
+   }
+  }
+ ]
+}
