@@ -1,0 +1,1297 @@
+{
+ "type": "FeatureCollection",
+ "name": "jeats_campus_places",
+ "metadata": {
+  "generated": "2026-12-12",
+  "method": "Affine georeference of the original campus map (2000x1414 px, the frame places.ts uses) fitted to 7 OpenStreetMap building footprints whose names match the map (Main Library, Administration Building, BASHA, Department of Botany, Department of Chemistry, Wimaladharma Building, Sumangala Building). Leave-one-out error RMS 7.4 m, max 13.6 m. Independent checks not used in the fit: Main Gate 22 m, Campus Ground 6 m, Faculty of Applied Sciences POI 16 m; in the science area the map is off by up to ~60 m.",
+  "status_rules": {
+   "verified": "A named OpenStreetMap feature with the same (or same-but-spelling) name lies within 50 m of the georeferenced map position. Geometry is the OSM feature.",
+   "probable": "A candidate exists but the name differs, the only source is a crowd POI, or the distance exceeds 50 m. Geometry null; confirm.",
+   "not_verified": "No reliable reference. Geometry null; the georeferenced estimate is given for on-site confirmation only and must not be used for routing or geofences."
+  },
+  "attribution": "© OpenStreetMap contributors (ODbL), via Overture Maps Foundation release 2026-11-18.0",
+  "pixel_positions_are_not_coordinates": true
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "id": "open-canteen",
+   "geometry": null,
+   "properties": {
+    "id": "open-canteen",
+    "name": "Open Canteen",
+    "category": "canteen",
+    "vendorId": "v_open",
+    "map_px": [
+     1385,
+     821
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.853385,
+     "lng": 79.904241,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Open Canteen",
+     "source": "Overture Maps places 2026-11-18.0 (crowd/business POI)",
+     "lat": 6.85338,
+     "lng": 79.90455,
+     "distance_from_map_estimate_m": 34
+    },
+    "note": "Only a crowd-sourced POI (confidence 0.77), ~34 m from the map position; no OSM building has this name. Confirm the entrance.",
+    "status": "probable",
+    "verification": "Location not verified (probable match, confirm)"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "rahula-canteen",
+   "geometry": null,
+   "properties": {
+    "id": "rahula-canteen",
+    "name": "Rahula Canteen",
+    "category": "canteen",
+    "vendorId": "v_raahula",
+    "map_px": [
+     1181,
+     644
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854462,
+     "lng": 79.903076,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "kale-kade-canteen",
+   "geometry": null,
+   "properties": {
+    "id": "kale-kade-canteen",
+    "name": "Kale Kade Canteen",
+    "category": "canteen",
+    "vendorId": "v_aluth",
+    "map_px": [
+     1060,
+     852
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.853233,
+     "lng": 79.902358,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "gym-canteen",
+   "geometry": null,
+   "properties": {
+    "id": "gym-canteen",
+    "name": "Gym Canteen",
+    "category": "canteen",
+    "vendorId": "v_gym",
+    "map_px": [
+     1100,
+     1047
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852065,
+     "lng": 79.902572,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "sky-cafe",
+   "geometry": null,
+   "properties": {
+    "id": "sky-cafe",
+    "name": "Sky Cafe",
+    "category": "canteen",
+    "vendorId": "v_sky",
+    "map_px": [
+     1302,
+     591
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854767,
+     "lng": 79.903781,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "wala-canteen",
+   "geometry": null,
+   "properties": {
+    "id": "wala-canteen",
+    "name": "Wala Canteen",
+    "category": "canteen",
+    "vendorId": "v_walla",
+    "map_px": [
+     1514,
+     596
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854716,
+     "lng": 79.905007,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Applied canteen",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85466,
+     "lng": 79.90499,
+     "distance_from_map_estimate_m": 6
+    },
+    "note": "Map position is 6 m from an OSM building named 'Applied canteen'. Confirm that Wala Canteen is the canteen OSM calls 'Applied canteen'.",
+    "status": "probable",
+    "verification": "Location not verified (probable match, confirm)"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "suziko",
+   "geometry": null,
+   "properties": {
+    "id": "suziko",
+    "name": "Suziko",
+    "category": "canteen",
+    "vendorId": "v_suziko",
+    "map_px": [
+     1389,
+     990
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852376,
+     "lng": 79.90425,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "green-canteen",
+   "geometry": null,
+   "properties": {
+    "id": "green-canteen",
+    "name": "Green Canteen",
+    "category": "canteen",
+    "vendorId": "v_green",
+    "map_px": [
+     1498,
+     1053
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.851989,
+     "lng": 79.904875,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "grind-cafe",
+   "geometry": null,
+   "properties": {
+    "id": "grind-cafe",
+    "name": "Grind Cafe",
+    "category": "canteen",
+    "vendorId": "v_grind",
+    "map_px": [
+     1140,
+     851
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.853231,
+     "lng": 79.902821,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "hela-bojuna",
+   "geometry": null,
+   "properties": {
+    "id": "hela-bojuna",
+    "name": "Hela Bojuna",
+    "category": "canteen",
+    "vendorId": "v_hela",
+    "map_px": [
+     1464,
+     985
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852399,
+     "lng": 79.904684,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "main-gate",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90614,
+     6.85362
+    ]
+   },
+   "properties": {
+    "id": "main-gate",
+    "name": "Main Gate",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1712,
+     809
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.853424,
+     "lng": 79.906134,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Main Gate Entrance",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0) barrier=gate",
+     "lat": 6.85362,
+     "lng": 79.90614,
+     "distance_from_map_estimate_m": 22
+    },
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "applied-science",
+   "geometry": null,
+   "properties": {
+    "id": "applied-science",
+    "name": "Applied Science Building",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1266,
+     556
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854979,
+     "lng": 79.903575,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "New Faculty Complex",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0) + Overture Maps places 2026-11-18.0 (crowd/business POI)",
+     "lat": 6.85493,
+     "lng": 79.90365,
+     "distance_from_map_estimate_m": 10
+    },
+    "note": "Map position falls in OSM 'New Faculty Complex' (10 m) and 16 m from the POI 'Faculty of Applied Sciences', but a different OSM building is named 'Faculty of Applied Science' (~150 m east). Confirm which building the map means.",
+    "status": "probable",
+    "verification": "Location not verified (probable match, confirm)"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "zoology",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90449,
+     6.85493
+    ]
+   },
+   "properties": {
+    "id": "zoology",
+    "name": "Department of Zoology",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1495,
+     554
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854968,
+     "lng": 79.904901,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Department of Zoology",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85493,
+     "lng": 79.90449,
+     "distance_from_map_estimate_m": 46
+    },
+    "note": "The illustrated map places it ~46 m east of the OSM footprint; the OSM building is used.",
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "chemistry",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90519,
+     6.8551
+    ]
+   },
+   "properties": {
+    "id": "chemistry",
+    "name": "Department of Chemistry",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1546,
+     528
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.855118,
+     "lng": 79.905198,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Department of Chemistry",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.8551,
+     "lng": 79.90519,
+     "distance_from_map_estimate_m": 2
+    },
+    "leave_one_out_error_m": 4.2,
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "science-auditorium",
+   "geometry": null,
+   "properties": {
+    "id": "science-auditorium",
+    "name": "Science Auditorium",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1370,
+     578
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854837,
+     "lng": 79.904175,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Science Auditorium",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85509,
+     "lng": 79.90465,
+     "distance_from_map_estimate_m": 59
+    },
+    "note": "OSM building with the same name is ~59 m from the map position, more than the 50 m the georeference can explain. Confirm.",
+    "status": "probable",
+    "verification": "Location not verified (probable match, confirm)"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "botany",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90436,
+     6.85455
+    ]
+   },
+   "properties": {
+    "id": "botany",
+    "name": "Department of Botany",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1403,
+     641
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854458,
+     "lng": 79.904361,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Department of Botany",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85455,
+     "lng": 79.90436,
+     "distance_from_map_estimate_m": 10
+    },
+    "note": "OSM has two buildings named 'Department of Botany'; this is the one the map points at (the other is ~45 m north-west).",
+    "leave_one_out_error_m": 13.6,
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "ehala-wala",
+   "geometry": null,
+   "properties": {
+    "id": "ehala-wala",
+    "name": "Ehala Wala",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1583,
+     610
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854625,
+     "lng": 79.905405,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "sumangala",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90548,
+     6.85412
+    ]
+   },
+   "properties": {
+    "id": "sumangala",
+    "name": "Sumangala Building",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1595,
+     690
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854146,
+     "lng": 79.905468,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Sumangamala Building",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85412,
+     "lng": 79.90548,
+     "distance_from_map_estimate_m": 3
+    },
+    "note": "OSM spells it 'Sumangamala'. An Overture POI named 'Sumangala Building' sits ~106 m north; the OSM footprint agrees with the map, the POI does not.",
+    "leave_one_out_error_m": 4.5,
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "wimaladharma",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90299,
+     6.85389
+    ]
+   },
+   "properties": {
+    "id": "wimaladharma",
+    "name": "Wimaladharma Building",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1168,
+     730
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.85395,
+     "lng": 79.902993,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Wimaladharma Building",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85389,
+     "lng": 79.90299,
+     "distance_from_map_estimate_m": 7
+    },
+    "leave_one_out_error_m": 10.5,
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "cultural-center",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90537,
+     6.85334
+    ]
+   },
+   "properties": {
+    "id": "cultural-center",
+    "name": "Cultural Center",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1629,
+     843
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.85323,
+     "lng": 79.905651,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Cultural Center",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85334,
+     "lng": 79.90537,
+     "distance_from_map_estimate_m": 33
+    },
+    "note": "The illustrated map places it ~33 m east of the OSM footprint; the OSM building is used.",
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "torch",
+   "geometry": null,
+   "properties": {
+    "id": "torch",
+    "name": "Torch",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1630,
+     862
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.853116,
+     "lng": 79.905655,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "cgu",
+   "geometry": null,
+   "properties": {
+    "id": "cgu",
+    "name": "Career Guidance Unit",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1158,
+     831
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.853348,
+     "lng": 79.902927,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "graduate-studies",
+   "geometry": null,
+   "properties": {
+    "id": "graduate-studies",
+    "name": "Faculty of Graduate Studies",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1180,
+     896
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852958,
+     "lng": 79.903048,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "new-fmsc",
+   "geometry": null,
+   "properties": {
+    "id": "new-fmsc",
+    "name": "New FMSC Building",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1246,
+     889
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852993,
+     "lng": 79.903431,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "fmsc",
+   "geometry": null,
+   "properties": {
+    "id": "fmsc",
+    "name": "Faculty of Management Studies and Commerce",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1392,
+     948
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852627,
+     "lng": 79.904271,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Faculty of Management Studies and Commerce",
+     "source": "Overture Maps places 2026-11-18.0 (crowd/business POI)"
+    },
+    "note": "Only a POI, ~54 m from the map position; no OSM footprint has this name.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "main-library",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90528,
+     6.85255
+    ]
+   },
+   "properties": {
+    "id": "main-library",
+    "name": "Main Library",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1565,
+     957
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852556,
+     "lng": 79.905271,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Main Library",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85255,
+     "lng": 79.90528,
+     "distance_from_map_estimate_m": 1
+    },
+    "leave_one_out_error_m": 2.0,
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "administration",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90503,
+     6.85208
+    ]
+   },
+   "properties": {
+    "id": "administration",
+    "name": "Administrative Building",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1527,
+     1038
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852076,
+     "lng": 79.905044,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Administration Building",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85208,
+     "lng": 79.90503,
+     "distance_from_map_estimate_m": 2
+    },
+    "leave_one_out_error_m": 3.4,
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "hadhawila",
+   "geometry": null,
+   "properties": {
+    "id": "hadhawila",
+    "name": "Hadhawila",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1424,
+     1063
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.851937,
+     "lng": 79.904446,
+     "uncertainty_m": 15
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Open Air Arena",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)"
+    },
+    "note": "The map position falls inside the OSM feature 'Open Air Arena'. Confirm whether Hadhawila is the open-air arena.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "medical-centre",
+   "geometry": null,
+   "properties": {
+    "id": "medical-centre",
+    "name": "Medical Centre",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     884,
+     875
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.853113,
+     "lng": 79.901337,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "basha",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.90197,
+     6.85255
+    ]
+   },
+   "properties": {
+    "id": "basha",
+    "name": "Bandaranayake Hall (BASHA)",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     994,
+     970
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852535,
+     "lng": 79.901966,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Bandaranayke Hall BASHA",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)",
+     "lat": 6.85255,
+     "lng": 79.90197,
+     "distance_from_map_estimate_m": 2
+    },
+    "leave_one_out_error_m": 5.8,
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "upper-ground",
+   "geometry": null,
+   "properties": {
+    "id": "upper-ground",
+    "name": "Upper Ground",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     810,
+     1018
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852267,
+     "lng": 79.900897,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "basketball-court",
+   "geometry": null,
+   "properties": {
+    "id": "basketball-court",
+    "name": "Basketball Court",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     964,
+     1054
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852037,
+     "lng": 79.901785,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "volleyball-court",
+   "geometry": null,
+   "properties": {
+    "id": "volleyball-court",
+    "name": "Volleyball Court",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1012,
+     1052
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852044,
+     "lng": 79.902063,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "tennis-court",
+   "geometry": null,
+   "properties": {
+    "id": "tennis-court",
+    "name": "Tennis Court",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1054,
+     1052
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.85204,
+     "lng": 79.902306,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "swimming-pool",
+   "geometry": null,
+   "properties": {
+    "id": "swimming-pool",
+    "name": "Swimming Pool",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1027,
+     1123
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.851619,
+     "lng": 79.902143,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "campus-ground",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     79.89997,
+     6.85222
+    ]
+   },
+   "properties": {
+    "id": "campus-ground",
+    "name": "Sri Jayewardenepura Campus Ground",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     650,
+     1020
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852271,
+     "lng": 79.899971,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Sri Jayewardenepura Campus Ground",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0) pitch",
+     "lat": 6.85222,
+     "lng": 79.89997,
+     "distance_from_map_estimate_m": 6
+    },
+    "status": "verified",
+    "verification": "Verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "faculty-of-computing",
+   "geometry": null,
+   "properties": {
+    "id": "faculty-of-computing",
+    "name": "Faculty of Computing",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1495,
+     672
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.854264,
+     "lng": 79.90489,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Faculty of Humanities and Social Sciences",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)"
+    },
+    "note": "The map position falls inside the OSM building named 'Faculty of Humanities and Social Sciences'. Confirm which is right.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "gymnasium",
+   "geometry": null,
+   "properties": {
+    "id": "gymnasium",
+    "name": "Gymnasium",
+    "category": "building",
+    "vendorId": null,
+    "map_px": [
+     1098,
+     1104
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.851725,
+     "lng": 79.902556,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "piyarathana-hostel",
+   "geometry": null,
+   "properties": {
+    "id": "piyarathana-hostel",
+    "name": "Piyarathana Hostel",
+    "category": "hostel",
+    "vendorId": null,
+    "map_px": [
+     503,
+     1056
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852071,
+     "lng": 79.899117,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "soratha-hostel",
+   "geometry": null,
+   "properties": {
+    "id": "soratha-hostel",
+    "name": "Soratha Girls Hostel",
+    "category": "hostel",
+    "vendorId": null,
+    "map_px": [
+     1197,
+     1056
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.852002,
+     "lng": 79.903133,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "reference_match": {
+     "feature_name": "Soratha Mandiraya",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0)"
+    },
+    "note": "The OSM building 'Soratha Mandiraya' is ~159 m from the map's Soratha Girls Hostel, so it is probably a different building.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "darmapala-hostel",
+   "geometry": null,
+   "properties": {
+    "id": "darmapala-hostel",
+    "name": "Darmapala Girls Hostel",
+    "category": "hostel",
+    "vendorId": null,
+    "map_px": [
+     1190,
+     1126
+    ],
+    "georeferenced_estimate": {
+     "lat": 6.851585,
+     "lng": 79.903086,
+     "uncertainty_m": 60
+    },
+    "entrance": null,
+    "entrance_status": "Location not verified",
+    "note": "No named feature in OpenStreetMap or Overture. The estimate comes only from the georeferenced illustrated map and must be confirmed on site.",
+    "status": "not_verified",
+    "verification": "Location not verified"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "inner-park",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       79.905916,
+       6.853632
+      ],
+      [
+       79.9050888,
+       6.8537195
+      ],
+      [
+       79.9039846,
+       6.8538583
+      ],
+      [
+       79.9033758,
+       6.8538992
+      ],
+      [
+       79.9032799,
+       6.8531768
+      ],
+      [
+       79.9049549,
+       6.8529726
+      ],
+      [
+       79.9058203,
+       6.8529059
+      ],
+      [
+       79.9059479,
+       6.8533673
+      ],
+      [
+       79.9058809,
+       6.8533912
+      ],
+      [
+       79.905916,
+       6.853632
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "inner-park",
+    "name": "Inner Park",
+    "category": "area",
+    "vendorId": null,
+    "status": "verified",
+    "verification": "Verified",
+    "reference_match": {
+     "feature_name": "Inner Park",
+     "source": "OpenStreetMap (via Overture Maps 2026-11-18.0) leisure=park"
+    },
+    "label_point": [
+     79.904611,
+     6.853512
+    ],
+    "note": "Not on the illustrated map's place list (finding N10); label only."
+   }
+  }
+ ]
+}

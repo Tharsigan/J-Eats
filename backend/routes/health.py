@@ -39,3 +39,22 @@ def health_db():
             ),
             503,
         )
+
+
+@bp.get("/health/live")
+def health_live():
+    """GET /api/health/live -> are the background workers running?
+
+    In production they are separate processes (`python background.py`,
+    `python mailer.py`); gunicorn does not start them. Each records a
+    heartbeat after every pass. 503 when one has not run within
+    WORKER_STALE_SECONDS, so an uptime monitor can alert. Shows only times.
+    """
+    import heartbeat
+
+    try:
+        workers = heartbeat.report()
+    except Exception:  # noqa: BLE001 - database down: say so without details
+        return jsonify(status="error", message="Database unavailable"), 503
+    ok = all(w["ok"] for w in workers.values())
+    return jsonify(status="ok" if ok else "degraded", workers=workers), (200 if ok else 503)

@@ -17,8 +17,10 @@ Every minute (BACKGROUND_POLL_SECONDS):
 
 The timings live in platform_settings (admin settings). The jobs run:
 
-* inside the Flask process: a background thread (BACKGROUND_JOBS=true, default)
-* or on their own:  python background.py          (keeps running)
+* inside the Flask process: a background thread, only with `python app.py`
+  (development; BACKGROUND_JOBS=true, default)
+* or on their own:  python background.py          (keeps running; this is how
+                                                    production runs it, see Procfile)
                     python background.py --once   (one pass, e.g. from cron)
 
 A database lock (GET_LOCK) stops two processes running the same pass at once.
@@ -32,6 +34,7 @@ from datetime import datetime, time, timedelta, timezone
 from common import local_now, log_event, notify, notify_vendor, rs, settings, utcnow
 from db import get_db, query, query_one, transaction
 from inventory import move_stock
+import heartbeat
 import settlement
 from order_flow import DEFAULT_SLOT, SYSTEM, FlowError, change_status, due_at  # noqa: F401 (due_at is used by tests too)
 
@@ -221,6 +224,8 @@ def _run(app, stop: threading.Event | None = None) -> None:
         try:
             with app.app_context():
                 result = run_once()
+                if not result.get("skipped"):
+                    heartbeat.beat("background")  # shown by GET /api/health/live
                 if any(result.get(k) for k in ("cancelled", "reopened", "reminded", "openingStock")):
                     log.info("Background jobs: %s", {k: len(v) for k, v in result.items() if isinstance(v, list)})
         except Exception:  # noqa: BLE001 - the worker must survive a database hiccup

@@ -6,7 +6,8 @@ one in the `schema_migrations` table so it runs only once. A fresh install is
 
 ```bash
 cd backend
-mysqldump -h 127.0.0.1 -P 3307 -u root -p j_eats > j_eats_backup.sql   # back up first
+mkdir -p ~/jeats-backups
+mysqldump -h 127.0.0.1 -P 3307 -u root -p j_eats > ~/jeats-backups/j_eats_backup.sql   # back up first, OUTSIDE the repository (dumps hold personal data)
 python migrate.py --status   # applied / failed / pending, changes nothing
 python migrate.py            # apply pending migrations
 ```
@@ -32,6 +33,7 @@ python migrate.py            # apply pending migrations
 | `017_delivery_pricing_problems.sql` | Creates `delivery_fee_rates` (normal and rainy fee per customer category, seeded 20/30, 50/60, 10/30; admins edit them), `pricing_changes` (every rate change and weather switch: admin, old, new, time; seeded with the starting rates), adds the fee parts to `orders` (`fee_category`, `fee_weather`, `fee_normal`, `fee_rain_surcharge`; older orders keep NULL), creates `delivery_problems` (riders' reports; no money) and allows rider fees up to Rs. 100 in `cancellation_settlements`. Seeds only the two new pricing tables; no money table is written. |
 | `018_guarantee_topups_compensation.sql` | Schema for the approved payment rules (11 Dec 2026): adds `orders.rider_fee_guarantee`, `cod_verify_by` and `kitchen_accept_by` (older orders keep NULL, which means today's rules), creates `checkout_requests`, `counter_topup_requests` (one open code per customer) and `counter_topup_confirmations` (staff name, signed-in account, receipt, reversal), adds `vendors.accepts_cash_topups` (off), the counter top-up limits on `platform_settings` (20 / 5,000 / 10,000 a day), the payer and origin on `rider_fee_claims`, `rider_status` on `cancellation_settlements`, `vendor_settlements.direction` and `refunds.settled_via`. Updates only `rider_fee_claims.origin` and `cancellation_settlements.rider_status` on earlier rows; no money table is written. |
 | `019_vendor_archive.sql` | Adds `vendors.archived_at` (NULL for every existing cafeteria). A date retires a cafeteria without deleting it: customers no longer see it or its food, while its orders, payments and ledger rows keep pointing at it. `backend/demo_canteens.py` uses it to replace the old demo cafeterias with the eight demo canteens. Only adds; no money table is written. |
+| `020_worker_heartbeats.sql` | Creates `worker_heartbeats` (one row per background worker, `background` and `mailer`, updated after every pass) so `GET /api/health/live` can show whether the workers run. Only creates a table; no money table is written. |
 
 Naming: `NNN_short_description.sql` (three digits, lowercase, underscores), next
 free number. Never edit or delete a file once it has been applied; add a new one.

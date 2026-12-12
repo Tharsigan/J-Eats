@@ -372,7 +372,7 @@ def test_every_protected_route_is_in_the_matrix(app):
     """A new protected route must be added to PROTECTED above, so its roles are tested."""
     covered = {(m, re.sub(r"/x(?=/|$)|/1$", "/<p>", p.removeprefix("/api"))) for m, p, _ in PROTECTED}
     public = {
-        ("GET", "/health"), ("GET", "/health/db"), ("GET", "/locations"), ("GET", "/menu"),
+        ("GET", "/health"), ("GET", "/health/db"), ("GET", "/health/live"), ("GET", "/locations"), ("GET", "/menu"),
         ("GET", "/menu/<p>"), ("GET", "/menu/<p>/related"), ("GET", "/menu/<p>/reviews"), ("GET", "/reviews"),
         ("GET", "/vendors"), ("GET", "/vendors/<p>"), ("GET", "/vendors/<p>/queue"), ("GET", "/slots"), ("GET", "/favourites"),
         ("GET", "/stalls"), ("GET", "/dietary-tags"), ("GET", "/ai/status"), ("GET", "/media/menu/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),

@@ -38,7 +38,7 @@ from flask import Blueprint, Response, current_app, jsonify, request, stream_wit
 import notifier
 from auth import current_user, require_auth, token_is_current
 from common import error, utcnow
-from db import get_db, query, query_one, transaction
+from db import close_db, query, query_one, transaction
 from serializers import iso
 
 bp = Blueprint("notifications", __name__)
@@ -304,9 +304,13 @@ def stream():
 
     @stream_with_context
     def events():
-        conn = get_db()
-        conn.rollback()  # end any snapshot so each check sees new rows
+        # Never hold a database connection while waiting: an idle stream would
+        # pin one for its whole lifetime (300 s), and a few hundred open tabs
+        # would exhaust MariaDB's connections. Each check opens a fresh one
+        # (which also sees the newest rows) and closes it again.
+        close_db()
         state = unread_state(query, user)
+        close_db()
         yield "retry: 5000\n\n"
         yield _event("notifications", {k: state[k] for k in ("unread", "latestId")})
         seen = notifier.signal.seq
@@ -314,11 +318,13 @@ def stream():
         while time.monotonic() - started < lifetime:
             remaining = lifetime - (time.monotonic() - started)
             seen = notifier.signal.wait(seen, min(check_every, max(remaining, 0)))
-            conn.rollback()
-            if not _active_user(user["id"], claims):  # signed out, suspended or password changed
-                yield _event("bye", {"reason": "signed-out"})
-                return
-            fresh = unread_state(query, user)
+            try:
+                if not _active_user(user["id"], claims):  # signed out, suspended or password changed
+                    yield _event("bye", {"reason": "signed-out"})
+                    return
+                fresh = unread_state(query, user)
+            finally:
+                close_db()
             if fresh != state:
                 state = fresh
                 last_sent = time.monotonic()
