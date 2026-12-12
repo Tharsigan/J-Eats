@@ -111,9 +111,31 @@ def test_campus_geo_is_public_and_only_verified(client, geo):
 def test_pin_resolves_to_the_nearest_dropoff_or_is_refused(client, customer_headers, geo):
     ok = client.post("/api/campus/dropoff/resolve", json={"lat": CHEMISTRY[0] + 0.0001, "lng": CHEMISTRY[1]},
                      headers=customer_headers)
-    assert ok.status_code == 200 and ok.get_json()["id"] == "p4"
+    assert ok.status_code == 200 and ok.get_json()["locationId"] == "p4" and ok.get_json()["kind"] == "dropoff"
     far = client.post("/api/campus/dropoff/resolve", json={"lat": FAR_AWAY[0], "lng": FAR_AWAY[1]}, headers=customer_headers)
     assert far.status_code == 422 and far.get_json()["code"] == "outside_campus"
+
+
+def test_a_pin_away_from_dropoff_points_lands_on_the_nearest_path(client, customer_headers, geo):
+    """Current location or a spot set on the map: moved onto a campus path a rider can use."""
+    res = client.post("/api/campus/dropoff/resolve", json={"lat": LIBRARY[0] + 0.0002, "lng": LIBRARY[1]},
+                      headers=customer_headers)
+    body = res.get_json()
+    assert res.status_code == 200 and body["kind"] == "pin" and body["locationId"] is None
+    assert body["movedM"] <= 60 and body["name"]
+
+
+def test_order_with_a_pin_stores_the_resolved_point_not_the_raw_one(client, customer_headers, sql, geo):
+    raw = {"lat": LIBRARY[0] + 0.0002, "lng": LIBRARY[1]}
+    order = place(client, customer_headers, dropPin=raw, dropNote="blue door")
+    row = sql("SELECT drop_location_id, drop_lat, drop_lng, drop_note FROM orders WHERE id=%s", (order["id"],))[0]
+    resolved = client.post("/api/campus/dropoff/resolve", json=raw, headers=customer_headers).get_json()
+    assert row["drop_location_id"] is None and row["drop_note"] == "blue door"
+    assert float(row["drop_lat"]) == pytest.approx(resolved["lat"]) and float(row["drop_lng"]) == pytest.approx(resolved["lng"])
+    off = client.post("/api/orders", json={"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "delivery",
+                                           "payment": "wallet", "destination": "Home", "slot": "12:30",
+                                           "dropPin": {"lat": FAR_AWAY[0], "lng": FAR_AWAY[1]}}, headers=customer_headers)
+    assert off.status_code == 422 and off.get_json()["code"] == "outside_campus"
 
 
 # ------------------------------------------------------------------ dispatch
@@ -382,3 +404,9 @@ def test_retention_deletes_old_points(app, client, rider, sql, accepted):
     with app.app_context():
         out = background.run_once(utcnow() + timedelta(days=8))["trackingRetention"]
     assert out["points"] >= 1 and sql("SELECT COUNT(*) n FROM tracking_points")[0]["n"] == 0
+
+
+def test_a_searched_building_resolves_to_the_path_beside_it(client, customer_headers, geo):
+    botany = {"lat": 6.85455, "lng": 79.90436}  # building centre (verified), away from mapped paths
+    res = client.post("/api/campus/dropoff/resolve", json={**botany, "place": True}, headers=customer_headers)
+    assert res.status_code == 200 and res.get_json()["kind"] == "pin" and res.get_json()["movedM"] <= 150

@@ -28,6 +28,8 @@ export type TrackingMapProps = {
   className?: string;
   /** Pick a drop-off point by tapping the map (checkout). */
   onPick?: (p: LatLng) => void;
+  /** Move the view to this spot (e.g. a search result). */
+  focus?: LatLng | null;
 };
 
 const STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? "";
@@ -58,7 +60,7 @@ function dot(className: string, text?: string) {
 }
 
 export function TrackingMap(props: TrackingMapProps) {
-  const { geo, rider, pickup, dropoff, customer, route, routeApproximate, className, onPick, riderLabel } = props;
+  const { geo, rider, pickup, dropoff, customer, route, routeApproximate, className, onPick, riderLabel, focus } = props;
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const markers = useRef<Record<string, Marker>>({});
@@ -114,6 +116,7 @@ export function TrackingMap(props: TrackingMapProps) {
           setReady(true);
         });
         m.on("click", (e) => pickRef.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
+        if (pickRef.current) m.getCanvas().style.cursor = "crosshair";
         m.on("error", (e) => {
           if (STYLE_URL && !m.isStyleLoaded()) setFailed(e.error?.message ?? "Map style could not load.");
         });
@@ -180,6 +183,12 @@ export function TrackingMap(props: TrackingMapProps) {
     place("dropoff", dropoff, "grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-brand text-xs font-bold text-white shadow", "⌂");
     place("customer", customer, "h-4 w-4 rounded-full border-2 border-white bg-sky-500 shadow ring-4 ring-sky-500/25", "");
   }, [pickup, dropoff, customer, ready]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !focus) return;
+    m.easeTo({ center: [focus.lng, focus.lat], zoom: Math.max(m.getZoom(), 17), duration: 600 });
+  }, [focus, ready]);
 
   // Rider marker, moved smoothly between fixes; removed when the server sends no position.
   useEffect(() => {

@@ -18,9 +18,10 @@ proposal is documented. Those changes are listed under
 - **The map needs no tile server.** `components/tracking/TrackingMap.tsx` (MapLibre GL 5) draws the campus
   from J Eats' own OpenStreetMap-derived data (`GET /api/campus/geo`), in light and dark. An optional
   basemap style can be set with `NEXT_PUBLIC_MAP_STYLE_URL`. The illustrated campus map is unchanged.
-- **Drop-off points.** Checkout offers verified campus drop-off points (optional; the typed destination
-  stays). The customer can change it until the rider collects the food. Coordinates come only from
-  verified OpenStreetMap features or an admin (`/api/admin/campus/...`); nothing is estimated.
+- **Choosing the delivery spot.** Checkout has three options: current location (the default), set on map
+  and search on map (campus buildings and drop-off points). The server checks every spot (on campus, not
+  restricted) and moves it to a drop-off point within 60 m or onto the nearest path, so riders always get
+  a reachable point. The customer can change the spot until the rider collects the food.
 - **Call and chat.** The customer can call the current rider (number shown only to that customer, each
   view logged) and chat with them. Chat refuses handover codes, card numbers and passwords, opens when
   a rider accepts, and turns read-only 30 minutes after delivery. Bodies are wiped after 30 days.

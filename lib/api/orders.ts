@@ -29,6 +29,8 @@ export type PlaceOrderPayload = {
   addressId?: string;
   /** Live tracking (real API only): a verified campus drop-off point, and a short note for the rider. */
   dropLocationId?: string;
+  /** Or a spot (current location / set on map / search): the server moves it onto a reachable point. */
+  dropPin?: { lat: number; lng: number; place?: boolean };
   dropNote?: string;
   /** The delivery fee checkout showed. If the rates or the rain switch changed since, the order is refused (409). */
   expectedFee?: number;

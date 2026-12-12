@@ -3,7 +3,7 @@
 Campus
 GET  /api/campus/geo                         public: outline, verified places, drop-off points, gates, attribution
 GET  /api/campus/dropoffs                    signed in: drop-off points with coordinates
-POST /api/campus/dropoff/resolve             customer {lat, lng} -> the drop-off point a pin snaps to (60 m)
+POST /api/campus/dropoff/resolve             customer {lat, lng} -> where a pin goes (drop-off point within 60 m, else nearest path)
 PUT  /api/admin/campus/locations/<id>/geo    admin {lat, lng, entranceLat?, entranceLng?, isDropoff?, geofenceM?, name?}
 POST /api/admin/campus/locations             admin {name, lat, lng, isDropoff} a new drop-off point
 POST /api/admin/campus/load                  admin: copy VERIFIED places from backend/data/campus_places.geojson
@@ -17,7 +17,7 @@ POST  /api/courier/jobs/<id>/tracking/arrived         {lat?, lng?, accuracy?} "I
 
 Customer (own order)
 GET    /api/orders/<id>/tracking                      what I may see (position only on campus and fresh)
-PUT    /api/orders/<id>/dropoff                       {dropLocationId, dropNote?} change it before pickup
+PUT    /api/orders/<id>/dropoff                       {dropLocationId | dropPin, dropNote?, destination?} before pickup
 GET    /api/orders/<id>/rider-contact                 the current rider's phone (logged); 404 when none
 PUT    /api/orders/<id>/my-location                   {lat, lng, accuracy, minutes?: 5|15|30} share with my rider
 DELETE /api/orders/<id>/my-location                   stop sharing
@@ -35,6 +35,7 @@ import time
 from flask import Blueprint, jsonify, request
 
 import campus_geo
+import dropoffs as drops
 import phone as phones
 import tracking
 from auth import current_user, require_auth, require_role
@@ -45,7 +46,6 @@ from order_access import access
 from tracking import TrackingError
 
 bp = Blueprint("tracking", __name__)
-SNAP_DROPOFF_M = 60
 
 
 # ------------------------------------------------------------------ small in-memory rate limiter
@@ -136,39 +136,22 @@ def dropoffs():
     return jsonify([_location_json(r) for r in rows])
 
 
-def resolve_pin(lat, lng) -> tuple[dict | None, str | None, str | None]:
-    """(drop-off row, error code, message) for a customer's pin."""
-    if not valid_lat_lng(lat, lng):
-        return None, "bad_position", "That position is malformed."
-    lat, lng = float(lat), float(lng)
-    c = campus_geo.campus()
-    if not c.on_campus(lat, lng):
-        return None, "outside_campus", "Drop-off pins must be on campus."
-    if c.in_restricted(lat, lng):
-        return None, "restricted_area", "Riders can't go there. Choose a point outside this area."
-    rows = query("SELECT * FROM campus_locations WHERE active = TRUE AND is_dropoff = TRUE AND lat IS NOT NULL")
-    best = None
-    for r in rows:
-        p = campus_geo.point_of(r)
-        d = haversine_m(lat, lng, *p)
-        if best is None or d < best[0]:
-            best = (d, r)
-    if not best or best[0] > SNAP_DROPOFF_M:
-        return None, "no_access_point", "Pins must be within 60 m of a drop-off point. Choose one from the list."
-    return best[1], None, None
-
-
 @bp.post("/campus/dropoff/resolve")
 @require_role("customer")
 def dropoff_resolve():
+    """{lat, lng} (current location or a spot on the map) or {dropLocationId} -> where the rider will go."""
     hit = _limited(f"resolve:{current_user()['id']}", 30, 600)
     if hit:
         return hit
     body = request.get_json(silent=True) or {}
-    row, code, msg = resolve_pin(body.get("lat"), body.get("lng"))
-    if not row:
-        return jsonify(error=msg, code=code), (400 if code == "bad_position" else 422)
-    return jsonify(_location_json(row))
+    try:
+        if body.get("dropLocationId"):
+            out = drops.point(str(body["dropLocationId"]))
+        else:
+            out = drops.pin(body.get("lat"), body.get("lng"), bool(body.get("place")))
+    except drops.DropoffError as exc:
+        return jsonify(error=str(exc), code=exc.code), (400 if exc.code == "bad_position" else 422)
+    return jsonify(out)
 
 
 def _geo_body(body: dict) -> tuple[dict | None, str | None]:
@@ -364,14 +347,16 @@ def customer_view(order_id: str):
 @bp.put("/orders/<order_id>/dropoff")
 @require_role("customer")
 def change_dropoff(order_id: str):
-    """{dropLocationId, dropNote?} Change the drop-off point before the rider collects the food."""
-    from routes.orders import _dropoff_point
+    """{dropLocationId | dropPin: {lat, lng}, dropNote?} Change where the food goes before the rider collects it."""
     import order_flow
     user = current_user()
     body = request.get_json(silent=True) or {}
-    drop = _dropoff_point(str(body.get("dropLocationId") or ""))
+    try:
+        drop = drops.from_body(body)
+    except drops.DropoffError as exc:
+        return jsonify(error=str(exc), code=exc.code), 422
     if not drop:
-        return error(400, "That drop-off point isn't available. Choose another from the list.")
+        return error(400, "Send dropLocationId or dropPin {lat, lng}.")
     note = str(body.get("dropNote") or "").strip()[:120] or None
     with transaction() as tx:
         order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (order_id,))
@@ -379,9 +364,9 @@ def change_dropoff(order_id: str):
             return error(404, "Order not found.")
         if order["status"] not in ("placed", "accepted", "preparing", "ready"):
             return error(409, "Your rider already has the food. Message them instead.")
-        lat, lng = drop["point"]
         tx.execute("""UPDATE orders SET drop_location_id = %s, drop_lat = %s, drop_lng = %s, drop_note = %s,
-                             destination = %s WHERE id = %s""", (drop["id"], lat, lng, note, drop["name"][:160], order_id))
+                             destination = %s WHERE id = %s""",
+                   (drop["locationId"], drop["lat"], drop["lng"], note, (body.get("destination") or drop["name"])[:160], order_id))
         order = tx.query_one("SELECT * FROM orders WHERE id = %s", (order_id,))
         job = tx.query_one("SELECT * FROM courier_jobs WHERE order_id = %s FOR UPDATE", (order_id,))
         if job and job["status"] in ("open", "accepted"):

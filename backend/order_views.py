@@ -112,7 +112,7 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "destination": r["destination"],
         # Live tracking: the verified drop-off point chosen at checkout (or changed before pickup).
         "dropoff": ({"locationId": r["drop_location_id"], "lat": float(r["drop_lat"]), "lng": float(r["drop_lng"]),
-                     "note": r.get("drop_note")} if r.get("drop_location_id") and r.get("drop_lat") is not None else None),
+                     "note": r.get("drop_note")} if r.get("drop_lat") is not None else None),
             "slot": r["slot"],
             "scheduledFor": iso(r["scheduled_for"]),
             "preOrder": bool(r["pre_order"]),

@@ -105,7 +105,9 @@ const asJson = (b: unknown) => JSON.stringify(b);
 // ------------------------------------------------------------------ campus
 export const getCampusGeo = () => apiFetch<CampusGeo>("/campus/geo");
 export const listDropoffs = () => apiFetch<CampusGeoPlace[]>("/campus/dropoffs");
-export const resolveDropoff = (p: LatLng) => apiFetch<CampusGeoPlace>("/campus/dropoff/resolve", { method: "POST", body: asJson(p) });
+/** Where the rider will go for a pin or a named point (server-checked; pins move onto the nearest path). */
+export type ResolvedDropoff = { kind: "dropoff" | "pin"; locationId: string | null; name: string; lat: number; lng: number; movedM?: number };
+export const resolveDropoff = (p: (LatLng & { place?: boolean }) | { dropLocationId: string }) => apiFetch<ResolvedDropoff>("/campus/dropoff/resolve", { method: "POST", body: asJson(p) });
 
 // ------------------------------------------------------------------ rider
 export const getRiderTracking = (jobId: string) => apiFetchOptional<TrackingView>(`/courier/jobs/${jobId}/tracking`);
@@ -131,8 +133,9 @@ export const shareMyLocation = (orderId: string, p: { lat: number; lng: number; 
   apiFetch<TrackingView>(`/orders/${orderId}/my-location`, { method: "PUT", body: asJson(p) }, { quiet: true });
 export const stopMyLocation = (orderId: string) =>
   apiFetch<{ ok: true }>(`/orders/${orderId}/my-location`, { method: "DELETE" }, { quiet: true });
-export const changeDropoff = (orderId: string, dropLocationId: string, dropNote?: string) =>
-  apiFetch<TrackingView>(`/orders/${orderId}/dropoff`, { method: "PUT", body: asJson({ dropLocationId, dropNote }) });
+export type DropChoice = { dropLocationId?: string; dropPin?: LatLng & { place?: boolean }; dropNote?: string; destination?: string };
+export const changeDropoff = (orderId: string, choice: DropChoice) =>
+  apiFetch<TrackingView>(`/orders/${orderId}/dropoff`, { method: "PUT", body: asJson(choice) });
 
 // ------------------------------------------------------------------ cafeteria
 export const ridersApproaching = () => apiFetch<TrackingView[]>("/cafeteria/riders/approaching");

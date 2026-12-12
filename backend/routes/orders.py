@@ -3,7 +3,8 @@
 POST /api/promos/check                 {code, subtotal, deliveryFees} -> {discount, code?, description}
 POST /api/orders                       place an order (one per vendor) -> {orders, total, paymentRef, checkout?, dietWarnings}
                                        addressId? (a saved address) fills the delivery destination
-                                       dropLocationId? + dropNote? a verified drop-off point for live tracking
+                                       dropLocationId? or dropPin? {lat, lng} (+ dropNote?): where the rider
+                                       goes, for live tracking (dropoffs.py resolves and checks it)
 GET  /api/orders/mine                  the signed-in customer's orders
 GET  /api/orders                       every order (admins)
 GET  /api/orders/latest                the customer's latest active order
@@ -29,6 +30,7 @@ from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
 import analytics
+import dropoffs
 import catalog
 import diet
 import finance
@@ -194,16 +196,6 @@ def _payment_ref(tx, prefix: str) -> str:
     raise OrderError(503, "Could not start the payment. Try again.")
 
 
-def _dropoff_point(loc_id: str) -> dict | None:
-    """An active drop-off point with verified coordinates: {id, name, point}, else None."""
-    if not has_column("orders", "drop_location_id"):
-        return None
-    import campus_geo
-    row = query_one("SELECT * FROM campus_locations WHERE id = %s AND active = TRUE AND is_dropoff = TRUE", (loc_id,))
-    point = campus_geo.point_of(row)
-    return {"id": row["id"], "name": row["name"], "point": point} if point else None
-
-
 @bp.post("/orders")
 @require_role("customer")
 def place_order():
@@ -233,15 +225,16 @@ def place_order():
         if saved["note"]:
             destination = f"{destination} · {saved['note']}"
         destination = destination[:160]
-    # Live tracking (optional): a verified campus drop-off point. A dropped pin is first turned
-    # into one with POST /api/campus/dropoff/resolve. The text destination stays what riders read.
+    # Live tracking (optional): where the rider goes, as a verified drop-off point or a pin
+    # (current location / set on map / search), checked again here. The text destination stays.
     drop = None
     drop_note = str(body.get("dropNote") or "").strip()[:120] or None
-    if fulfillment == "delivery" and body.get("dropLocationId"):
-        drop = _dropoff_point(str(body.get("dropLocationId")))
-        if not drop:
-            return error(400, "That drop-off point isn't available. Choose another from the list.")
-        if not destination:
+    if fulfillment == "delivery" and has_column("orders", "drop_location_id"):
+        try:
+            drop = dropoffs.from_body(body)
+        except dropoffs.DropoffError as exc:
+            return jsonify(error=str(exc), code=exc.code), (400 if exc.code in ("bad_position", "unknown_dropoff") else 422)
+        if drop and not destination:
             destination = drop["name"][:160]
     if fulfillment == "delivery" and not destination:
         return error(400, "Enter a campus delivery destination.")
@@ -401,9 +394,8 @@ def place_order():
                      pre_order, notes, now),
                 )
                 if drop:
-                    lat, lng = drop["point"]
                     tx.execute("""UPDATE orders SET drop_location_id = %s, drop_lat = %s, drop_lng = %s, drop_note = %s
-                                  WHERE id = %s""", (drop["id"], lat, lng, drop_note, order_id))
+                                  WHERE id = %s""", (drop["locationId"], drop["lat"], drop["lng"], drop_note, order_id))
                 if fee_parts and rider_fee.ready():
                     # The fee's parts, frozen with the order and never recalculated (migration 017).
                     tx.execute("""UPDATE orders SET fee_category = %s, fee_weather = %s, fee_normal = %s,

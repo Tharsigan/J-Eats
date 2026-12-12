@@ -1,5 +1,6 @@
 "use client";
 
+import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { OrderChat } from "./OrderChat";
 import { TrackingMap } from "./TrackingMap";
 import { Button } from "@/components/ui/Button";
@@ -56,7 +57,9 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
   const v = live.view;
   const banner = gpsBanner(v, order);
   const sharingUntil = v?.myLocationShare?.until;
-  const canChangeDrop = BEFORE_PICKUP.includes(order.status) && (geo?.dropoffs.length ?? 0) > 0;
+  const canChangeDrop = BEFORE_PICKUP.includes(order.status);
+  const [editingDrop, setEditingDrop] = useState(false);
+  const [newDrop, setNewDrop] = useState<PickedLocation | null>(null);
 
   async function call() {
     const c = await run("call", () => getRiderContact(order.id));
@@ -121,23 +124,36 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
             </span>
           ))}
       </div>
-      {canChangeDrop && (
-        <label className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold">Drop-off point</span>
-          <select
-            className="field max-w-xs"
-            value={order.dropoff?.locationId ?? ""}
-            onChange={(e) => e.target.value && void run("drop", () => changeDropoff(order.id, e.target.value), "Drop-off changed. Your rider has been told.")}
-          >
-            <option value="">{order.dropoff ? "Choose…" : `${order.destination ?? "Typed address"} (no map position)`}</option>
-            {geo!.dropoffs.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {canChangeDrop &&
+        (editingDrop ? (
+          <div className="space-y-2 rounded-xl border border-border p-3">
+            <p className="text-sm font-semibold">Change the delivery spot</p>
+            <LocationPicker initialMode="map" onChange={setNewDrop} />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                disabled={!newDrop || busy === "drop"}
+                onClick={() =>
+                  void run("drop", () => changeDropoff(order.id, newDrop!.choice), "Delivery spot changed. Your rider has been told.").then((r) => {
+                    if (r) {
+                      setEditingDrop(false);
+                      void live.reload();
+                    }
+                  })
+                }
+              >
+                {busy === "drop" ? "Saving…" : "Use this spot"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setEditingDrop(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => setEditingDrop(true)}>
+            Change delivery spot
+          </Button>
+        ))}
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
       {(live.conversation || v?.canCall) && (
