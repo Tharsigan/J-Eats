@@ -38,6 +38,10 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
   const mounted = useMounted();
   const count = mounted ? cartCount(lines) : 0;
   const layout = role === "customer" || role === "courier" ? "top" : "sidebar";
+  // The customer logo goes to the public Home page ("/"), like every other J Eats logo;
+  // the customer dashboard stays one tap away under "Dashboard".
+  const logoHref = role === "customer" ? "/" : `/${role}`;
+  const logoLabel = role === "customer" ? "J Eats home" : `J Eats ${meta.crumb} home`;
 
   // Close the phone menu whenever the route changes.
   const [lastPath, setLastPath] = useState(pathname);
@@ -105,7 +109,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
       <div className="min-h-screen bg-bg pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0">
         <header className="glass-header sticky top-0 z-40">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 lg:px-6">
-            <Link href={`/${role}`} className="flex min-w-0 items-center gap-3" aria-label={`J Eats ${meta.crumb} home`}>
+            <Link href={logoHref} className="flex min-w-0 items-center gap-3" aria-label={logoLabel}>
               <Logo compact />
               <span className="hidden min-w-0 leading-tight sm:block">
                 <span className="block truncate font-display text-lg font-extrabold leading-tight text-navy dark:text-text">
