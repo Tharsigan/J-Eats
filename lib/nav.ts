@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   HandCoins,
+  House,
   TriangleAlert,
   LayoutGrid,
   MapPin,
@@ -37,7 +38,7 @@ export type NavItem = {
 
 export const NAV: Record<Role, NavItem[]> = {
   customer: [
-    { href: "/customer", label: "Dashboard", icon: LayoutGrid, tab: true },
+    { href: "/", label: "Home", icon: House, tab: true },
     { href: "/customer/explore", label: "Explore Food", icon: UtensilsCrossed, tab: true, short: "Explore" },
     { href: "/customer/orders", label: "My Orders", icon: ClipboardList, tab: true, short: "Orders" },
     { href: "/customer/pre-orders", label: "Pre-Orders", icon: ShoppingBag },
