@@ -212,7 +212,8 @@ export function CampusWorldMap({
   const small = size.w < 640;
   // Canteens are always named; building names appear as you zoom in, so the map stays readable.
   const showBuildingLabels = view.zoom >= (small ? 1.9 : 1.45);
-  const hitPx = clamp(28 * s * 2.4, 22, 72);
+  // Roughly the on-screen size of a sticker in the artwork, so the whole building is the click area.
+  const hitPx = clamp(150 * s, 26, 170);
 
   // Lower places draw on top, canteens above buildings.
   const ordered = [...places].sort((a, b) => rank(a) - rank(b) || a.y - b.y);

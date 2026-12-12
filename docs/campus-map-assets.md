@@ -23,15 +23,29 @@ origin in development and production. No Drive links or credentials are used at 
 - The window covers original-map px x 360–1840, y 330–1250 at 2.5× scale. Positions in
   `places.ts` are written in original-map px and converted, so they can be checked against the original.
 
-To change the artwork, edit and rerun the script (needs numpy, scipy, opencv, scikit-image) with the
-original map at `/tmp/assets/map.png` and the place list exported from `places.ts`.
+### Drive stickers inside the artwork
 
-The Drive stickers were used as visual references for the canteens and buildings; they are no longer
-shipped as images on the map. The real photographs below are used in the info panels.
+The Drive stickers are drawn into the artwork itself, not floated over it as separate images:
+
+- `tools/clean-campus-stickers.py` removes each sticker's white die-cut border and any light JPG
+  background (only pixels connected to the outside, so white walls survive), max 640 px.
+- `tools/render-campus-map.py` then places each sticker on its building's traced footprint, base at
+  the footprint's centre, sized from the footprint (buildings 46–112 px wide, canteens 72–92 px), with a
+  ground shadow and a soft category glow (orange for canteens). The footprint under a sticker becomes a
+  flat pad, so there is no duplicate building. Canteens are drawn last so they sit on top.
+- The sports grounds, courts and pool keep the drawn pitch/court/pool from the map geometry (their
+  stickers would hide the real shape); their stickers are listed below for reference only.
+- Label and click positions in `places.ts` are the sticker centres the script writes out.
+- Hela Bojuna has no sticker and keeps a small orange kiosk; hostels have no stickers and stay
+  green-roofed buildings.
+
+To change the artwork, rerun both scripts (numpy, scipy, opencv, scikit-image) with the original map at
+`/tmp/assets/map.png`, the stickers in `/tmp/out/stickers_hi/` and the place list exported from
+`places.ts`. The real photographs below are used in the info panels.
 
 ## Canteens (orange)
 
-| Map name | J-Eats vendor | Sticker reference (Drive) | Photo in panel (Drive) |
+| Map name | J-Eats vendor | Sticker in artwork (Drive) | Photo in panel (Drive) |
 | --- | --- | --- | --- |
 | Open Canteen | `v_open` Open Canteen | Open Canteen Sticker.png | open-canteen-min-800x529.jpg |
 | Rahula Canteen | `v_raahula` Raahula Canteen | Rahula Canteen Sticker.png | Rahula Canteen_1.jpg |
@@ -49,7 +63,7 @@ does not list is left off the map; admin-approved cafeterias with no map positio
 
 ## University buildings (blue)
 
-| Map name | Sticker reference (Drive) | Photo in panel (Drive) |
+| Map name | Sticker in artwork (Drive) | Photo in panel (Drive) |
 | --- | --- | --- |
 | Main Gate | Main Entrance Sticker.png | university-of-sjp-new-main-entrance.jpg |
 | Applied Science Building | Applied Sciences Building Sticker.png | Applied Sciences Building_1.jpg |
@@ -71,11 +85,11 @@ does not list is left off the map; admin-approved cafeterias with no map positio
 | Hadhawila | Hadawila Sticker.png | Hadawila.jpg |
 | Medical Centre | MC Sticker.png | medical center.jpg |
 | Bandaranayake Hall (BASHA) | Basha Sticker.png | Basha_1.jpg |
-| Upper Ground | Upper Ground Sticker.png | Upper Ground_1.jpg |
-| Basketball Court | Basketball Court Sticker.png | Basketball Court_1.jpg |
-| Volleyball Court | Volleyball Court Sticker.png | Volleyball Court_1.jpg |
-| Tennis Court | Tennis Court Sticker.png | Tennis Court_1.jpg |
-| Swimming Pool | Swimming Pool Sticker.png | Swimming Pool_1.jpg |
+| Upper Ground | (reference only) Upper Ground Sticker.png | Upper Ground_1.jpg |
+| Basketball Court | (reference only) Basketball Court Sticker.png | Basketball Court_1.jpg |
+| Volleyball Court | (reference only) Volleyball Court Sticker.png | Volleyball Court_1.jpg |
+| Tennis Court | (reference only) Tennis Court Sticker.png | Tennis Court_1.jpg |
+| Swimming Pool | (reference only) Swimming Pool Sticker.png | Swimming Pool_1.jpg |
 
 ## Hostels (green, not clickable)
 

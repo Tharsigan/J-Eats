@@ -6,9 +6,11 @@
  * ground and building footprint is traced from that map, then redrawn in one style. The artwork
  * has no text; names are rendered by React. Names are the ones written on the original map.
  *
- * Positions are given in px on the original campus map (2000 × 1414, so they can be checked
- * against it) and converted to fractions (0–1) of the artwork, so labels stay on their buildings
- * at any zoom, window size or orientation.
+ * The illustrated buildings in the artwork are the stickers from the Drive folder, drawn into it
+ * at each building's footprint by tools/render-campus-map.py. Positions here are the centre of
+ * each building's sticker, in px on the original campus map (2000 × 1414, so they can be checked
+ * against it), converted to fractions (0–1) of the artwork, so names and click areas stay on
+ * their buildings at any zoom, window size or orientation.
  *
  * Only map art lives here. Canteen details (name in the app, hours, open now, queue) come from the
  * existing vendors API through `vendorId`, so nothing about a canteen is duplicated.
@@ -74,37 +76,37 @@ function hostel(id: string, name: string, px: number, py: number): CampusPlace {
 
 export const CAMPUS_PLACES: CampusPlace[] = [
   // Canteens: the ten canteens seeded by backend/demo_canteens.py, each on its spot on the map.
-  canteen("open-canteen", "Open Canteen", "v_open", 1385, 828),
-  canteen("rahula-canteen", "Rahula Canteen", "v_raahula", 1176, 642),
-  canteen("kale-kade-canteen", "Kale Kade Canteen", "v_aluth", 1060, 858),
-  canteen("gym-canteen", "Gym Canteen", "v_gym", 1101, 1056),
-  canteen("sky-cafe", "Sky Cafe", "v_sky", 1302, 597),
-  canteen("wala-canteen", "Wala Canteen", "v_walla", 1508, 606),
-  canteen("suziko", "Suziko", "v_suziko", 1389, 996),
-  canteen("green-canteen", "Green Canteen", "v_green", 1498, 1061),
-  canteen("grind-cafe", "Grind Cafe", "v_grind", 1140, 857),
+  canteen("open-canteen", "Open Canteen", "v_open", 1385, 821),
+  canteen("rahula-canteen", "Rahula Canteen", "v_raahula", 1181, 644),
+  canteen("kale-kade-canteen", "Kale Kade Canteen", "v_aluth", 1060, 852),
+  canteen("gym-canteen", "Gym Canteen", "v_gym", 1100, 1047),
+  canteen("sky-cafe", "Sky Cafe", "v_sky", 1302, 591),
+  canteen("wala-canteen", "Wala Canteen", "v_walla", 1514, 596),
+  canteen("suziko", "Suziko", "v_suziko", 1389, 990),
+  canteen("green-canteen", "Green Canteen", "v_green", 1498, 1053),
+  canteen("grind-cafe", "Grind Cafe", "v_grind", 1140, 851),
   canteen("hela-bojuna", "Hela Bojuna", "v_hela", 1464, 985),
 
   // University buildings and grounds.
-  building("main-gate", "Main Gate", 1712, 815),
-  building("applied-science", "Applied Science Building", 1257, 549),
-  building("zoology", "Department of Zoology", 1398, 530),
-  building("chemistry", "Department of Chemistry", 1546, 534),
-  building("science-auditorium", "Science Auditorium", 1370, 583),
-  building("botany", "Department of Botany", 1405, 628),
-  building("ehala-wala", "Ehala Wala", 1583, 616),
-  building("sumangala", "Sumangala Building", 1590, 705),
-  building("wimaladharma", "Wimaladharma Building", 1168, 740),
-  building("cultural-center", "Cultural Center", 1580, 836),
-  building("torch", "Torch", 1630, 870),
-  building("cgu", "Career Guidance Unit", 1168, 830),
-  building("graduate-studies", "Faculty of Graduate Studies", 1180, 902),
-  building("new-fmsc", "New FMSC Building", 1258, 906),
-  building("fmsc", "Faculty of Management Studies and Commerce", 1401, 921),
-  building("main-library", "Main Library", 1563, 986),
-  building("administration", "Administrative Building", 1512, 1036),
-  building("hadhawila", "Hadhawila", 1425, 1069),
-  building("medical-centre", "Medical Centre", 884, 880),
+  building("main-gate", "Main Gate", 1712, 809),
+  building("applied-science", "Applied Science Building", 1266, 556),
+  building("zoology", "Department of Zoology", 1495, 554),
+  building("chemistry", "Department of Chemistry", 1546, 528),
+  building("science-auditorium", "Science Auditorium", 1370, 578),
+  building("botany", "Department of Botany", 1403, 641),
+  building("ehala-wala", "Ehala Wala", 1583, 610),
+  building("sumangala", "Sumangala Building", 1595, 690),
+  building("wimaladharma", "Wimaladharma Building", 1168, 730),
+  building("cultural-center", "Cultural Center", 1629, 843),
+  building("torch", "Torch", 1630, 862),
+  building("cgu", "Career Guidance Unit", 1158, 831),
+  building("graduate-studies", "Faculty of Graduate Studies", 1180, 896),
+  building("new-fmsc", "New FMSC Building", 1246, 889),
+  building("fmsc", "Faculty of Management Studies and Commerce", 1392, 948),
+  building("main-library", "Main Library", 1565, 957),
+  building("administration", "Administrative Building", 1527, 1038),
+  building("hadhawila", "Hadhawila", 1424, 1063),
+  building("medical-centre", "Medical Centre", 884, 875),
   building("basha", "Bandaranayake Hall (BASHA)", 994, 970),
   building("upper-ground", "Upper Ground", 849, 1007),
   building("basketball-court", "Basketball Court", 967, 1044),

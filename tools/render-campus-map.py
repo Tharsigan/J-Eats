@@ -406,15 +406,42 @@ for fp in footprints:
         fp['place'] = {'id': 'girls-hostels', 'cat': 'hostel'}
     # The Faculty of Management Studies and Commerce complex: all of its wings are faculty buildings.
     if 1290 <= mx <= 1490 and 875 <= my <= 1040 and not fp.get('pavilion') and (not fp.get('place') or fp['place']['cat'] != 'canteen'):
-        fp['place'] = next(q for q, _, _ in anchors if q['id'] == 'fmsc')
+        fp['place'] = None
 for fp in []:
     if fp['places']: print('FP', [p['id'] for p in fp['places']], '->', fp['place']['id'], int(fp['pts'][:,0].mean()+X0), int(fp['pts'][:,1].mean()+Y0))
 
 def shade(c, f):
     return np.clip(hexc(c) * f, 0, 255)
 
-for fp in sorted(footprints, key=lambda f: (f.get('pavilion', False), f['cy'])):
+import os
+STK = '/tmp/out/stickers_hi/'
+NO_STICKER = {'upper-ground', 'basketball-court', 'volleyball-court', 'tennis-court', 'swimming-pool'}
+has_sticker = lambda pid: pid not in NO_STICKER and os.path.exists(STK + pid + '.png')
+sticker_jobs = {}
+for fp in footprints:
     p = fp.get('place')
+    if p and p.get('x') is not None and has_sticker(p['id']) and p['id'] not in sticker_jobs:
+        if fp.get('pavilion'):
+            continue
+        sticker_jobs[p['id']] = dict(place=p, pts=fp['pts'])
+        fp['sticker'] = True
+for fp in footprints:
+    if fp.get('pavilion') and has_sticker(fp['place']['id']):
+        fp['skip'] = True
+
+for fp in sorted(footprints, key=lambda f: (f.get('pavilion', False), f['cy'])):
+    if fp.get('skip'):
+        continue
+    p = fp.get('place')
+    if fp.get('sticker'):
+        # paved pad where the illustrated building (sticker) stands
+        pts = fp['pts']
+        bx0, by0, bx1, by1 = pts[:, 0].min() * S, pts[:, 1].min() * S, pts[:, 0].max() * S, pts[:, 1].max() * S
+        m, ox, oy = local(bx0, by0, bx1, by1, int(4 * S))
+        cv2.fillPoly(m, [lpoly(pts, ox, oy)], 1, cv2.LINE_AA, 2)
+        m = cv2.dilate(m, np.ones((int(2 * S), int(2 * S)), np.uint8))
+        paint_at(cv2.GaussianBlur(m, (0, 0), 3 * S), ox, oy, '#dccfa8', 0.35)
+        continue
     if p and p['cat'] in CAT_ROOF:
         roof, roof_hi, wall, outline = CAT_ROOF[p['cat']]
     else:
@@ -552,6 +579,54 @@ for y, x in cand[rng.choice(len(cand), size=min(160, len(cand)), replace=False)]
 allt = [(x, y, r * 0.95, True) for x, y, r in tps] + [(x, y, r, False) for x, y, r in outer]
 for x, y, r, inside in sorted(allt, key=lambda t: t[1]):
     draw_tree(x * S, y * S, r * S * 0.85, PAL[int(x * 13 + y * 7) % 3] if inside else ('#2a6331', '#3d8640', '#6fb85a'))
+
+# ------------------------------------------------------------------ 7b. stickers from Drive, part of the artwork
+from PIL import Image as PILImage
+CAT_GLOW = {'canteen': '#f59e0b', 'building': '#3b82f6', 'hostel': '#22c55e'}
+jobs = []
+for p, ax, ay in anchors:
+    if not has_sticker(p['id']):
+        continue
+    if p['id'] == 'fmsc':
+        # one faculty sticker over the middle of the FMSC complex
+        cx, cy, width = 1392 - X0, 958 - Y0, 104
+    elif p['id'] in sticker_jobs and p['cat'] != 'canteen':
+        pts = sticker_jobs[p['id']]['pts']
+        cx = (pts[:, 0].min() + pts[:, 0].max()) / 2
+        cy = (pts[:, 1].min() + pts[:, 1].max()) / 2
+        width = float(np.clip(max(pts[:, 0].max() - pts[:, 0].min(), (pts[:, 1].max() - pts[:, 1].min()) * 1.2) * 1.25, 46, 112))
+    elif p['id'] in sticker_jobs:
+        pts = sticker_jobs[p['id']]['pts']
+        cx = (pts[:, 0].min() + pts[:, 0].max()) / 2
+        cy = (pts[:, 1].min() + pts[:, 1].max()) / 2
+        width = float(np.clip(max(pts[:, 0].max() - pts[:, 0].min(), (pts[:, 1].max() - pts[:, 1].min()) * 1.2) * 1.3, 72, 92))
+    else:
+        cx, cy = ax, ay
+        width = 66 if p['cat'] == 'canteen' else 54
+    jobs.append((p, cx, cy, width))
+
+placed = {}
+# canteens last so they sit on top of a building they are inside
+for p, cx, cy, width in sorted(jobs, key=lambda j: (j[0]['cat'] == 'canteen', j[2])):
+    st = PILImage.open(STK + p['id'] + '.png').convert('RGBA')
+    wpx = int(width * S)
+    hpx = int(st.height * wpx / st.width)
+    st = st.resize((wpx, hpx), PILImage.LANCZOS)
+    arr = np.asarray(st).astype(np.float32)
+    al = arr[..., 3] / 255
+    # the sticker's base sits on the building's spot: centre ~62% down the sticker
+    ox = int(cx * S - wpx / 2)
+    oy = int(cy * S - hpx * 0.62)
+    # soft ground shadow + category glow under the base
+    g, gx, gy = local(ox, oy + hpx * 0.45, ox + wpx, oy + hpx * 1.05, int(10 * S))
+    cv2.ellipse(g, (int(cx * S - gx + wpx * 0.06), int(oy + hpx * 0.8 - gy)), (int(wpx * 0.5), int(hpx * 0.22)), 0, 0, 360, 1, -1, cv2.LINE_AA)
+    paint_at(cv2.GaussianBlur(g, (0, 0), 4 * S), gx, gy, '#1d3a1c', 0.35)
+    g2 = np.zeros_like(g)
+    cv2.ellipse(g2, (int(cx * S - gx), int(oy + hpx * 0.74 - gy)), (int(wpx * 0.46), int(hpx * 0.24)), 0, 0, 360, 1, -1, cv2.LINE_AA)
+    paint_at(cv2.GaussianBlur(g2, (0, 0), 2 * S), gx, gy, CAT_GLOW[p['cat']], 0.5 if p['cat'] == 'canteen' else 0.2)
+    paint_at(al, ox, oy, arr[..., :3])
+    placed[p['id']] = dict(x=float(cx + X0), y=float(cy + Y0), top=float(oy / S + Y0), bottom=float((oy + hpx) / S + Y0))
+json.dump(placed, open(OUT + 'sticker_positions.json', 'w'), indent=1)
 
 # ------------------------------------------------------------------ 8. finish
 # gentle vignette and warm light from the top-left
