@@ -176,3 +176,63 @@ def test_photos_point_at_bundled_files(setup, sql):
     for r in sql("SELECT image_url FROM menu_items WHERE vendor_id IN ('v_open', 'v_suziko', 'v_green')"):
         url = r["image_url"]
         assert url is None or (url.startswith("/images/menu/") and (demo.PHOTO_DIR / url.rsplit("/", 1)[1]).is_file())
+
+
+def test_menu_can_be_listed_for_one_canteen(client, setup):
+    """Explore Food's canteen picker: GET /menu?vendor= returns only that canteen's food."""
+    for vid in demo.CANTEEN_IDS:
+        menu = client.get(f"/api/menu?vendor={vid}").get_json()
+        assert menu and {m["vendorId"] for m in menu} == {vid}
+        assert len(menu) == len(demo.MENUS[vid])
+    suziko = client.get("/api/menu?vendor=v_suziko").get_json()
+    assert [m["name"] for m in suziko if "dosa" in m["name"].lower()] == ["Dosa", "Masala Dosa"]
+    assert {m["price"] for m in suziko if m["name"] == "Egg Bun"} == {100}
+    # Combines with the dietary filter; a retired or unknown canteen lists nothing.
+    veg = client.get("/api/menu?vendor=v_green&diet=vegetarian").get_json()
+    assert veg and all(m["vendorId"] == "v_green" and "vegetarian" in m["dietTags"] for m in veg)
+    assert client.get("/api/menu?vendor=v_cc").get_json() == []
+    assert client.get("/api/menu?vendor=nope").get_json() == []
+
+
+def test_demo_ratings_are_stable_and_within_range(app, client, setup, sql):
+    menu = client.get("/api/menu").get_json()
+    ratings = {m["id"]: m["rating"] for m in menu}
+    assert all(4.1 <= r <= 5.0 for r in ratings.values()), ratings
+    assert len(set(ratings.values())) > 5  # varied, not 5.0 everywhere
+    # Demonstration ratings come with no made-up reviews.
+    assert all(m["reviewCount"] == 0 for m in menu)
+    assert sql("SELECT COUNT(*) n FROM reviews WHERE item_id LIKE 'm\\_open\\_%'")[0]["n"] == 0
+    assert ratings["m_suziko_dosa"] == demo.demo_rating("v_suziko", demo.SUZIKO[1])
+    # Same values on the next request and after running the setup again.
+    from db import transaction
+
+    with app.app_context():
+        with transaction() as tx:
+            demo.apply(tx, log=lambda _m: None)
+    assert {m["id"]: m["rating"] for m in client.get("/api/menu").get_json()} == ratings
+
+
+def test_demo_rating_never_overwrites_a_real_rating(app, setup, sql):
+    """Items with a genuine review keep it; items rated 0 (older setup runs) get their demo rating."""
+    from db import transaction
+
+    sql("UPDATE menu_items SET rating = 3.0, review_count = 1 WHERE id = 'm_green_chicken_kottu'")
+    sql("""INSERT INTO reviews (id, item_id, user_id, author_name, rating, body, verified, created_at)
+           VALUES ('r_real', 'm_green_egg_kottu', 'u_cus', 'Real C.', 3, 'Okay.', FALSE, NOW())""")
+    sql("UPDATE menu_items SET rating = 0 WHERE id IN ('m_green_egg_kottu', 'm_sky_egg_bun')")
+    with app.app_context():
+        with transaction() as tx:
+            report = demo.apply(tx, log=lambda _m: None)
+    assert report["demo_ratings_set"] == 1
+    got = {r["id"]: float(r["rating"]) for r in sql(
+        "SELECT id, rating FROM menu_items WHERE id IN ('m_green_chicken_kottu', 'm_green_egg_kottu', 'm_sky_egg_bun')")}
+    assert got["m_green_chicken_kottu"] == 3.0
+    assert got["m_green_egg_kottu"] == 0.0  # has a real review behind it: left alone
+    assert 4.1 <= got["m_sky_egg_bun"] <= 5.0
+
+
+def test_first_real_review_replaces_the_demo_rating(client, setup, customer_headers):
+    res = client.post("/api/menu/m_open_rolls/reviews", json={"rating": 3, "body": "A bit cold today."}, headers=customer_headers)
+    assert res.status_code == 201, res.get_json()
+    item = client.get("/api/menu/m_open_rolls").get_json()
+    assert (item["rating"], item["reviewCount"]) == (3.0, 1)

@@ -1,6 +1,7 @@
 """Public menu, vendors, reviews, time slots and favourites.
 
 GET  /api/menu                     ?diet=vegetarian,nut_free  -> every menu item (only items meeting ALL listed labels)
+                                   ?vendor=v_suziko           -> only that canteen's items (combines with diet)
 GET  /api/dietary-tags             -> the dietary labels items and customers can use
 GET  /api/menu/<id or slug>        -> one item
 GET  /api/menu/<id>/related        -> up to 3 similar items
@@ -76,18 +77,20 @@ def list_menu():
         wanted = diet.clean(query, request.args.get("diet") or None)
     except ValueError as exc:
         return error(400, str(exc))
+    # One canteen's menu (Explore Food's canteen picker). Unknown or retired canteens list nothing.
+    vendor = (request.args.get("vendor") or "").strip()
+    where, params = [LISTED], []
+    if vendor:
+        where.append("vendor_id = %s")
+        params.append(vendor)
     if wanted:
         marks = ", ".join(["%s"] * len(wanted))
-        rows = query(
-            f"""SELECT * FROM menu_items WHERE id IN (
-                  SELECT item_id FROM menu_item_tags WHERE tag_id IN ({marks})
-                  GROUP BY item_id HAVING COUNT(DISTINCT tag_id) = %s)
-                AND {LISTED}
-                ORDER BY vendor_id, name""",
-            (*wanted, len(wanted)),
+        where.append(
+            f"""id IN (SELECT item_id FROM menu_item_tags WHERE tag_id IN ({marks})
+                       GROUP BY item_id HAVING COUNT(DISTINCT tag_id) = %s)"""
         )
-    else:
-        rows = query(f"SELECT * FROM menu_items WHERE {LISTED} ORDER BY vendor_id, name")
+        params.extend([*wanted, len(wanted)])
+    rows = query(f"SELECT * FROM menu_items WHERE {' AND '.join(where)} ORDER BY vendor_id, name", tuple(params))
     return jsonify([menu_item_json(r, fee) for r in diet.attach(query, rows)])
 
 

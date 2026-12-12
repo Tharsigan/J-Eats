@@ -1,6 +1,7 @@
 import { buttonClass, Button } from "@/components/ui/Button";
 import { cn, formatRs } from "@/lib/utils";
 import type { MenuItem } from "@/lib/types";
+import { ratingInfo } from "@/lib/rating";
 import { Clock, Plus, Star, UtensilsCrossed } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -26,6 +27,7 @@ export function FoodCard({
   const soldOut = item.stock === 0 || !item.available;
   const low = !soldOut && item.stock < 5;
   const row = layout === "row";
+  const rating = ratingInfo(item);
 
   const action = soldOut ? (
     <span className="rounded-full bg-surface-2 px-4 py-2 text-[13px] font-semibold text-muted">Unavailable</span>
@@ -42,7 +44,7 @@ export function FoodCard({
   const stockLine = (
     <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold", soldOut ? "text-danger" : low ? "text-warn" : "text-brand")}>
       <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
-      {soldOut ? "Sold Out 0" : low ? `Low Stock ${item.stock}` : `Available ${item.stock}`}
+      {soldOut ? "Sold out" : low ? `Low stock · ${item.stock} left` : "Available"}
     </span>
   );
 
@@ -93,10 +95,12 @@ export function FoodCard({
               <UtensilsCrossed aria-hidden className="h-3.5 w-3.5" /> {vendorName}
             </p>
           )}
-          <p className="mt-1.5 inline-flex items-center gap-1 text-sm">
-            <Star aria-hidden className="h-4 w-4 fill-star text-star" />
-            <span className="font-semibold">{item.rating.toFixed(1)}</span>
+          <p className="mt-1.5 inline-flex items-center gap-1 text-sm" title={rating.note}>
+            <Star aria-hidden className={cn("h-4 w-4", rating.rated ? "fill-star text-star" : "text-subtle")} />
+            <span className="font-semibold">{rating.value}</span>
+            {rating.rated && <span className="text-muted">/ 5</span>}
             {item.reviewCount > 0 && <span className="text-muted">({item.reviewCount})</span>}
+            <span className="sr-only">. {rating.note}</span>
           </p>
           <div className="mt-1">{stockLine}</div>
           <div className="mt-auto flex items-center justify-between gap-2 pt-3">
@@ -111,13 +115,18 @@ export function FoodCard({
               <UtensilsCrossed aria-hidden className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{vendorName}</span>
             </span>
-            <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-text">
-              <Star aria-hidden className="h-3.5 w-3.5 fill-star text-star" />
-              <span className="sr-only">Rated</span>
-              {item.rating.toFixed(1)}
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 font-semibold text-text"
+              title={rating.note}
+            >
+              <Star aria-hidden className={cn("h-3.5 w-3.5", rating.rated ? "fill-star text-star" : "text-subtle")} />
+              {rating.rated && <span className="sr-only">Rated</span>}
+              {rating.value}
+              {rating.rated && <span className="font-medium text-muted">/5</span>}
+              <span className="sr-only">. {rating.note}</span>
             </span>
           </div>
-          <h3 className="mt-1.5 text-base font-extrabold leading-snug">
+          <h3 className="mt-1.5 line-clamp-2 min-h-[2.75rem] text-base font-extrabold leading-snug">
             <Link href={to} className="hover:text-brand focus-visible:text-brand">
               {item.name}
             </Link>

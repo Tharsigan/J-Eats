@@ -4,12 +4,14 @@ import type { MenuItem, Review, TimeSlot, Vendor, VendorQueue } from "../types";
 import { delay, uid } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, currentSession, isLive, requireSession } from "./client";
 
-export async function listMenu(): Promise<MenuItem[]> {
+/** Every listed menu item, or only one canteen's items when `vendorId` is given (GET /menu?vendor=). */
+export async function listMenu(vendorId?: string): Promise<MenuItem[]> {
   if (!isLive("menu")) {
     await delay(120);
-    return [...readDb().menu];
+    const menu = readDb().menu;
+    return vendorId ? menu.filter((m) => m.vendorId === vendorId) : [...menu];
   }
-  return apiFetch("/menu");
+  return apiFetch(vendorId ? `/menu?vendor=${encodeURIComponent(vendorId)}` : "/menu");
 }
 
 export async function getMenuItem(id: string): Promise<MenuItem | undefined> {

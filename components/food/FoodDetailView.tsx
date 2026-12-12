@@ -12,6 +12,7 @@ import { TimeSlotPicker } from "@/components/ui/TimeSlotPicker";
 import { currentSession } from "@/lib/api/client";
 import { listFavourites, listRelated, listReviews, listSlots, listVendors, toggleFavourite } from "@/lib/api/menu";
 import { useApi } from "@/lib/hooks/useApi";
+import { ratingInfo } from "@/lib/rating";
 import { useCartStore } from "@/lib/stores/cart";
 import { useNotifyStore } from "@/lib/stores/notifications";
 import type { Fulfillment, MenuItem, SpiceLevel } from "@/lib/types";
@@ -22,6 +23,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem; backHref?: string }) {
+  const rating = ratingInfo(item);
   const { data: vendors } = useApi(listVendors);
   const { data: related } = useApi(() => listRelated(item.id), [item.id]);
   const { data: reviews } = useApi(() => listReviews(item.id), [item.id]);
@@ -119,8 +121,8 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
             <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">{item.name}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
               <StarRating value={item.rating} />
-              <span className="font-semibold">{item.rating.toFixed(1)}</span>
-              <span className="text-muted">({item.reviewCount} reviews)</span>
+              <span className="font-semibold">{rating.value}</span>
+              <span className="text-muted">({rating.note})</span>
               <a href="#reviews" className="text-brand hover:underline">
                 See reviews
               </a>
@@ -242,7 +244,8 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
       <section id="reviews" className="scroll-mt-24">
         <h2 className="text-2xl font-bold">Good food. Good reviews.</h2>
         <p className="mt-1 text-sm text-muted">
-          {item.rating.toFixed(1)} out of 5 · from {item.reviewCount} campus foodies
+          {rating.rated ? `${rating.value} out of 5 · ` : ""}
+          {item.reviewCount > 0 ? `from ${item.reviewCount} campus foodies` : rating.note}
         </p>
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           {(reviews ?? []).length === 0 && (
