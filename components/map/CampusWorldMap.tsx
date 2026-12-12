@@ -26,8 +26,8 @@ const PORTRAIT = { x0: 1650, y0: 380, x1: 3600, y1: 2080 };
  * Home page preview: the central campus, where the canteens, faculties and the library are, so
  * several named places are readable at once. Narrow frames take the canteen-dense middle of it.
  */
-const PREVIEW = { x0: 1160, y0: 590, x1: 3680, y1: 1850 };
-const PREVIEW_NARROW = { x0: 1550, y0: 668, x1: 3050, y1: 1793 };
+const PREVIEW = { x0: 1160, y0: 905, x1: 3680, y1: 1535 };
+const PREVIEW_NARROW = { x0: 1550, y0: 950, x1: 3050, y1: 1512 };
 
 /** Starting view: the whole campus fills the frame (zoom out further to see the full sheet). */
 function homeView(w: number, h: number, preview = false): View {
