@@ -7,6 +7,7 @@ import { Card, SectionHeader } from "@/components/ui/Card";
 import { formatRs } from "@/lib/utils";
 import entrance from "@/public/images/campus/entrance.jpg";
 import { listMenu, listVendors } from "@/lib/api/menu";
+import { CAMPUS_PLACES } from "@/lib/campus-map/places";
 import { useApi } from "@/lib/hooks/useApi";
 import { useCartStore } from "@/lib/stores/cart";
 import { useNotifyStore } from "@/lib/stores/notifications";
@@ -69,10 +70,12 @@ export default function Home() {
     });
     toast("Added to cart", `1 × ${m.name}`);
   };
-  // A real dish from each cafeteria's own menu stands in for its photo. Several canteens share
-  // a menu, so each tile takes the first of its dishes whose photo no earlier tile used.
+  // Each canteen's real photo, the same one the campus map uses. A canteen with no photo yet
+  // (e.g. one added later) falls back to a dish from its own menu, skipping photos already shown.
   const usedPhotos = new Set<string>();
   const vendorPhoto = (vendorId: string) => {
+    const real = CAMPUS_PLACES.find((p) => p.vendorId === vendorId)?.photo;
+    if (real) return real;
     const own = menu.filter((m) => m.vendorId === vendorId);
     const pick =
       own.find((m) => m.available && m.image.startsWith("/") && !usedPhotos.has(m.image)) ??
