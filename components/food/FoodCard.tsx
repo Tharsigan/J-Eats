@@ -8,7 +8,8 @@ import Link from "next/link";
 
 /**
  * Food card in two shapes: `tile` (photo on top, for grids) and `row`
- * (photo on the left, for the homepage's popular strip).
+ * (photo on the left, for the homepage's popular strip). `compact` makes a
+ * tile smaller for dense grids (Explore Food at 4+ per row, two per row on phones).
  */
 export function FoodCard({
   item,
@@ -16,24 +17,35 @@ export function FoodCard({
   href,
   onAdd,
   layout = "tile",
+  compact = false,
 }: {
   item: MenuItem;
   vendorName?: string;
   href?: string;
   onAdd?: () => void;
   layout?: "tile" | "row";
+  compact?: boolean;
 }) {
   const to = href ?? `/food/${item.id}`;
   const soldOut = item.stock === 0 || !item.available;
   const low = !soldOut && item.stock < 5;
   const row = layout === "row";
+  const small = compact && !row;
   const rating = ratingInfo(item);
 
   const action = soldOut ? (
-    <span className="rounded-full bg-surface-2 px-4 py-2 text-[13px] font-semibold text-muted">Unavailable</span>
+    <span className={cn("rounded-full bg-surface-2 font-semibold text-muted", small ? "px-2.5 py-1.5 text-xs" : "px-4 py-2 text-[13px]")}>
+      Unavailable
+    </span>
   ) : onAdd ? (
-    <Button size={row ? "md" : "sm"} type="button" onClick={onAdd} aria-label={`Add ${item.name} to cart`}>
-      <Plus aria-hidden className="h-4 w-4" /> Add
+    <Button
+      size={row ? "md" : "sm"}
+      type="button"
+      onClick={onAdd}
+      aria-label={`Add ${item.name} to cart`}
+      className={small ? "!h-8 !gap-1 !px-2.5 !text-xs" : undefined}
+    >
+      <Plus aria-hidden className={small ? "h-3.5 w-3.5" : "h-4 w-4"} /> Add
     </Button>
   ) : (
     <Link href={to} className={buttonClass({ size: row ? "md" : "sm" })} aria-label={`Add ${item.name} to cart`}>
@@ -59,7 +71,7 @@ export function FoodCard({
         href={to}
         className={cn(
           "media-zoom relative block shrink-0 overflow-hidden bg-surface-2",
-          row ? "min-h-36 w-32 self-stretch rounded-xl sm:w-40" : "aspect-[4/3]",
+          row ? "min-h-36 w-32 self-stretch rounded-xl sm:w-40" : small ? "aspect-[16/11]" : "aspect-[4/3]",
         )}
         tabIndex={-1}
         aria-hidden
@@ -68,11 +80,11 @@ export function FoodCard({
           src={item.image}
           alt=""
           fill
-          sizes={row ? "176px" : "(min-width: 1280px) 22vw, (min-width: 640px) 45vw, 100vw"}
+          sizes={row ? "176px" : small ? "(min-width: 1024px) 20vw, (min-width: 768px) 30vw, 50vw" : "(min-width: 1280px) 22vw, (min-width: 640px) 45vw, 100vw"}
           className={cn("object-cover", soldOut && "grayscale-[60%]")}
         />
         {!row && item.tags[0] && (
-          <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0f1d3a] shadow-sm">
+          <span className="absolute left-2.5 top-2.5 max-w-[calc(100%-1.25rem)] truncate rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0f1d3a] shadow-sm">
             {item.tags[0]}
           </span>
         )}
@@ -109,37 +121,42 @@ export function FoodCard({
           </div>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col p-4">
-          <div className="flex items-center justify-between gap-2 text-xs text-muted">
+        <div className={cn("flex flex-1 flex-col", small ? "p-2.5 sm:p-3" : "p-4")}>
+          <div className={cn("flex items-center justify-between gap-2 text-muted", small ? "text-[11px]" : "text-xs")}>
             <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium">
               <UtensilsCrossed aria-hidden className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{vendorName}</span>
             </span>
             <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 font-semibold text-text"
+              className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 py-0.5 font-semibold text-text", small ? "px-1.5" : "px-2")}
               title={rating.note}
             >
               <Star aria-hidden className={cn("h-3.5 w-3.5", rating.rated ? "fill-star text-star" : "text-subtle")} />
               {rating.rated && <span className="sr-only">Rated</span>}
               {rating.value}
-              {rating.rated && <span className="font-medium text-muted">/5</span>}
+              {rating.rated && <span className={cn("font-medium text-muted", small && "hidden sm:inline")}>/5</span>}
               <span className="sr-only">. {rating.note}</span>
             </span>
           </div>
-          <h3 className="mt-1.5 line-clamp-2 min-h-[2.75rem] text-base font-extrabold leading-snug">
+          <h3
+            className={cn(
+              "line-clamp-2 font-extrabold leading-snug",
+              small ? "mt-1 min-h-[2.5rem] text-sm" : "mt-1.5 min-h-[2.75rem] text-base",
+            )}
+          >
             <Link href={to} className="hover:text-brand focus-visible:text-brand">
               {item.name}
             </Link>
           </h3>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", small ? "mt-1 text-[11px]" : "mt-2 text-xs")}>
             <span className="inline-flex items-center gap-1 text-muted">
               <Clock aria-hidden className="h-3.5 w-3.5" />
               {item.prepMinutes[0]}–{item.prepMinutes[1]} min
             </span>
             {stockLine}
           </div>
-          <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-            <p className="num font-display text-lg font-bold">{formatRs(item.price)}</p>
+          <div className={cn("mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5", small ? "pt-2.5" : "pt-4")}>
+            <p className={cn("num font-display font-bold", small ? "text-base" : "text-lg")}>{formatRs(item.price)}</p>
             {action}
           </div>
         </div>

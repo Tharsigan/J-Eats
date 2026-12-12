@@ -207,7 +207,7 @@ export default function Home() {
               return (
                 <li key={v.id}>
                   <Link
-                    href={`/explore?canteen=${encodeURIComponent(v.id)}`}
+                    href={`/explore/${encodeURIComponent(v.id)}`}
                     className="media-zoom group relative block aspect-[16/7.5] overflow-hidden rounded-2xl bg-navy shadow-[var(--shadow)]"
                   >
                     {photo && <Image src={photo} alt="" fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover" />}

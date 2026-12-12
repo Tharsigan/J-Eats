@@ -10,6 +10,15 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Changed (order tracking map, 12 Dec 2026)
+- **The tracking page's "Campus pickup" / "Campus drop-off" card now shows the live campus map** (the same
+  MapLibre map as live delivery tracking) instead of the old schematic drawing. Pickup orders pin the canteen
+  when its position is verified, and say so when it isn't. The browser demo reads `public/campus-geo.json`,
+  a static export of the real OpenStreetMap campus data (`python backend/campus_geo.py --export-public
+  public/campus-geo.json`; a test fails if it goes stale). It holds geography only, never a rider or
+  customer position, so live rider tracking still needs the J Eats server. The schematic `CampusRoute`
+  component is removed; the illustrated campus map is unchanged.
+
 ### Fixed and added (cafeteria account, 12 Dec 2026)
 - **Menu Management:** "Edit details" for name, category, description, price, max per order, prep time,
   allergens, low-stock alert level and morning opening stock (the API already accepted these; the page
