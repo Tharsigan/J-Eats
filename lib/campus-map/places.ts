@@ -1,10 +1,14 @@
 /**
  * Places on the illustrated campus map (/customer/map).
  *
- * The base map is the university's own campus map (public/images/campus-map/campus-map.webp,
- * 2000 × 1414). Names are the ones written on that map; x and y are where the place sits on it,
- * as a fraction of the map's width and height (0–1), so a sticker stays on its building at any
- * zoom, window size or orientation.
+ * The base map is an illustration of the campus (public/images/campus-map/campus-illustrated.webp,
+ * 3700 × 2300) drawn from the geometry of the university's own campus map: every road, lawn,
+ * ground and building footprint is traced from that map, then redrawn in one style. The artwork
+ * has no text; names are rendered by React. Names are the ones written on the original map.
+ *
+ * Positions are given in px on the original campus map (2000 × 1414, so they can be checked
+ * against it) and converted to fractions (0–1) of the artwork, so labels stay on their buildings
+ * at any zoom, window size or orientation.
  *
  * Only map art lives here. Canteen details (name in the app, hours, open now, queue) come from the
  * existing vendors API through `vendorId`, so nothing about a canteen is duplicated.
@@ -14,9 +18,12 @@
  * still uses the campus_locations table and is not affected by this file.
  */
 
-export const MAP_IMAGE = "/images/campus-map/campus-map.webp";
-export const MAP_WIDTH = 2000;
-export const MAP_HEIGHT = 1414;
+export const MAP_IMAGE = "/images/campus-map/campus-illustrated.webp";
+export const MAP_WIDTH = 3700;
+export const MAP_HEIGHT = 2300;
+
+/** The window of the original campus map that the artwork covers (original px). */
+const ORIGINAL_WINDOW = { x0: 360, y0: 330, x1: 1840, y1: 1250 };
 
 export type PlaceCategory = "canteen" | "building" | "hostel";
 
@@ -29,8 +36,6 @@ export type CampusPlace = {
   x: number;
   /** Position on the map, 0–1 from the top edge. */
   y: number;
-  /** Illustrated sticker, or undefined when the asset folder has none for this place. */
-  sticker?: string;
   /** Real photograph, cropped to 16:9. */
   photo?: string;
   /** Canteens: the vendor id the store page uses (/customer/explore?canteen=<id>). */
@@ -39,19 +44,20 @@ export type CampusPlace = {
   interactive: boolean;
 };
 
-const STICKERS = "/images/campus-map/stickers/";
 const PHOTOS = "/images/campus-map/photos/";
 
-/** px on the 2000 × 1414 map → fraction. */
-const at = (px: number, py: number) => ({ x: px / MAP_WIDTH, y: py / MAP_HEIGHT });
+/** px on the original 2000 × 1414 campus map → fraction of the artwork. */
+const at = (px: number, py: number) => ({
+  x: (px - ORIGINAL_WINDOW.x0) / (ORIGINAL_WINDOW.x1 - ORIGINAL_WINDOW.x0),
+  y: (py - ORIGINAL_WINDOW.y0) / (ORIGINAL_WINDOW.y1 - ORIGINAL_WINDOW.y0),
+});
 
-function canteen(id: string, name: string, vendorId: string, px: number, py: number, hasSticker = true): CampusPlace {
+function canteen(id: string, name: string, vendorId: string, px: number, py: number): CampusPlace {
   return {
     id,
     name,
     category: "canteen",
     ...at(px, py),
-    sticker: hasSticker ? `${STICKERS}${id}.webp` : undefined,
     photo: `${PHOTOS}${id}.webp`,
     vendorId,
     interactive: true,
@@ -59,7 +65,7 @@ function canteen(id: string, name: string, vendorId: string, px: number, py: num
 }
 
 function building(id: string, name: string, px: number, py: number): CampusPlace {
-  return { id, name, category: "building", ...at(px, py), sticker: `${STICKERS}${id}.webp`, photo: `${PHOTOS}${id}.webp`, interactive: true };
+  return { id, name, category: "building", ...at(px, py), photo: `${PHOTOS}${id}.webp`, interactive: true };
 }
 
 function hostel(id: string, name: string, px: number, py: number): CampusPlace {
@@ -77,8 +83,7 @@ export const CAMPUS_PLACES: CampusPlace[] = [
   canteen("suziko", "Suziko", "v_suziko", 1389, 996),
   canteen("green-canteen", "Green Canteen", "v_green", 1498, 1061),
   canteen("grind-cafe", "Grind Cafe", "v_grind", 1140, 857),
-  // No Hela Bojuna sticker in the asset folder yet: it shows an orange badge until one is added.
-  canteen("hela-bojuna", "Hela Bojuna", "v_hela", 1464, 985, false),
+  canteen("hela-bojuna", "Hela Bojuna", "v_hela", 1464, 985),
 
   // University buildings and grounds.
   building("main-gate", "Main Gate", 1712, 815),
@@ -107,7 +112,7 @@ export const CAMPUS_PLACES: CampusPlace[] = [
   building("tennis-court", "Tennis Court", 1047, 1045),
   building("swimming-pool", "Swimming Pool", 1027, 1119),
 
-  // Hostels: landmarks only. The asset folder has no hostel stickers or photos.
+  // Hostels: landmarks only (green buildings in the artwork, not clickable).
   hostel("piyarathana-hostel", "Piyarathana Hostel", 503, 1056),
   hostel("soratha-hostel", "Soratha Girls Hostel", 1197, 1056),
   hostel("darmapala-hostel", "Darmapala Girls Hostel", 1190, 1126),

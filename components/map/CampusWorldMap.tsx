@@ -2,7 +2,7 @@
 
 import { CATEGORY_COLOR, MAP_HEIGHT, MAP_IMAGE, MAP_WIDTH, type CampusPlace } from "@/lib/campus-map/places";
 import { cn } from "@/lib/utils";
-import { Home, Maximize2, Minus, Plus, Utensils } from "lucide-react";
+import { Building2, Home, Maximize2, Minus, Plus, Utensils } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -16,17 +16,18 @@ type View = { zoom: number; cx: number; cy: number };
 const FIT: View = { zoom: 1, cx: 0.5, cy: 0.5 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-/** The campus itself on the map image (px), without the title and the blank paper around it. */
-const CAMPUS = { x0: 395, y0: 370, x1: 1795, y1: 1215 };
+/** The campus on the artwork (px). */
+const CAMPUS = { x0: 60, y0: 120, x1: 3640, y1: 2240 };
 
 /** On portrait screens the campus is too wide to fit legibly: start on the canteen-dense east side. */
-const PORTRAIT = { x0: 1000, y0: 480, x1: 1790, y1: 1150 };
+const PORTRAIT = { x0: 1650, y0: 380, x1: 3600, y1: 2080 };
 
 /** Starting view: the whole campus fills the frame (zoom out further to see the full sheet). */
 function homeView(w: number, h: number): View {
   const f = Math.min(w / MAP_WIDTH, h / MAP_HEIGHT) || 1;
   const box = w < h ? PORTRAIT : CAMPUS;
-  const fitBox = Math.min(w / (box.x1 - box.x0), h / (box.y1 - box.y0)) * 0.96;
+  let fitBox = Math.min(w / (box.x1 - box.x0), h / (box.y1 - box.y0)) * 0.96;
+  if (w < h) fitBox = Math.max(fitBox, h / MAP_HEIGHT); // portrait: fill the frame's height
   return {
     zoom: clamp(fitBox / f, MIN_ZOOM, MAX_ZOOM),
     cx: (box.x0 + box.x1) / 2 / MAP_WIDTH,
@@ -35,9 +36,10 @@ function homeView(w: number, h: number): View {
 }
 
 /**
- * The illustrated campus map: the original campus map as a pannable, zoomable world with
- * illustrated stickers placed by normalised coordinates, so they stay on their buildings at
- * any zoom, size or orientation. The view is kept as zoom + map-centre, so resizing the window
+ * The illustrated campus map: one piece of artwork (buildings, canteens, hostels, roads and
+ * grounds drawn together) as a pannable, zoomable world. React adds only the names and the click
+ * areas, placed by normalised coordinates, so they stay on their buildings at any zoom, size or
+ * orientation. The view is kept as zoom + map-centre, so resizing the window
  * keeps what the user was looking at.
  */
 export function CampusWorldMap({
@@ -207,23 +209,52 @@ export function CampusWorldMap({
   const tx = size.w / 2 - view.cx * MAP_WIDTH * s;
   const ty = size.h / 2 - view.cy * MAP_HEIGHT * s;
 
-  // Sticker size on screen: grows gently with zoom, so the map stays readable when zoomed out.
-  const grow = Math.pow(view.zoom, 0.55);
   const small = size.w < 640;
-  const canteenPx = clamp((small ? 34 : 44) * grow, 30, 120);
-  const buildingPx = clamp((small ? 24 : 30) * grow, 22, 100);
-  // Zoomed out, buildings are small blue dots so the canteens lead; their stickers appear as you zoom in.
-  const buildingStickers = view.zoom >= (small ? 2.2 : 1.7);
-  const showBuildingLabels = view.zoom >= 2.8;
-  const showCanteenLabels = view.zoom >= (small ? 2 : 1.5);
+  // Canteens are always named; building names appear as you zoom in, so the map stays readable.
+  const showBuildingLabels = view.zoom >= (small ? 1.9 : 1.45);
+  const hitPx = clamp(28 * s * 2.4, 22, 72);
 
-  // Lower places draw on top (isometric stickers), canteens above buildings, the active one above all.
+  // Lower places draw on top, canteens above buildings.
   const ordered = [...places].sort((a, b) => rank(a) - rank(b) || a.y - b.y);
+
+  // Label placement: canteens first, then hostels, then buildings. A label that would overlap one
+  // already placed is tried above its building, and otherwise waits for more zoom (a dot shows).
+  const placement = new Map<string, "below" | "above" | "hidden">();
+  {
+    const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    const priority = (p: CampusPlace) => (p.id === selectedId ? 0 : p.category === "canteen" ? 1 : p.category === "hostel" ? 2 : 3);
+    const hit = (b: { x0: number; y0: number; x1: number; y1: number }) => boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    for (const p of [...places].sort((a, b) => priority(a) - priority(b))) {
+      if (p.category === "building" && !showBuildingLabels && p.id !== selectedId) {
+        placement.set(p.id, "hidden");
+        continue;
+      }
+      const sx = tx + p.x * MAP_WIDTH * s;
+      const sy = ty + p.y * MAP_HEIGHT * s;
+      const w = Math.min(300, p.name.length * (p.category === "canteen" ? 6.9 : 6.3) + 34);
+      const h = 24;
+      const off = p.interactive ? hitPx / 2 + 4 : -h / 2;
+      const below = { x0: sx - w / 2 - 3, y0: sy + off - 2, x1: sx + w / 2 + 3, y1: sy + off + h + 2 };
+      const above = { x0: below.x0, y0: sy - off - h - 2, x1: below.x1, y1: sy - off + 2 };
+      if (!hit(below)) {
+        boxes.push(below);
+        placement.set(p.id, "below");
+      } else if (p.interactive && !hit(above)) {
+        boxes.push(above);
+        placement.set(p.id, "above");
+      } else {
+        // On wide screens canteen names always show; on phones a crowded one waits for zoom (its orange dot shows).
+        const keep = p.category === "canteen" && !small;
+        placement.set(p.id, keep ? "below" : "hidden");
+        if (keep) boxes.push(below);
+      }
+    }
+  }
 
   return (
     <div
       ref={frameRef}
-      className="relative h-full w-full cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing bg-[#f7f4e7] dark:bg-[#1b2232]"
+      className="relative h-full w-full cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing bg-[#5f9a4f]"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -253,7 +284,7 @@ export function CampusWorldMap({
         </div>
       )}
       {fit > 0 && (
-        // Stickers live in screen space (not inside the scaled map) so they and their labels stay sharp.
+        // Labels live in screen space (not inside the scaled artwork) so the text stays sharp.
         <div className="pointer-events-none absolute inset-0 [&_button]:pointer-events-auto">
           {ordered.map((p) => (
             <Marker
@@ -262,11 +293,10 @@ export function CampusWorldMap({
               screenX={tx + p.x * MAP_WIDTH * s}
               screenY={ty + p.y * MAP_HEIGHT * s}
               animate={animate}
-              px={p.category === "canteen" ? canteenPx : buildingPx}
-              compact={p.category === "building" && !buildingStickers}
+              hitPx={hitPx}
               active={p.id === selectedId}
               hovered={p.id === hoverId}
-              showLabel={p.category === "canteen" ? showCanteenLabels : p.category === "hostel" ? view.zoom >= 1.4 : showBuildingLabels}
+              labelAt={placement.get(p.id) ?? "hidden"}
               onHover={setHoverId}
               onSelect={() => {
                 if (suppressClick.current) return;
@@ -305,11 +335,10 @@ function Marker({
   screenX,
   screenY,
   animate,
-  px,
-  compact,
+  hitPx,
   active,
   hovered,
-  showLabel,
+  labelAt,
   onHover,
   onSelect,
 }: {
@@ -317,77 +346,67 @@ function Marker({
   screenX: number;
   screenY: number;
   animate: boolean;
-  px: number;
-  compact?: boolean;
+  hitPx: number;
   active: boolean;
   hovered: boolean;
-  showLabel: boolean;
+  labelAt: "below" | "above" | "hidden";
   onHover: (id?: string) => void;
   onSelect: () => void;
 }) {
   const color = CATEGORY_COLOR[place.category];
   const lifted = active || hovered;
-  const label = (
-    <span
-      className={cn(
-        "pointer-events-none mt-1 block w-max max-w-[220px] whitespace-nowrap rounded-full px-2.5 py-[3px] text-center font-display text-[11px] font-bold leading-tight tracking-[-0.01em] shadow-[0_2px_6px_rgba(15,29,58,0.18)] transition-opacity duration-200",
-        "bg-white/95 text-[#0f1d3a]",
-        showLabel || lifted ? "opacity-100" : "opacity-0",
-      )}
-      style={{ boxShadow: `inset 0 0 0 1.5px ${color}40, 0 2px 6px rgba(15,29,58,0.18)` }}
-    >
-      {place.name}
-    </span>
-  );
+  const showLabel = labelAt !== "hidden";
+  const canteen = place.category === "canteen";
+  const Icon = canteen ? Utensils : place.category === "hostel" ? Home : Building2;
 
-  // Pinned to its map spot in screen pixels; moves in step with the map's own transition.
+  // Pinned to its map spot in screen pixels; moves in step with the artwork's own transition.
   const anchorStyle: React.CSSProperties = {
     left: 0,
     top: 0,
     transform: `translate3d(${screenX}px, ${screenY}px, 0)`,
     transition: animate ? "transform 300ms ease-out" : undefined,
-    zIndex: lifted ? 30 : undefined,
+    zIndex: lifted ? 30 : canteen ? 20 : 10,
   };
 
+  const label = (
+    <span
+      className={cn(
+        "pointer-events-none flex w-max max-w-[300px] items-center gap-1.5 whitespace-nowrap rounded-full py-[3px] pl-[3px] pr-2.5 font-display font-bold leading-tight tracking-[-0.01em] transition-all duration-200",
+        canteen ? "text-[12px]" : "text-[11px]",
+        canteen ? "text-white" : "bg-white/95 text-[#0f1d3a]",
+        lifted && "scale-105",
+      )}
+      style={{
+        background: canteen ? color : undefined,
+        boxShadow: canteen
+          ? `0 0 0 2px #fff, 0 4px 10px -2px ${color}aa`
+          : `inset 0 0 0 1.5px ${color}55, 0 3px 8px -2px rgba(15,29,58,0.3)`,
+        outline: active ? `3px solid ${color}55` : undefined,
+        outlineOffset: 2,
+      }}
+    >
+      <span
+        className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full"
+        style={{ background: canteen ? "#fff" : color, color: canteen ? color : "#fff" }}
+      >
+        <Icon className="h-[11px] w-[11px]" strokeWidth={2.6} />
+      </span>
+      {place.name}
+    </span>
+  );
+
   if (!place.interactive) {
+    if (!showLabel) return null;
     return (
       <div className="absolute h-0 w-0" style={anchorStyle} aria-hidden>
-        <div className="absolute left-0 top-0 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center">
-          <span className="grid h-6 w-6 place-items-center rounded-full border-2 border-white text-white shadow-[0_2px_6px_rgba(15,29,58,0.25)]" style={{ background: color }}>
-            <Home className="h-3 w-3" strokeWidth={2.6} />
-          </span>
-          {label}
-        </div>
-      </div>
-    );
-  }
-
-  if (compact) {
-    return (
-      <div className="absolute h-0 w-0" style={anchorStyle}>
-        <button
-          type="button"
-          onClick={onSelect}
-          onPointerEnter={(e) => e.pointerType === "mouse" && onHover(place.id)}
-          onPointerLeave={() => onHover(undefined)}
-          onFocus={() => onHover(place.id)}
-          onBlur={() => onHover(undefined)}
-          aria-label={place.name}
-          aria-pressed={active}
-          className="group absolute left-0 top-0 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full outline-none"
-        >
-          <span
-            className="h-3 w-3 rounded-full border-2 border-white transition-transform duration-200 group-hover:scale-125"
-            style={{ background: color, boxShadow: active ? `0 0 0 5px ${color}55, 0 1px 3px rgba(0,0,0,.3)` : `0 0 0 3px ${color}30, 0 1px 3px rgba(0,0,0,.25)` }}
-          />
-          <span className="pointer-events-none absolute left-1/2 top-full -translate-x-1/2">{label}</span>
-        </button>
+        <div className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 opacity-95">{label}</div>
       </div>
     );
   }
 
   return (
     <div className="absolute h-0 w-0" style={anchorStyle}>
+      {/* Click area over the building in the artwork. */}
       <button
         type="button"
         onClick={onSelect}
@@ -395,45 +414,35 @@ function Marker({
         onPointerLeave={() => onHover(undefined)}
         onFocus={() => onHover(place.id)}
         onBlur={() => onHover(undefined)}
-        aria-label={`${place.name}${place.category === "canteen" ? ", canteen" : ""}`}
+        aria-label={`${place.name}${canteen ? ", canteen" : ""}`}
         aria-pressed={active}
-        className="group absolute left-0 top-0 flex cursor-pointer flex-col items-center rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
-        style={{ transform: `translate(-50%, ${-px * 0.82}px)` }}
+        className="group absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+        style={{ width: hitPx, height: hitPx }}
       >
         <span
-          className="relative flex items-end justify-center transition-transform duration-200 ease-out"
-          style={{ width: px, height: px * 0.82, transform: lifted ? "translateY(-4px) scale(1.12)" : undefined }}
-        >
-          {place.sticker ? (
-            <Image
-              src={place.sticker}
-              alt=""
-              fill
-              sizes="128px"
-              unoptimized
-              draggable={false}
-              className="pointer-events-none object-contain object-bottom drop-shadow-[0_6px_6px_rgba(15,29,58,0.28)]"
-            />
-          ) : (
-            <span
-              className="mb-1 grid place-items-center rounded-2xl border-[3px] border-white text-white shadow-[0_6px_10px_rgba(15,29,58,0.3)]"
-              style={{ width: px * 0.5, height: px * 0.5, background: `linear-gradient(160deg, #fbbf24, ${color} 60%, #d97706)` }}
-            >
-              <Utensils style={{ width: px * 0.24, height: px * 0.24 }} strokeWidth={2.4} />
-            </span>
-          )}
-        </span>
-        {/* Category indicator under the sticker. */}
-        <span
-          className={cn("relative -mt-1 rounded-full border-2 border-white transition-all duration-200", place.category === "canteen" ? "h-3 w-3" : "h-2.5 w-2.5")}
-          style={{
-            background: color,
-            boxShadow: active ? `0 0 0 5px ${color}55, 0 1px 3px rgba(0,0,0,.3)` : `0 0 0 3px ${color}33, 0 1px 3px rgba(0,0,0,.25)`,
-          }}
+          className={cn("absolute inset-0 rounded-full border-2 transition-all duration-200", lifted ? "opacity-100" : "opacity-0")}
+          style={{ borderColor: color, background: `${color}22`, boxShadow: `0 0 0 4px ${color}22` }}
         />
-        {place.category === "canteen" && <span className="pointer-events-none absolute bottom-[2px] h-3 w-3 animate-ping rounded-full opacity-40 group-hover:hidden" style={{ background: color, animationDuration: "2.4s" }} />}
-        <span className="pointer-events-none absolute left-1/2 top-full -translate-x-1/2">{label}</span>
-        <span className="sr-only">{place.name}</span>
+        <span
+          className={cn(
+            "absolute left-1/2 -translate-x-1/2 transition-opacity duration-200",
+            showLabel || lifted ? "opacity-100" : "opacity-0",
+          )}
+          style={labelAt === "above" ? { bottom: hitPx + 4 } : { top: hitPx + 4 }}
+        >
+          {label}
+        </span>
+        {!showLabel && !lifted && (
+          <span
+            className={cn(
+              "absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white text-white",
+              canteen ? "h-5 w-5" : "h-2.5 w-2.5",
+            )}
+            style={{ background: color, boxShadow: `0 0 0 2px ${color}33, 0 2px 4px rgba(0,0,0,.25)` }}
+          >
+            {canteen && <Utensils className="h-2.5 w-2.5" strokeWidth={2.8} />}
+          </span>
+        )}
       </button>
     </div>
   );

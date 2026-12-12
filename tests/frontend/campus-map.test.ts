@@ -16,10 +16,9 @@ test("every place has a unique id and sits on the map", () => {
   }
 });
 
-test("the base map and every sticker and photo exist", () => {
+test("the artwork and every photo exist", () => {
   assert.ok(existsSync(publicFile(MAP_IMAGE)));
   for (const p of CAMPUS_PLACES) {
-    if (p.sticker) assert.ok(existsSync(publicFile(p.sticker)), `missing sticker for ${p.id}`);
     if (p.photo) assert.ok(existsSync(publicFile(p.photo)), `missing photo for ${p.id}`);
   }
 });
@@ -37,7 +36,7 @@ test("each demo canteen is on the map once and opens its own store", () => {
 
 test("buildings open a panel with a photo; hostels are landmarks only", () => {
   for (const p of CAMPUS_PLACES.filter((x) => x.category === "building")) {
-    assert.ok(p.interactive && p.sticker && p.photo, p.id);
+    assert.ok(p.interactive && p.photo, p.id);
     assert.equal(p.vendorId, undefined);
   }
   const hostels = CAMPUS_PLACES.filter((x) => x.category === "hostel");
