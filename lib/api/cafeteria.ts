@@ -114,6 +114,32 @@ export async function patchInventory(
   });
 }
 
+/** Low-stock line for an item: its own alert level (default 3, the same as the API). */
+export function lowStockAt(item: Pick<MenuItem, "lowStockThreshold">) {
+  return item.lowStockThreshold ?? 3;
+}
+
+export type StockMovement = {
+  id: number | string;
+  itemId: string;
+  itemName?: string | null;
+  /** restock, sale, cancel, waste, adjust, daily_reset ... */
+  reason: string;
+  change: number;
+  stockAfter: number;
+  orderId?: string | null;
+  actorName?: string | null;
+  note?: string | null;
+  at: string;
+};
+
+/** Recent stock changes (sales, restocks, waste, cancellations). The browser demo keeps no stock history. */
+export async function listStockHistory(itemId?: string, limit = 50): Promise<StockMovement[]> {
+  if (!isLive("cafeteria")) return [];
+  const qs = new URLSearchParams({ limit: String(limit), ...(itemId ? { itemId } : {}) });
+  return apiFetch(`/cafeteria/inventory/history?${qs}`);
+}
+
 export type NewMenuItem = {
   name: string;
   category: string;
@@ -429,8 +455,12 @@ export function rangeStart(range: StatsRange) {
   return d.getTime();
 }
 
-export function hourBuckets(orders: Order[]) {
-  const hours = ["08", "09", "10", "11", "12", "13", "14", "15", "16", "17"];
+/** Hours drawn on the admin charts (08 to 17). */
+const ADMIN_HOURS = ["08", "09", "10", "11", "12", "13", "14", "15", "16", "17"];
+/** A cafeteria's whole possible day: it may open from 6:00 AM and must close by 8:00 PM (same as the API). */
+export const CAFETERIA_HOURS = Array.from({ length: 14 }, (_, i) => String(i + 6).padStart(2, "0"));
+
+export function hourBuckets(orders: Order[], hours: string[] = ADMIN_HOURS) {
   return hours.map((hour) => ({
     hour,
     value: orders.filter((o) => new Date(o.createdAt ?? 0).getHours() === Number(hour)).length,
@@ -482,7 +512,7 @@ export async function getVendorStats(range: StatsRange): Promise<VendorStats> {
       rating: reviews.length ? reviews.reduce((n, r) => n + r.rating, 0) / reviews.length : 0,
       reviewCount: reviews.length,
       bestsellers,
-      byHour: hourBuckets(inRange),
+      byHour: hourBuckets(inRange, CAFETERIA_HOURS),
       byDay: days,
     };
   }

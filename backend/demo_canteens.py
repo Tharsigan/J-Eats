@@ -360,9 +360,29 @@ def item_slug(vendor_id: str, f: Food) -> str:
     return f"{SLUG_PREFIX[vendor_id]}-{f.key}"
 
 
+# A close bundled photo for foods whose own photo isn't in public/images/menu/ yet, so a bun
+# never shows the generic salad bowl. When the real photo is added, running the script
+# again swaps it in (bundled photos are replaced; a canteen's own upload never is).
+STAND_IN_PHOTOS = {
+    "egg-bun.jpg": "bun.jpg", "fish-bun.jpg": "bun.jpg", "curry-bun.jpg": "bun.jpg",
+    "vegetable-bun.jpg": "bun.jpg", "seeni-sambol-bun.jpg": "bun.jpg",
+    "cheese-kottu.jpg": "chicken-kottu.jpg", "vegetable-cheese-kottu.jpg": "vegetable-kottu.jpg",
+    "sawan.jpg": "chicken-rice.jpg",
+}
+
+
 def photo_url(f: Food) -> str | None:
     """The bundled photo's URL, or None if the file is not in public/images/menu/."""
     return PHOTO_URL + f.photo if (PHOTO_DIR / f.photo).is_file() else None
+
+
+def photo_or_stand_in(f: Food) -> str | None:
+    """photo_url(), else a close bundled photo (STAND_IN_PHOTOS), else None."""
+    own = photo_url(f)
+    if own:
+        return own
+    other = STAND_IN_PHOTOS.get(f.photo)
+    return PHOTO_URL + other if other and (PHOTO_DIR / other).is_file() else None
 
 
 def user_id(c: Canteen) -> str:
@@ -435,6 +455,7 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
             mid, url = item_id(c.id, f), photo_url(f)
             if url is None:
                 report["missing_photos"].add(f.photo)
+                url = photo_or_stand_in(f)
             row = tx.query_one("SELECT image_url FROM menu_items WHERE id = %s", (mid,))
             if row:
                 # Keep the canteen's own edits; only fill in a bundled photo where there is none.
@@ -566,14 +587,15 @@ def main(argv=None) -> int:
                 print("Kept signed in until their open orders are finished (run this again afterwards): "
                       + "; ".join(r["kept_for_open_orders"]))
             if r["missing_photos"]:
-                print("Photos not found in public/images/menu/ (items use the default photo): "
+                print("Photos not found in public/images/menu/ (a similar bundled photo is used until they are added): "
                       + ", ".join(r["missing_photos"]))
         problems = check(query)
+        # Still inside the app context: query() needs it for its connection.
+        others = query("SELECT name FROM vendors WHERE archived_at IS NULL AND id NOT IN ("
+                       + ", ".join(["%s"] * len(CANTEEN_IDS)) + ") ORDER BY name", CANTEEN_IDS)
     if problems:
         print("\n".join(["Problems:", *problems]))
         return 1
-    others = query("SELECT name FROM vendors WHERE archived_at IS NULL AND id NOT IN ("
-                   + ", ".join(["%s"] * len(CANTEEN_IDS)) + ") ORDER BY name", CANTEEN_IDS)
     print("OK: the ten demo canteens are visible, each with its account and menu.")
     if others:
         print("Also visible (added by an admin): " + ", ".join(v["name"] for v in others))

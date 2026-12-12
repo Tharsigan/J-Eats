@@ -101,7 +101,7 @@ const MOCK_CATEGORIES: MockCategory[] = [
   { category: "deliveries", label: "Delivery jobs", description: "New delivery jobs, jobs released and pickups.", roles: ["courier"], emailAvailable: false, emailDefault: false, locked: false },
   { category: "kitchen", label: "Orders and stock", description: "New, cancelled and rescheduled orders, riders, low stock and sold out items.", roles: ["cafeteria"], emailAvailable: false, emailDefault: false, locked: false },
   { category: "reviews", label: "Reviews and ratings", description: "New reviews of your food, and cleanliness or delivery ratings.", roles: ["cafeteria", "courier"], emailAvailable: false, emailDefault: false, locked: false },
-  { category: "payouts", label: "Earnings and payouts", description: "Delivery earnings, payout decisions and payments from J Eats.", roles: ["courier", "cafeteria"], emailAvailable: true, emailDefault: true, locked: false },
+  { category: "payouts", label: "Earnings and payouts", description: "Earnings (delivery fees or food sales), payout decisions and payments from J Eats.", roles: ["courier", "cafeteria"], emailAvailable: true, emailDefault: true, locked: false },
   { category: "announcements", label: "Announcements", description: "Queue updates and ordering opening or pausing.", roles: ["customer"], emailAvailable: false, emailDefault: false, locked: false },
   { category: "admin", label: "Admin alerts", description: "New applications, payout requests, card refunds to send and locked handovers.", roles: ["admin"], emailAvailable: false, emailDefault: false, locked: false },
 ];

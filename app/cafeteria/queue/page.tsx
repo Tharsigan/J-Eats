@@ -19,6 +19,7 @@ export default function QueuePage() {
   const hours = stats?.byHour ?? [];
   const max = Math.max(1, ...hours.map((p) => p.value));
   const waitMin = Math.round(value * 1.5);
+  const peak = hours.reduce<{ hour: string; value: number } | null>((best, p) => (p.value > (best?.value ?? 0) ? p : best), null);
 
   return (
     <div className="space-y-6">
@@ -40,7 +41,13 @@ export default function QueuePage() {
             >
               Broadcast to campus
             </Button>
-            <Button variant="outline" onClick={() => setN(0)}>
+            <Button
+              variant="outline"
+              disabled={busy === "c" || (queue?.queueLength ?? 0) === 0}
+              onClick={() =>
+                void run("c", () => broadcastQueue(0), "Queue cleared · customers now see no wait at your counter.").then((r) => r && setN(null))
+              }
+            >
               Queue cleared
             </Button>
           </div>
@@ -59,7 +66,7 @@ export default function QueuePage() {
           </div>
           <p className="mt-4 text-sm text-muted">
             Week revenue {formatRs(stats?.sales ?? 0)} · {stats?.completed ?? 0} completed · busiest hour{" "}
-            {hours.length ? `${[...hours].sort((a, b) => b.value - a.value)[0].hour}:00` : "—"}
+            {peak ? `${peak.hour}:00` : "— (no orders yet)"}
           </p>
         </Card>
       </div>

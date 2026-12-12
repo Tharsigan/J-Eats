@@ -93,7 +93,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
         initials={initials}
         name={name}
         account={meta.account}
-        profileHref={role === "customer" ? "/customer/profile" : undefined}
+        profileHref={role === "customer" || role === "cafeteria" ? `/${role}/profile` : undefined}
         onSignOut={() => void signOut()}
       />
     </div>

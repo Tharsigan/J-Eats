@@ -14,6 +14,7 @@ import {
   RotateCcw,
   ScrollText,
   Settings,
+  Star,
   Tag,
   ShoppingBag,
   UserRound,
@@ -59,6 +60,8 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/cafeteria/queue", label: "Analytics", icon: BarChart3, group: "Business" },
     { href: "/cafeteria/earnings", label: "Earnings", icon: Wallet, group: "Business" },
     { href: "/cafeteria/promos", label: "Promos", icon: Tag, group: "Business" },
+    { href: "/cafeteria/reviews", label: "Reviews", icon: Star, group: "Business" },
+    { href: "/cafeteria/profile", label: "Profile", icon: UserRound, group: "Account" },
   ],
   admin: [
     { href: "/admin", label: "Overview", icon: LayoutGrid, group: "Operations" },

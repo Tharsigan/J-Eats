@@ -852,6 +852,6 @@ def vendor_stats():
             }
             for b in best
         ],
-        byHour=analytics.by_hour(query, p, vid),
+        byHour=analytics.by_hour(query, p, vid, hours=analytics.CAFETERIA_HOURS),
         byDay=[{"d": date.fromisoformat(d["date"]).strftime("%a"), "v": d["revenue"]} for d in week],
     )

@@ -52,7 +52,7 @@ CATEGORIES: dict[str, Category] = {c.id: c for c in (
              ("cafeteria",)),
     Category("reviews", "Reviews and ratings", "New reviews of your food, and cleanliness or delivery ratings.",
              ("cafeteria", "courier")),
-    Category("payouts", "Earnings and payouts", "Delivery earnings, payout decisions and payments from J Eats.",
+    Category("payouts", "Earnings and payouts", "Earnings (delivery fees or food sales), payout decisions and payments from J Eats.",
              ("courier", "cafeteria"), email=True, email_default=True),
     Category("announcements", "Announcements", "Queue updates and ordering opening or pausing.", ("customer",)),
     Category("events", "Campus events", "Your stall and movie registrations being received, approved, rejected or cancelled.",

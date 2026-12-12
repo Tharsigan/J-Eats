@@ -75,6 +75,12 @@ export type MenuItem = {
   available: boolean;
   /** Dietary labels the item meets, e.g. ["vegetarian", "nut_free"] (live API). */
   dietTags?: string[];
+  /** Kitchen-only (Menu Management): the stock at or below which the item counts as low (default 3). */
+  lowStockThreshold?: number;
+  /** Kitchen-only: stock to reset to every morning, or null for none. */
+  dailyOpeningStock?: number | null;
+  /** Kitchen-only: hidden automatically because it sold out (it comes back when restocked). */
+  autoHidden?: boolean;
 };
 
 export type Vendor = {
