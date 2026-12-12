@@ -33,8 +33,9 @@ The Drive stickers are drawn into the artwork itself, not floated over it as sep
   the footprint's centre, sized from the footprint (buildings 46–112 px wide, canteens 72–92 px), with a
   ground shadow and a soft category glow (orange for canteens). The footprint under a sticker becomes a
   flat pad, so there is no duplicate building. Canteens are drawn last so they sit on top.
-- The sports grounds, courts and pool keep the drawn pitch/court/pool from the map geometry (their
-  stickers would hide the real shape); their stickers are listed below for reference only.
+- The Upper Ground pitch, the basketball, volleyball and tennis courts and the swimming pool are drawn
+  by their stickers too, centred on the pitch, court or pool traced from the map (the flat drawing is
+  left out under them). The Campus Ground oval and the two unnamed orange courts stay drawn.
 - Label and click positions in `places.ts` are the sticker centres the script writes out.
 - Hela Bojuna has no sticker and keeps a small orange kiosk; hostels have no stickers and stay
   green-roofed buildings.
@@ -85,11 +86,11 @@ does not list is left off the map; admin-approved cafeterias with no map positio
 | Hadhawila | Hadawila Sticker.png | Hadawila.jpg |
 | Medical Centre | MC Sticker.png | medical center.jpg |
 | Bandaranayake Hall (BASHA) | Basha Sticker.png | Basha_1.jpg |
-| Upper Ground | (reference only) Upper Ground Sticker.png | Upper Ground_1.jpg |
-| Basketball Court | (reference only) Basketball Court Sticker.png | Basketball Court_1.jpg |
-| Volleyball Court | (reference only) Volleyball Court Sticker.png | Volleyball Court_1.jpg |
-| Tennis Court | (reference only) Tennis Court Sticker.png | Tennis Court_1.jpg |
-| Swimming Pool | (reference only) Swimming Pool Sticker.png | Swimming Pool_1.jpg |
+| Upper Ground | Upper Ground Sticker.png | Upper Ground_1.jpg |
+| Basketball Court | Basketball Court Sticker.png | Basketball Court_1.jpg |
+| Volleyball Court | Volleyball Court Sticker.png | Volleyball Court_1.jpg |
+| Tennis Court | Tennis Court Sticker.png | Tennis Court_1.jpg |
+| Swimming Pool | Swimming Pool Sticker.png | Swimming Pool_1.jpg |
 
 ## Hostels (green, not clickable)
 

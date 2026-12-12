@@ -215,7 +215,8 @@ def pitch(r, col_a='#5fb350', col_b='#6cc05c', lines=True, vertical=True):
         paint(m * 0.9, '#f4fbef')
 
 # shadow under raised courts
-for r in FLAT:
+# the upper pitch, the three courts and the pool are drawn by their Drive stickers (step 7b)
+for r in (CAMPUS_GROUND, UPPER_COURTS):
     a = rect_alpha(r)
     paint(cv2.GaussianBlur(np.roll(np.roll(a, int(3 * S), 0), int(2 * S), 1), (0, 0), 3) * 0.25, '#20401f')
 # Campus Ground: a big cricket/football field with a running track
@@ -232,7 +233,6 @@ paint(ln * 0.8, '#fbe3d0')
 wk = np.zeros((RH, RW), np.float32)
 cv2.rectangle(wk, (int(cx - 3 * S), int(cy - 12 * S)), (int(cx + 3 * S), int(cy + 12 * S)), 1, -1, cv2.LINE_AA)
 paint(wk, '#d9c58f')
-pitch(UPPER_PITCH, '#58ad4c', '#64b957', lines=True)
 # Upper Ground courts, basketball, volleyball, tennis
 def court(r, surface, line='#ffffff', net=True, vertical=False):
     x0, y0, x1, y1 = [v * S for v in r]
@@ -250,15 +250,10 @@ def court(r, surface, line='#ffffff', net=True, vertical=False):
 ux0, uy0, ux1, uy1 = UPPER_COURTS
 court((ux0, uy0, (ux0 + ux1) / 2 - 1, uy1), '#d9784b')
 court(((ux0 + ux1) / 2 + 1, uy0, ux1, uy1), '#d9784b')
-court(BASKETBALL, '#3e9e8f')
-m = np.zeros((RH, RW), np.float32)
-bx, by = (BASKETBALL[0] + BASKETBALL[2]) / 2 * S, (BASKETBALL[1] + BASKETBALL[3]) / 2 * S
-cv2.circle(m, (int(bx), int(by)), int(5 * S), 1, max(1, int(S * 0.7)), cv2.LINE_AA)
-paint(m, '#ffffff')
-court(VOLLEY, '#d8945e')
-court(TENNIS, '#4f7fc4')
 
-# pool
+# pool: the swimming pool itself is the Drive sticker; other water stays drawn
+water = water.copy()
+water[1070 - Y0:1165 - Y0, 985 - X0:1070 - X0] = False
 water_a = up(water, 1.0)
 paint(up(cv2.dilate(water.astype(np.uint8), np.ones((5, 5), np.uint8)), 1.0), '#e9e1d2')
 paint(water_a, hexc('#43b8e6') + noise(8, 6)[..., None])
@@ -415,7 +410,7 @@ def shade(c, f):
 
 import os
 STK = '/tmp/out/stickers_hi/'
-NO_STICKER = {'upper-ground', 'basketball-court', 'volleyball-court', 'tennis-court', 'swimming-pool'}
+NO_STICKER = set()
 has_sticker = lambda pid: pid not in NO_STICKER and os.path.exists(STK + pid + '.png')
 sticker_jobs = {}
 for fp in footprints:
@@ -582,12 +577,24 @@ for x, y, r, inside in sorted(allt, key=lambda t: t[1]):
 
 # ------------------------------------------------------------------ 7b. stickers from Drive, part of the artwork
 from PIL import Image as PILImage
+# sports stickers sit centred on the ground/court/pool traced from the map
+def rc(r):
+    return (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+SPORT = {
+    'upper-ground': (rc(UPPER_PITCH)[0], rc(UPPER_PITCH)[1] + 10, 104),
+    'basketball-court': (rc(BASKETBALL)[0] - 2, rc(BASKETBALL)[1] + 6, 60),
+    'volleyball-court': (rc(VOLLEY)[0] + 4, rc(VOLLEY)[1] + 6, 60),
+    'tennis-court': (rc(TENNIS)[0] + 10, rc(TENNIS)[1] + 6, 60),
+    'swimming-pool': (1027 - X0, 1119 - Y0 + 4, 72),
+}
 CAT_GLOW = {'canteen': '#f59e0b', 'building': '#3b82f6', 'hostel': '#22c55e'}
 jobs = []
 for p, ax, ay in anchors:
     if not has_sticker(p['id']):
         continue
-    if p['id'] == 'fmsc':
+    if p['id'] in SPORT:
+        cx, cy, width = SPORT[p['id']]
+    elif p['id'] == 'fmsc':
         # one faculty sticker over the middle of the FMSC complex
         cx, cy, width = 1392 - X0, 958 - Y0, 104
     elif p['id'] in sticker_jobs and p['cat'] != 'canteen':

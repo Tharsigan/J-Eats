@@ -108,11 +108,11 @@ export const CAMPUS_PLACES: CampusPlace[] = [
   building("hadhawila", "Hadhawila", 1424, 1063),
   building("medical-centre", "Medical Centre", 884, 875),
   building("basha", "Bandaranayake Hall (BASHA)", 994, 970),
-  building("upper-ground", "Upper Ground", 849, 1007),
-  building("basketball-court", "Basketball Court", 967, 1044),
-  building("volleyball-court", "Volleyball Court", 1015, 1047),
-  building("tennis-court", "Tennis Court", 1047, 1045),
-  building("swimming-pool", "Swimming Pool", 1027, 1119),
+  building("upper-ground", "Upper Ground", 810, 1018),
+  building("basketball-court", "Basketball Court", 964, 1054),
+  building("volleyball-court", "Volleyball Court", 1012, 1052),
+  building("tennis-court", "Tennis Court", 1054, 1052),
+  building("swimming-pool", "Swimming Pool", 1027, 1123),
 
   // Hostels: landmarks only (green buildings in the artwork, not clickable).
   hostel("piyarathana-hostel", "Piyarathana Hostel", 503, 1056),
