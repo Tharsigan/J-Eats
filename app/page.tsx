@@ -241,7 +241,7 @@ export default function Home() {
               </Link>
             }
           />
-          <div className="relative mt-5 aspect-[4/3] overflow-hidden rounded-2xl bg-[#5f9a4f] shadow-[var(--shadow)] sm:aspect-[2/1]">
+          <div className="relative mt-5 aspect-[8/3] overflow-hidden rounded-2xl bg-[#5f9a4f] shadow-[var(--shadow)] sm:aspect-[4/1]">
             <CampusWorldMap places={mapPlaces} preview />
             {/* The whole preview opens the full map (the button shows from sm up); the markers underneath are not interactive. */}
             <Link href="/customer/map" aria-label="Open the campus map" className="group absolute inset-0 z-10 rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus)]">
