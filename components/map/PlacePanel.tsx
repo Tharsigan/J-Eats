@@ -15,7 +15,18 @@ type VendorInfo = Vendor & { queue?: number };
  * canteen, the details J-Eats already has plus "Open This Store". A card in the map's corner on
  * desktop, a sheet along the bottom of the map on phones. Closing it leaves the map where it was.
  */
-export function PlacePanel({ place, vendor, onClose }: { place: CampusPlace; vendor?: VendorInfo; onClose: () => void }) {
+export function PlacePanel({
+  place,
+  vendor,
+  onClose,
+  action,
+}: {
+  place: CampusPlace;
+  vendor?: VendorInfo;
+  onClose: () => void;
+  /** Replaces "Open This Store" for a canteen (the rider map shows that canteen's jobs instead). */
+  action?: React.ReactNode;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -92,13 +103,15 @@ export function PlacePanel({ place, vendor, onClose }: { place: CampusPlace; ven
                     </li>
                   ) : null}
                 </ul>
-                <Link
-                  href={storeHref(vendor.id)}
-                  className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F59E0B] text-[15px] font-bold text-[#1f1300] shadow-[0_1px_0_rgba(255,255,255,0.35)_inset,0_6px_16px_-6px_rgba(245,158,11,0.7)] transition hover:bg-[#ea960a] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
-                >
-                  <Store className="h-4 w-4" />
-                  Open This Store
-                </Link>
+                {action ?? (
+                  <Link
+                    href={storeHref(vendor.id)}
+                    className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F59E0B] text-[15px] font-bold text-[#1f1300] shadow-[0_1px_0_rgba(255,255,255,0.35)_inset,0_6px_16px_-6px_rgba(245,158,11,0.7)] transition hover:bg-[#ea960a] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)]"
+                  >
+                    <Store className="h-4 w-4" />
+                    Open This Store
+                  </Link>
+                )}
               </>
             ) : (
               <p className="mt-2 text-sm text-muted">Loading this canteen&apos;s details…</p>

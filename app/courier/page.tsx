@@ -16,6 +16,12 @@ import { formatRs, formatWhen } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMounted } from "@/lib/hooks/useMounted";
+import { CampusWorldMap } from "@/components/map/CampusWorldMap";
+import { listVendors } from "@/lib/api/menu";
+import { trackingAvailable } from "@/lib/api/tracking";
+import { CAMPUS_PLACES } from "@/lib/campus-map/places";
+import { ArrowRight, Map as MapIcon } from "lucide-react";
+import { useMemo } from "react";
 
 export default function CourierHome() {
   const router = useRouter();
@@ -24,6 +30,12 @@ export default function CourierHome() {
   const { data: jobs } = useApi(listJobs);
   const { data: online } = useApi(getOnline);
   const { data: stats } = useApi(getRiderStats);
+  const { data: vendors } = useApi(listVendors, [], 60_000);
+  const mapPlaces = useMemo(
+    () => CAMPUS_PLACES.filter((p) => p.category !== "canteen" || !vendors || vendors.some((v) => v.id === p.vendorId)),
+    [vendors],
+  );
+  const openCanteens = (vendors ?? []).filter((v) => v.openNow);
   const { busy, error, message, run } = useAction();
   const first = mounted ? (user?.name?.split(" ")[0] ?? "rider") : "";
 
@@ -64,7 +76,10 @@ export default function CourierHome() {
         <StatCard label="This week" value={formatRs(stats?.week ?? 0)} hint={`${stats?.weekCount ?? 0} completed deliveries`} />
       </div>
       <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
-        Matching: jobs open when a kitchen marks a delivery order ready. One active delivery at a time. Live GPS matching is not connected.
+        {isLive("courier")
+          ? "Jobs open while the kitchen prepares a delivery order, so you can head over before it's ready. One active delivery at a time."
+          : "Jobs open when a kitchen marks a delivery order ready. One active delivery at a time."}
+        {trackingAvailable() ? " Share your live location from the active delivery so the customer can follow you." : ""}
       </p>
       {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
       {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
@@ -78,7 +93,7 @@ export default function CourierHome() {
         {online !== false && open.length === 0 && (
           <Card>
             <h2 className="text-lg font-bold">No open jobs right now</h2>
-            <p className="mt-2 text-sm text-muted">New jobs appear here as soon as a cafeteria marks a delivery order ready.</p>
+            <p className="mt-2 text-sm text-muted">New jobs appear here by themselves as cafeterias take delivery orders.</p>
           </Card>
         )}
         {open.slice(0, 4).map((j) => (
@@ -111,7 +126,7 @@ export default function CourierHome() {
           )}
         </Card>
         <Card>
-          <h2 className="text-lg font-bold">History & notifications</h2>
+          <h2 className="text-lg font-bold">Recent deliveries</h2>
           <div className="-mx-1 overflow-x-auto px-1">
           <table className="mt-3 w-full text-left text-sm">
             <thead className="text-muted">
@@ -154,6 +169,29 @@ export default function CourierHome() {
           </div>
         </Card>
       </div>
+      <section className="mt-8" aria-labelledby="campus-map">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 id="campus-map" className="text-lg font-bold">Campus map</h2>
+            <p className="text-sm text-muted">
+              {vendors ? `${openCanteens.length} of ${vendors.length} canteens open now` : "Canteens and buildings you deliver between"}
+            </p>
+          </div>
+          <Link href="/courier/map" className="text-sm font-semibold text-brand">
+            See all canteens →
+          </Link>
+        </div>
+        <div className="relative aspect-[8/3] overflow-hidden rounded-2xl bg-[#5f9a4f] shadow-[var(--shadow)] sm:aspect-[4/1]">
+          <CampusWorldMap places={mapPlaces} preview />
+          <Link href="/courier/map" aria-label="Open the campus map" className="group absolute inset-0 z-10 rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus)]">
+            <span className="absolute bottom-3 right-3 hidden items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-navy shadow-[var(--shadow-raised)] transition-transform group-hover:-translate-y-0.5 sm:inline-flex">
+              <MapIcon aria-hidden className="h-4 w-4 text-brand" />
+              Open campus map
+              <ArrowRight aria-hidden className="h-4 w-4" />
+            </span>
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }
