@@ -1,65 +1,86 @@
-import { RoleHub } from "@/components/auth/RoleHub";
-import { AuthShell } from "@/components/layout/AuthShell";
-import { Badge } from "@/components/ui/Badge";
-import { buttonClass } from "@/components/ui/Button";
-import { Bike, Shield, Store, UtensilsCrossed } from "lucide-react";
+import { AuthHeading } from "@/components/auth/AuthHeading";
+import { RegisterSteps } from "@/components/auth/RegisterParts";
+import { LoginFooterLink } from "@/components/auth/RoleLoginForm";
+import { RolePicker } from "@/components/auth/RolePicker";
+import { ArrowRight, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 
 export default function RegisterHubPage() {
   return (
-    <AuthShell>
-      <RoleHub
+    <>
+      <RegisterSteps step={1} />
+      <AuthHeading
+        eyebrow="Create account"
         title="Find your place on campus."
         subtitle="Choose how you'll use J Eats. Document verification is required before activation."
-        items={[
-          {
-            href: "/register/customer",
-            title: "Customer",
-            description: "Students and staff: order ahead and choose pickup or campus delivery.",
-            icon: UtensilsCrossed,
-            cta: "Register as customer",
-            badge: "ID required",
-          },
-          {
-            href: "/register/rider",
-            title: "Delivery Rider",
-            description: "Earn by helping meals reach your campus community.",
-            icon: Bike,
-            cta: "Become a rider",
-            badge: "Approval required",
-          },
-          {
-            href: "/register/cafeteria",
-            title: "Cafeteria",
-            description: "Manage your menu, orders and campus pickup points.",
-            icon: Store,
-            cta: "Register cafeteria",
-            badge: "Approval required",
-          },
-        ]}
-        footer={
-          <>
-            <div className="mt-4 rounded-2xl border border-border p-5">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="font-semibold">Administrator · restricted</h2>
-                <Badge tone="muted">Invitation only</Badge>
-              </div>
-              <Shield className="mt-2 h-4 w-4 text-brand" />
-              <p className="mt-2 text-sm font-semibold">Authorised accounts only</p>
-              <p className="mt-1 text-sm text-muted">
-                No public administrator registration. Access is issued by secure invitation and approval.
-              </p>
-              <Link href="/login/admin" className={buttonClass({ variant: "soft", className: "mt-3" })}>Secure administrator login</Link>
-            </div>
-            <p className="mt-5 text-sm text-muted">
-              Already part of J Eats?{" "}
-              <Link href="/login" className="font-semibold text-text">
-                Log in →
-              </Link>
-            </p>
-          </>
-        }
       />
-    </AuthShell>
+      <div className="mt-7">
+        <RolePicker
+          label="Register as"
+          layout="list"
+          items={[
+            {
+              key: "customer",
+              tone: "customer",
+              title: "Customer",
+              tagline: "Students & staff",
+              description: "Students and staff: order ahead and choose pickup or campus delivery.",
+              href: "/register/customer",
+              badge: "ID required",
+              cta: "Register as customer",
+            },
+            {
+              key: "rider",
+              tone: "rider",
+              title: "Delivery Rider",
+              tagline: "Peer delivery",
+              description: "Earn by helping meals reach your campus community.",
+              href: "/register/rider",
+              badge: "Approval required",
+              cta: "Become a rider",
+            },
+            {
+              key: "cafeteria",
+              tone: "cafeteria",
+              title: "Cafeteria",
+              tagline: "Canteen partners",
+              description: "Manage your menu, orders and campus pickup points.",
+              href: "/register/cafeteria",
+              badge: "Approval required",
+              cta: "Register cafeteria",
+            },
+          ]}
+        />
+      </div>
+
+      <div
+        data-tone="admin"
+        className="auth-enter auth-enter-4 mt-5 flex items-start gap-3.5 rounded-[1.25rem] border border-dashed border-[var(--auth-line-strong)] p-4 sm:p-5"
+      >
+        <span className="role-medallion !h-10 !w-10 shrink-0 !rounded-xl">
+          <LockKeyhole className="h-[1.1rem] w-[1.1rem]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-display text-[15px] font-bold">Administrator · restricted</h2>
+            <span className="rounded-full bg-[color-mix(in_srgb,var(--auth-ink)_7%,transparent)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--auth-ink-soft)]">
+              Invitation only
+            </span>
+          </div>
+          <p className="mt-1 text-[13px] font-semibold text-[var(--auth-ink)]">Authorised accounts only</p>
+          <p className="mt-0.5 text-[13px] leading-snug text-[var(--auth-ink-soft)]">
+            No public administrator registration. Access is issued by secure invitation and approval.
+          </p>
+          <Link
+            href="/login/admin"
+            className="mt-2.5 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--auth-green)] hover:underline"
+          >
+            Secure administrator login <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+
+      <LoginFooterLink prompt="Already part of J Eats?" href="/login" label="Log in" />
+    </>
   );
 }

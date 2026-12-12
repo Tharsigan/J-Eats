@@ -1,12 +1,10 @@
 "use client";
 
-import { RoleLoginForm } from "@/components/auth/RoleLoginForm";
-import { AuthShell } from "@/components/layout/AuthShell";
+import { DemoNote, LoginFooterLink, RoleLoginForm } from "@/components/auth/RoleLoginForm";
 import { DEMO_PASSWORD, login } from "@/lib/api/auth";
 import { ApiError, anyLive, showDemoLogins } from "@/lib/api/client";
 import { ROLE_HOME } from "@/lib/rbac";
 import { useAuthStore } from "@/lib/stores/auth";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -33,8 +31,8 @@ export default function CafeteriaLoginPage() {
   }
 
   return (
-    <AuthShell>
       <RoleLoginForm
+        role="cafeteria"
         title="Cafeteria login"
         subtitle="Sign in to manage your stall, menu and pickup queue."
         identifierLabel="Email or stall ID"
@@ -50,19 +48,15 @@ export default function CafeteriaLoginPage() {
         busy={busy}
         onSubmit={submit}
         footer={
-          <p className="mt-5 text-sm text-muted">
-            New stall?{" "}
-            <Link href="/register/cafeteria" className="font-semibold text-text">
-              Register cafeteria →
-            </Link>
+          <>
+            <LoginFooterLink prompt="New stall?" href="/register/cafeteria" label="Register cafeteria" />
             {showDemoLogins() && (
-            <span className="mt-2 block text-xs">
-              Demo canteens · username `opencanteen` (Open Canteen), `raahulacanteen`, `aluthkalekade`, `gymcanteen`, `skycanteen`, `wallacanteen`, `suziko`, `greencafe`, `grindcafe` (StartupHub Grind Cafe), `helabojuna` (Hela Bojuna Canteen) · pending `lawn.stall@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.
-            </span>
+              <DemoNote>
+                Canteens · username `opencanteen` (Open Canteen), `raahulacanteen`, `aluthkalekade`, `gymcanteen`, `skycanteen`, `wallacanteen`, `suziko`, `greencafe`, `grindcafe` (StartupHub Grind Cafe), `helabojuna` (Hela Bojuna Canteen) · pending `lawn.stall@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.
+              </DemoNote>
             )}
-          </p>
+          </>
         }
       />
-    </AuthShell>
   );
 }

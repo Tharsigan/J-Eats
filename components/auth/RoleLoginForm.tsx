@@ -1,10 +1,14 @@
 "use client";
 
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { AuthHeading } from "@/components/auth/AuthHeading";
+import { RevealButton } from "@/components/auth/PasswordField";
+import { roleByKey, type AuthRoleKey } from "@/components/auth/roles";
+import { ArrowRight, CircleAlert, Lock, LoaderCircle, UserRound } from "lucide-react";
+import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 export function RoleLoginForm({
+  role,
   title,
   subtitle,
   identifierLabel,
@@ -20,6 +24,8 @@ export function RoleLoginForm({
   footer,
   extraNote,
 }: {
+  /** Which role this form signs in: sets the icon and colour. */
+  role: AuthRoleKey;
   title: string;
   subtitle: string;
   identifierLabel: string;
@@ -36,6 +42,8 @@ export function RoleLoginForm({
   extraNote?: ReactNode;
 }) {
   const [show, setShow] = useState(false);
+  const info = roleByKey(role);
+  const Icon = info.icon;
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -43,45 +51,106 @@ export function RoleLoginForm({
   }
 
   return (
-    <Card className="p-8">
-      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-      <p className="mt-2 text-sm text-muted">{subtitle}</p>
-      <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+    <div data-tone={role}>
+      <AuthHeading
+        tone={role}
+        icon={<Icon className="h-[1.1rem] w-[1.1rem]" />}
+        eyebrow={`${info.title} · ${info.tagline}`}
+        title={title}
+        subtitle={subtitle}
+      />
+      <form className="auth-enter auth-enter-1 mt-7 space-y-5" onSubmit={handleSubmit}>
         {children}
-        <label className="block text-sm font-semibold">
-          {identifierLabel}
-          <input
-            className="field mt-1"
-            value={identifier}
-            placeholder={identifierPlaceholder}
-            onChange={(e) => onIdentifierChange(e.target.value)}
-          />
-        </label>
-        <label className="block text-sm font-semibold">
-          Password
-          <span className="relative mt-1 block">
+        <div>
+          <label htmlFor="login-identifier" className="auth-label">
+            {identifierLabel}
+          </label>
+          <div className="auth-field-wrap relative mt-1.5">
+            <UserRound aria-hidden className="auth-field-icon" />
             <input
-              className={`field ${error ? "border-danger" : ""}`}
+              id="login-identifier"
+              className="auth-input"
+              data-icon="true"
+              autoComplete="username"
+              value={identifier}
+              placeholder={identifierPlaceholder}
+              onChange={(e) => onIdentifierChange(e.target.value)}
+            />
+          </div>
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="login-password" className="auth-label">
+              Password
+            </label>
+            <Link href="/forgot-password" className="text-xs font-semibold text-[var(--auth-green)] hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <div className="auth-field-wrap relative mt-1.5">
+            <Lock aria-hidden className="auth-field-icon" />
+            <input
+              id="login-password"
+              className="auth-input"
+              data-icon="true"
+              data-trailing="true"
+              autoComplete="current-password"
+              aria-invalid={error ? true : undefined}
               type={show ? "text" : "password"}
               value={password}
               onChange={(e) => onPasswordChange(e.target.value)}
             />
-            <button
-              type="button"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted"
-              onClick={() => setShow((v) => !v)}
-            >
-              {show ? "Hide" : "Show password"}
-            </button>
-          </span>
-        </label>
-        {extraNote}
-        {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
-        <Button type="submit" disabled={busy}>
-          {busy ? "Logging in…" : "Log in"}
-        </Button>
+            <span className="absolute inset-y-0 right-1.5 flex items-center">
+              <RevealButton shown={show} onToggle={() => setShow((v) => !v)} />
+            </span>
+          </div>
+        </div>
+        {extraNote && <div className="text-xs leading-relaxed text-[var(--auth-ink-soft)]">{extraNote}</div>}
+        {error && (
+          <p role="alert" className="note-danger auth-enter flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm">
+            <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+            {error}
+          </p>
+        )}
+        <button type="submit" className="auth-primary" disabled={busy}>
+          {busy ? (
+            <>
+              <LoaderCircle aria-hidden className="auth-spin h-[1.1rem] w-[1.1rem]" />
+              Logging in…
+            </>
+          ) : (
+            <>
+              Log in
+              <ArrowRight aria-hidden className="h-[1.1rem] w-[1.1rem]" />
+            </>
+          )}
+        </button>
       </form>
-      {footer}
-    </Card>
+      {footer && <div className="auth-enter auth-enter-2">{footer}</div>}
+    </div>
+  );
+}
+
+/** "New here?" line under a sign-in form. */
+export function LoginFooterLink({ prompt, href, label }: { prompt: string; href: string; label: string }) {
+  return (
+    <p className="mt-6 text-center text-sm text-[var(--auth-ink-soft)]">
+      {prompt}{" "}
+      <Link href={href} className="font-semibold text-[var(--auth-green)] hover:underline">
+        {label}
+      </Link>
+    </p>
+  );
+}
+
+/** Seeded demo credentials, shown only in demo builds. */
+export function DemoNote({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-4 rounded-2xl border border-dashed border-[var(--auth-line-strong)] bg-[color-mix(in_srgb,var(--auth-ink)_3%,transparent)] px-4 py-3 text-xs leading-relaxed text-[var(--auth-ink-soft)]">
+      <span className="mr-1.5 rounded-md bg-[var(--auth-gold)]/25 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#8a6a1c] dark:text-[#e3c473]">
+        Demo
+      </span>
+      {children}
+    </div>
   );
 }

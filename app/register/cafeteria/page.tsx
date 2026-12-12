@@ -1,11 +1,17 @@
 "use client";
 
 import { DocumentUploadField } from "@/components/auth/DocumentUploadField";
+import { PasswordField } from "@/components/auth/PasswordField";
 import { PendingVerification } from "@/components/auth/PendingVerification";
+import {
+  FormAlerts,
+  FormSection,
+  RegisterFootnote,
+  RegisterHeader,
+  RegisterSteps,
+  SubmitButton,
+} from "@/components/auth/RegisterParts";
 import { TextField } from "@/components/auth/TextField";
-import { AuthShell } from "@/components/layout/AuthShell";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { registerWithDocuments } from "@/lib/api/auth";
 import { useFieldErrors } from "@/lib/hooks/useFieldErrors";
 import {
@@ -17,6 +23,7 @@ import {
   MIN_PASSWORD,
   summarize,
 } from "@/lib/validation/registration";
+import { Mail, Store, UserRound } from "lucide-react";
 import { useState } from "react";
 
 export default function CafeteriaRegisterPage() {
@@ -65,100 +72,114 @@ export default function CafeteriaRegisterPage() {
   }
 
   return (
-    <AuthShell>
+    <>
+      <RegisterSteps step={submitted ? 3 : 2} />
       {submitted ? (
         <PendingVerification loginHref="/login/cafeteria" email={email.trim()} />
       ) : (
-        <Card className="p-8">
-          <h1 className="text-3xl font-bold tracking-tight">Cafeteria registration</h1>
-          <p className="mt-2 text-sm text-muted">Tender and food-handling documents are reviewed before activation.</p>
+        <>
+          <RegisterHeader
+            role="cafeteria"
+            title="Cafeteria registration"
+            subtitle="Tender and food-handling documents are reviewed before activation."
+          />
           <form
-            className="mt-6 space-y-4"
+            className="mt-7 space-y-4"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
             }}
           >
-            <TextField
-              id="stallName"
-              label="Cafeteria / stall name"
-              autoComplete="organization"
-              value={stallName}
-              error={fields.errors.stallName}
-              onValueChange={(v) => {
-                setStallName(v);
-                fields.clear("stallName");
-              }}
-            />
-            <TextField
-              id="ownerName"
-              label="Owner full name"
-              autoComplete="name"
-              value={ownerName}
-              error={fields.errors.ownerName}
-              onValueChange={(v) => {
-                setOwnerName(v);
-                fields.clear("ownerName");
-              }}
-            />
-            <TextField
-              id="email"
-              label="Owner email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              error={fields.errors.email}
-              onValueChange={(v) => {
-                setEmail(v);
-                fields.clear("email");
-              }}
-            />
-            <TextField
-              id="password"
-              label="Password"
-              hint={`At least ${MIN_PASSWORD} characters`}
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              error={fields.errors.password}
-              onValueChange={(v) => {
-                setPassword(v);
-                fields.clear("password");
-              }}
-            />
-            <DocumentUploadField
-              label="University Canteen Tender Approval Letter"
-              hint="Upload the current tender or stall approval letter"
-              file={tenderDoc}
-              error={fields.errors.tenderDoc}
-              onChange={(file) => {
-                setTenderDoc(file);
-                fields.clear("tenderDoc");
-              }}
-            />
-            <DocumentUploadField
-              label="Food Handling / Business Registration Certificate"
-              hint="Upload food-handling certification or business registration"
-              file={foodDoc}
-              error={fields.errors.foodDoc}
-              onChange={(file) => {
-                setFoodDoc(file);
-                fields.clear("foodDoc");
-              }}
-            />
-            {fields.hasErrors && (
-              <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">
-                {summarize(fields.errors)}
-              </p>
-            )}
-            {error && <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
-            <Button type="submit" disabled={busy}>
-              {busy ? "Submitting…" : "Submit for verification"}
-            </Button>
+            <FormSection index={1} title="Your canteen" description="How students will find you on J Eats.">
+              <TextField
+                id="stallName"
+                label="Cafeteria / stall name"
+                autoComplete="organization"
+                placeholder="e.g. Green Cafe"
+                icon={Store}
+                value={stallName}
+                valid={!checkName(stallName, "the cafeteria or stall name")}
+                error={fields.errors.stallName}
+                onValueChange={(v) => {
+                  setStallName(v);
+                  fields.clear("stallName");
+                }}
+              />
+              <TextField
+                id="ownerName"
+                label="Owner full name"
+                autoComplete="name"
+                icon={UserRound}
+                value={ownerName}
+                valid={!checkName(ownerName, "the owner's full name")}
+                error={fields.errors.ownerName}
+                onValueChange={(v) => {
+                  setOwnerName(v);
+                  fields.clear("ownerName");
+                }}
+              />
+            </FormSection>
+
+            <FormSection index={2} title="Account details" description="The owner signs in with this email and password.">
+              <TextField
+                id="email"
+                label="Owner email"
+                type="email"
+                autoComplete="email"
+                placeholder="owner@example.com"
+                icon={Mail}
+                value={email}
+                valid={!checkEmail(email)}
+                error={fields.errors.email}
+                onValueChange={(v) => {
+                  setEmail(v);
+                  fields.clear("email");
+                }}
+              />
+              <PasswordField
+                id="password"
+                hint={`At least ${MIN_PASSWORD} characters`}
+                autoComplete="new-password"
+                meter
+                value={password}
+                error={fields.errors.password}
+                onValueChange={(v) => {
+                  setPassword(v);
+                  fields.clear("password");
+                }}
+              />
+            </FormSection>
+
+            <FormSection index={3} title="Verification documents" description="Both are needed before your stall goes live.">
+              <DocumentUploadField
+                label="University Canteen Tender Approval Letter"
+                hint="Upload the current tender or stall approval letter"
+                file={tenderDoc}
+                error={fields.errors.tenderDoc}
+                onChange={(file) => {
+                  setTenderDoc(file);
+                  fields.clear("tenderDoc");
+                }}
+              />
+              <DocumentUploadField
+                label="Food Handling / Business Registration Certificate"
+                hint="Upload food-handling certification or business registration"
+                file={foodDoc}
+                error={fields.errors.foodDoc}
+                onChange={(file) => {
+                  setFoodDoc(file);
+                  fields.clear("foodDoc");
+                }}
+              />
+            </FormSection>
+
+            <FormAlerts summary={fields.hasErrors ? summarize(fields.errors) : undefined} error={error} />
+            <SubmitButton busy={busy} />
+            <RegisterFootnote loginHref="/login/cafeteria" />
           </form>
-        </Card>
+        </>
       )}
-    </AuthShell>
+    </>
   );
 }

@@ -1,57 +1,40 @@
+import { AuthHeading } from "@/components/auth/AuthHeading";
 import { DemoQuickLogin } from "@/components/auth/DemoQuickLogin";
-import { RoleHub } from "@/components/auth/RoleHub";
-import { AuthShell } from "@/components/layout/AuthShell";
-import { Bike, Shield, Store, UtensilsCrossed } from "lucide-react";
-import Link from "next/link";
+import { LoginFooterLink } from "@/components/auth/RoleLoginForm";
+import { RolePicker } from "@/components/auth/RolePicker";
+import { AUTH_ROLES } from "@/components/auth/roles";
+
+const CTA: Record<string, string> = {
+  customer: "Continue as Customer",
+  rider: "Continue as Rider",
+  cafeteria: "Continue as Cafeteria",
+  admin: "Continue as Administrator",
+};
 
 export default function LoginHubPage() {
   return (
-    <AuthShell>
-      <RoleHub
+    <>
+      <AuthHeading
+        eyebrow="Sign in"
         title="Welcome back, foodie."
         subtitle="Choose how you sign in to J Eats."
-        items={[
-          {
-            href: "/login/customer",
-            title: "Customer",
-            description: "Students and staff ordering campus meals.",
-            icon: UtensilsCrossed,
-            cta: "Customer login",
-          },
-          {
-            href: "/login/rider",
-            title: "Rider",
-            description: "Delivery couriers collecting and dropping off orders.",
-            icon: Bike,
-            cta: "Rider login",
-          },
-          {
-            href: "/login/cafeteria",
-            title: "Cafeteria",
-            description: "Vendors managing menus, queues and pickup points.",
-            icon: Store,
-            cta: "Cafeteria login",
-          },
-          {
-            href: "/login/admin",
-            title: "Administrator",
-            description: "Campus operations and verification reviews.",
-            icon: Shield,
-            cta: "Admin login",
-          },
-        ]}
-        footer={
-          <>
-          <DemoQuickLogin />
-          <p className="mt-5 text-sm text-muted">
-            No account yet?{" "}
-            <Link href="/register" className="font-semibold text-text">
-              Create account →
-            </Link>
-          </p>
-          </>
-        }
       />
-    </AuthShell>
+      <div className="mt-7">
+        <RolePicker
+          label="Sign in as"
+          items={AUTH_ROLES.map((r) => ({
+            key: r.key,
+            tone: r.key,
+            title: r.title,
+            tagline: r.tagline,
+            description: r.description,
+            href: r.loginHref,
+            cta: CTA[r.key],
+          }))}
+        />
+      </div>
+      <DemoQuickLogin />
+      <LoginFooterLink prompt="No account yet?" href="/register" label="Create account" />
+    </>
   );
 }
