@@ -11,6 +11,8 @@ import { dietClashes, getPreferences, listAddresses } from "@/lib/api/customer";
 import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listMenu, listSlots, listVendors } from "@/lib/api/menu";
 import { checkPromo, placeOrder } from "@/lib/api/orders";
+import { trackingAvailable } from "@/lib/api/tracking";
+import { LocationPicker, type PickedLocation } from "@/components/tracking/LocationPicker";
 import { getPaymentConfig, getWallet } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { cartTotal, useCartStore } from "@/lib/stores/cart";
@@ -23,7 +25,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMounted } from "@/lib/hooks/useMounted";
 import { payBy } from "@/lib/settlement";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 function isoDay(offset: number) {
   const d = new Date();
@@ -63,6 +65,9 @@ export default function CheckoutPage() {
   const [slot, setSlot] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("wallet");
   const [destinationDraft, setDestination] = useState<string | null>(null);
+  const [picked, setPicked] = useState<PickedLocation | null>(null);
+  const [dropNote, setDropNote] = useState("");
+  const lastAuto = useRef<string | null>(null);
   // null: use the default saved address (if any); "": typed by hand.
   const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -233,6 +238,9 @@ export default function CheckoutPage() {
         scheduledFor: isoDay(effectiveDay),
         promoCode: promo?.code,
         addressId: mode === "delivery" && savedAddress && destinationDraft === null ? savedAddress.id : undefined,
+        dropLocationId: mode === "delivery" ? picked?.choice.dropLocationId : undefined,
+        dropPin: mode === "delivery" ? picked?.choice.dropPin : undefined,
+        dropNote: mode === "delivery" && picked && dropNote.trim() ? dropNote.trim() : undefined,
         // The fee shown here: if an admin changed the rates or the rain switch meanwhile, the order is refused.
         expectedFee: mode === "delivery" && settings?.myRiderFee !== undefined ? fee : undefined,
       }),
@@ -381,9 +389,31 @@ export default function CheckoutPage() {
                 </select>
               </label>
             )}
+            {mode === "delivery" && trackingAvailable() && (
+              <div className="mt-4 space-y-2">
+                <p className="text-sm font-semibold">Delivery spot</p>
+                <LocationPicker
+                  onChange={(p) => {
+                    setPicked(p);
+                    // Fill the destination with the place name unless the customer typed their own.
+                    if (p && (destinationDraft === null || destinationDraft === lastAuto.current)) {
+                      lastAuto.current = p.choice.destination ?? p.resolved.name;
+                      setDestination(lastAuto.current);
+                      setAddressChoice("");
+                    }
+                  }}
+                />
+                {picked && (
+                  <label className="block text-sm font-semibold">
+                    Note for the rider <span className="font-normal text-muted">(optional)</span>
+                    <input className="field mt-1" maxLength={120} placeholder="e.g. blue door, 2nd floor" value={dropNote} onChange={(e) => setDropNote(e.target.value)} />
+                  </label>
+                )}
+              </div>
+            )}
             {mode === "delivery" ? (
               <label className="mt-4 block text-sm font-semibold">
-                Destination
+                {trackingAvailable() ? "Place name for the rider" : "Destination"}
                 <input
                   className="field mt-1"
                   value={destination}

@@ -5,7 +5,10 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { isLive } from "@/lib/api/client";
+import { jobDistanceText } from "@/lib/api/tracking";
 import { StatCard } from "@/components/ui/StatCard";
+import { RiderPhoneCard } from "@/components/tracking/RiderPhoneCard";
 import { acceptJob, declineJob, getOnline, getRiderStats, listJobs, setOnline } from "@/lib/api/courier";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -47,6 +50,9 @@ export default function CourierHome() {
         <Button size="sm" variant={online === false ? "primary" : "outline"} onClick={() => void run("off", () => setOnline(false), "You're offline. You won't receive new jobs.")}>
           Offline{online === false ? " · selected" : ""}
         </Button>
+      </div>
+      <div className="mb-6">
+        <RiderPhoneCard highlight={error.toLowerCase().includes("mobile number")} />
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label="Today's earnings" value={formatRs(stats?.today ?? 0)} hint={`${stats?.todayCount ?? 0} completed deliveries today`} />
@@ -96,7 +102,7 @@ export default function CourierHome() {
                 {active.from} → {active.to}
               </p>
               <p className="text-sm text-muted">
-                {Math.max(6, Math.round(active.distanceM / 70))} min walking estimate · {formatRs(active.payout)} on completion
+                {jobDistanceText(active.distanceM, isLive("courier"))} · {formatRs(active.payout)} on completion
               </p>
               <Link href="/courier/navigate" className={buttonClass({ className: "mt-4" })}>Open active delivery →</Link>
             </>

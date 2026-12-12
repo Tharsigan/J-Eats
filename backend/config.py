@@ -100,6 +100,13 @@ class Config:
     NOTIFY_STREAM_POLL_SECONDS = float(os.getenv("NOTIFY_STREAM_POLL_SECONDS", "3"))
     NOTIFY_STREAM_KEEPALIVE_SECONDS = float(os.getenv("NOTIFY_STREAM_KEEPALIVE_SECONDS", "15"))
 
+    # Live tracking and chat (GET /api/live, live_hub.py). One thread per API process polls
+    # tracking_sessions / order_messages every LIVE_HUB_POLL_SECONDS and wakes the streams.
+    LIVE_HUB_ENABLED = _bool(os.getenv("LIVE_HUB_ENABLED"), default=True)
+    LIVE_HUB_POLL_SECONDS = float(os.getenv("LIVE_HUB_POLL_SECONDS", "1"))
+    # Folder with campus_paths.geojson, campus_boundary.geojson ... (campus_geo.py). Default: backend/data.
+    CAMPUS_DATA_DIR = os.getenv("CAMPUS_DATA_DIR", "")
+
     # How long the links in emails stay valid.
     EMAIL_VERIFY_HOURS = int(os.getenv("EMAIL_VERIFY_HOURS", "24"))
     PASSWORD_RESET_MINUTES = int(os.getenv("PASSWORD_RESET_MINUTES", "30"))

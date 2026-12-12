@@ -2,6 +2,8 @@
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { isLive } from "@/lib/api/client";
+import { jobDistanceText } from "@/lib/api/tracking";
 import type { JobView } from "@/lib/api/courier";
 import { formatRs, timeAgo } from "@/lib/utils";
 
@@ -54,7 +56,7 @@ export function JobCard({
           </li>
         </ol>
         <p className="mt-3 text-sm text-muted">
-          {(job.distanceM / 1000).toFixed(1)} km schematic distance · {Math.max(6, Math.round(job.distanceM / 70))} min walking estimate ·{" "}
+          {jobDistanceText(job.distanceM, isLive("courier"))} ·{" "}
           {job.items} item(s){job.customerName ? ` · for ${job.customerName}` : ""}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">

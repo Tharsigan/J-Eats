@@ -1,0 +1,166 @@
+/**
+ * Live delivery tracking, drop-off points, rider contact and order chat.
+ *
+ * These calls only ever use the real Flask API: live tracking must never show
+ * made-up positions, so in the browser demo (mock mode) `trackingAvailable()`
+ * is false and the screens say that live tracking needs the J Eats server.
+ * Turn it on with NEXT_PUBLIC_USE_MOCKS=false, or NEXT_PUBLIC_LIVE_FEATURES=...,tracking
+ * (together with orders and courier, which tracking follows).
+ */
+import type { FeatureCollection, Geometry } from "geojson";
+
+import { apiFetch, apiFetchOptional, isLive } from "./client";
+
+export function trackingAvailable() {
+  return isLive("tracking");
+}
+
+export type LatLng = { lat: number; lng: number };
+
+export type CampusGeoPlace = {
+  id: string;
+  name: string;
+  kind: "cafeteria" | "pickup";
+  placeKey?: string | null;
+  vendorId?: string | null;
+  isDropoff: boolean;
+  lat: number | null;
+  lng: number | null;
+  entrance: LatLng | null;
+  geofenceM: number;
+  verified: boolean;
+  source?: string | null;
+};
+
+export type CampusGeo = {
+  boundary: Geometry[];
+  restricted: Geometry[];
+  gates: ({ name?: string } & LatLng)[];
+  locations: CampusGeoPlace[];
+  labels: ({ id: string; name: string; category: string } & LatLng)[];
+  areas: { id: string; name: string; geometry: Geometry }[];
+  dropoffs: CampusGeoPlace[];
+  paths: FeatureCollection;
+  unverifiedPlaces: string[];
+  attribution: string;
+};
+
+export type GpsState = "live" | "delayed" | "lost" | "paused" | "approaching_campus" | "not_started" | "no_rider" | "ended";
+export type Stage = "to_pickup" | "at_pickup" | "to_dropoff" | "at_dropoff" | "ended" | null;
+
+export type TrackingView = {
+  orderId: string;
+  orderStatus: string;
+  stage: Stage;
+  gpsState: GpsState;
+  seq: number;
+  sessionId?: string | null;
+  assignmentNo?: number | null;
+  rider: { name: string; initials: string; vehicleMode?: string | null } | null;
+  riderPosition: (LatLng & { accuracyM?: number | null; heading?: number | null; receivedAt?: string | null }) | null;
+  lastSeenNear?: string | null;
+  pickup: { name: string; lat: number | null; lng: number | null } | null;
+  dropoff?: { name: string | null; lat: number | null; lng: number | null; note?: string | null };
+  route?: { version: number; coordinates: [number, number][]; distanceM: number; approximate: boolean } | null;
+  routeAvailable?: boolean;
+  remainingM?: number | null;
+  etaAt?: string | null;
+  etaMinutes?: number;
+  serverTime: string;
+  canCall?: boolean;
+  myLocationShare?: { until: string | null };
+  customerShared?: (LatLng & { accuracyM?: number | null; until: string }) | null;
+  settings?: { intervalMovingS: number; intervalIdleS: number; consentVersion: string };
+  status?: "active" | "paused" | "ended" | null;
+  flags?: string[];
+  destinationName?: string | null;
+  items?: number;
+  pickedUpAt?: string | null;
+};
+
+export type Fix = { lat: number; lng: number; accuracy: number; t: number; heading?: number | null; speed?: number | null };
+
+export type ChatMessage = {
+  id: number;
+  orderId: string;
+  senderRole: "customer" | "courier" | "system";
+  kind: "text" | "quick" | "system";
+  body: string | null;
+  mine: boolean;
+  clientId?: string | null;
+  createdAt: string;
+};
+
+export type Conversation = {
+  messages: ChatMessage[];
+  otherLastReadId: number;
+  myLastReadId: number;
+  unread: number;
+  open: boolean;
+  quickReplies: string[];
+};
+
+const asJson = (b: unknown) => JSON.stringify(b);
+
+// ------------------------------------------------------------------ campus
+export const getCampusGeo = () => apiFetch<CampusGeo>("/campus/geo");
+export const listDropoffs = () => apiFetch<CampusGeoPlace[]>("/campus/dropoffs");
+/** Where the rider will go for a pin or a named point (server-checked; pins move onto the nearest path). */
+export type ResolvedDropoff = { kind: "dropoff" | "pin"; locationId: string | null; name: string; lat: number; lng: number; movedM?: number };
+export const resolveDropoff = (p: (LatLng & { place?: boolean }) | { dropLocationId: string }) => apiFetch<ResolvedDropoff>("/campus/dropoff/resolve", { method: "POST", body: asJson(p) });
+
+// ------------------------------------------------------------------ rider
+export const getRiderTracking = (jobId: string) => apiFetchOptional<TrackingView>(`/courier/jobs/${jobId}/tracking`);
+export const startTracking = (jobId: string, consentVersion: string, vehicleMode?: string) =>
+  apiFetch<TrackingView>(`/courier/jobs/${jobId}/tracking/start`, { method: "POST", body: asJson({ consentVersion, vehicleMode }) });
+export const setTrackingState = (jobId: string, state: "active" | "paused" | "stopped") =>
+  apiFetch<TrackingView>(`/courier/jobs/${jobId}/tracking`, { method: "PATCH", body: asJson({ state }) });
+export const sendFixes = (jobId: string, fixes: Fix[]) =>
+  apiFetch<{ accepted: number; ignored: number; gpsState: GpsState; stage: Stage }>(
+    `/courier/jobs/${jobId}/tracking/locations`,
+    { method: "POST", body: asJson({ fixes }) },
+    { quiet: true },
+  );
+export const markArrived = (jobId: string, near?: { lat: number; lng: number; accuracy: number }) =>
+  apiFetch<TrackingView>(`/courier/jobs/${jobId}/tracking/arrived`, { method: "POST", body: asJson(near ?? {}) });
+export const releaseJob = (jobId: string) => apiFetch<{ ok: true }>(`/courier/jobs/${jobId}/release`, { method: "POST" });
+
+// ------------------------------------------------------------------ customer
+export const getOrderTracking = (orderId: string) => apiFetchOptional<TrackingView>(`/orders/${orderId}/tracking`);
+export const getRiderContact = (orderId: string) =>
+  apiFetch<{ name: string; phone: string; tel: string }>(`/orders/${orderId}/rider-contact`);
+export const shareMyLocation = (orderId: string, p: { lat: number; lng: number; accuracy: number; minutes: 5 | 15 | 30 }) =>
+  apiFetch<TrackingView>(`/orders/${orderId}/my-location`, { method: "PUT", body: asJson(p) }, { quiet: true });
+export const stopMyLocation = (orderId: string) =>
+  apiFetch<{ ok: true }>(`/orders/${orderId}/my-location`, { method: "DELETE" }, { quiet: true });
+export type DropChoice = { dropLocationId?: string; dropPin?: LatLng & { place?: boolean }; dropNote?: string; destination?: string };
+export const changeDropoff = (orderId: string, choice: DropChoice) =>
+  apiFetch<TrackingView>(`/orders/${orderId}/dropoff`, { method: "PUT", body: asJson(choice) });
+
+// ------------------------------------------------------------------ cafeteria
+export const ridersApproaching = () => apiFetch<TrackingView[]>("/cafeteria/riders/approaching");
+
+// ------------------------------------------------------------------ chat
+export const getMessages = (orderId: string, after = 0) =>
+  apiFetchOptional<Conversation>(`/orders/${orderId}/messages${after ? `?after=${after}` : ""}`);
+export const sendMessage = (orderId: string, body: string, clientId: string, kind: "text" | "quick" = "text") =>
+  apiFetch<ChatMessage>(`/orders/${orderId}/messages`, { method: "POST", body: asJson({ body, clientId, kind }) }, { quiet: true });
+export const markMessagesRead = (orderId: string, lastReadId: number) =>
+  apiFetch<{ myLastReadId: number }>(`/orders/${orderId}/messages/read`, { method: "POST", body: asJson({ lastReadId }) }, { quiet: true });
+export const reportMessage = (orderId: string, messageId: number) =>
+  apiFetch<{ ok: true }>(`/orders/${orderId}/messages/${messageId}/report`, { method: "POST" }, { quiet: true });
+
+// ------------------------------------------------------------------ live stream
+export const liveTicket = (orderIds: string[]) =>
+  apiFetch<{ ticket: string; expiresIn: number; orderIds: string[] }>("/live/ticket", { method: "POST", body: asJson({ orderIds }) }, { quiet: true });
+
+/**
+ * Job distance for job cards. Against the real API distanceM is the length along campus
+ * paths when both ends have verified coordinates, and 0 when it isn't known (never made up).
+ * The browser demo's numbers are schematic and say so.
+ */
+export function jobDistanceText(distanceM: number, live: boolean) {
+  if (!live) return `${(distanceM / 1000).toFixed(1)} km schematic distance · ${Math.max(6, Math.round(distanceM / 70))} min walking estimate`;
+  if (!distanceM) return "Distance not known yet (no verified map position)";
+  return `${(distanceM / 1000).toFixed(1)} km along campus paths · about ${Math.max(2, Math.round(distanceM / 78))} min walking`;
+}

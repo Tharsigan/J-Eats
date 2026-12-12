@@ -42,8 +42,10 @@ def test_riders_only(client, customer_headers):
 def test_open_job_listed_with_its_order(client, rider, ready_order):
     [job] = client.get("/api/courier/jobs", headers=rider).get_json()
     assert job["id"] == ready_order["jobId"] and job["status"] == "open" and job["from"] == "Central Canteen"
-    assert job["to"] == "Library" and job["payout"] == 20 and job["cashFee"] is True and job["customerName"] == "Mira Sen"
+    assert job["to"] == "Library" and job["payout"] == 20 and job["cashFee"] is True
     assert job["order"]["id"] == ready_order["id"] and job["declinedBy"] == []
+    # Live tracking privacy: an open job is a preview; who ordered it shows only after accepting.
+    assert "customerName" not in job and "customerName" not in job["order"] and "notes" not in job["order"]
     assert client.get("/api/courier/jobs/active", headers=rider).get_json() is None
 
 

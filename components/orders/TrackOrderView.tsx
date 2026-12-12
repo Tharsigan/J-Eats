@@ -7,6 +7,8 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { getVendorQueue } from "@/lib/api/menu";
 import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
+import { CustomerLiveTracking } from "@/components/tracking/CustomerLiveTracking";
+import { trackingAvailable } from "@/lib/api/tracking";
 import { CounterPaymentNote, RefundNotes, cancelQuoteText } from "@/components/orders/MoneyNotes";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
@@ -45,7 +47,7 @@ function eta(order: Order) {
     accepted: "Kitchen accepted · about 15 min",
     preparing: "Being prepared · about 10 min",
     ready: order.fulfillment === "pickup" ? "Ready at the counter — show your order number" : order.courierName ? `${order.courierName} is heading to the counter` : "Waiting for a rider to accept",
-    out_for_delivery: "On the way · about 8 min walking",
+    out_for_delivery: trackingAvailable() ? "On the way · the live map shows where your rider is" : "On the way · about 8 min walking",
     delivered: "Delivered. Enjoy your meal!",
     cancelled: order.cancelReason ? `Cancelled · ${order.cancelReason}` : "Cancelled",
   };
@@ -210,6 +212,13 @@ export function TrackOrderView() {
           {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
           {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
         </Card>
+        {order.fulfillment === "delivery" && trackingAvailable() ? (
+          <Card>
+            <h2 className="text-lg font-bold">Live delivery</h2>
+            <p className="mb-3 mt-1 text-sm text-muted">{order.destination}</p>
+            <CustomerLiveTracking order={order} />
+          </Card>
+        ) : (
         <Card>
           <h2 className="text-lg font-bold">{order.fulfillment === "delivery" ? "Campus drop-off" : "Campus pickup"}</h2>
           <p className="mt-2 text-sm text-muted">
@@ -221,6 +230,7 @@ export function TrackOrderView() {
           <p className="mt-2 text-xs text-muted">Schematic map · not live GPS.</p>
           <Link href="/customer/map" className={buttonClass({ variant: "soft", className: "mt-4" })}>Open campus map</Link>
         </Card>
+        )}
       </div>
     </div>
   );

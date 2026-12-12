@@ -2,8 +2,9 @@
 
 GET  /api/courier/jobs                 open jobs I haven't declined (when online) + my own jobs
 GET  /api/courier/jobs/active          my accepted/picked job, or null
-POST /api/courier/jobs/<id>/accept
+POST /api/courier/jobs/<id>/accept     409 phone_required until I've saved a valid mobile number
 POST /api/courier/jobs/<id>/decline
+POST /api/courier/jobs/<id>/release    I can't do it after all (accepted, not picked up): back to other riders
 POST /api/courier/jobs/<id>/pickup     order -> out_for_delivery
 POST /api/courier/jobs/<id>/complete   {code}  order -> delivered, payout to my wallet.
                                        `code` is the 4-digit handover code the customer shows.
@@ -44,7 +45,9 @@ from common import (
     new_id,
     utcnow,
 )
+import dispatch
 import finance
+import phone as phones
 import rider_fee
 from db import query, query_one, transaction
 from order_flow import change_status
@@ -90,7 +93,24 @@ def list_jobs():
            ORDER BY j.created_at DESC, j.id DESC""",
         (me, _is_online(me), me),
     )
-    return jsonify(jobs_json(rows))
+    return jsonify([_board_view(j, me) for j in jobs_json(rows)])
+
+
+# An open job on the board is a preview: riders who haven't accepted it don't see who
+# ordered it, the customer's notes or payment references (they see food, places and fee).
+_PRIVATE_ORDER_KEYS = ("customerId", "customerName", "notes", "paymentRef", "pickupToken", "promoCode",
+                       "handoverCode", "timeline", "refunds", "counterPayment", "cancelQuote", "dropoff")
+
+
+def _board_view(job: dict, me: str) -> dict:
+    if job.get("courierId") == me:
+        return job
+    job = {k: v for k, v in job.items() if k != "customerName"}
+    if job.get("order"):
+        order = {k: v for k, v in job["order"].items() if k not in _PRIVATE_ORDER_KEYS}
+        order["lines"] = [{k: v for k, v in line.items() if k != "notes"} for line in order.get("lines", [])]
+        job["order"] = order
+    return job
 
 
 @bp.get("/courier/jobs/active")
@@ -124,6 +144,11 @@ def accept_job(job_id: str):
         )["n"]
         if active >= settings(tx)["max_active_jobs_per_rider"]:
             return error(409, "Finish your active delivery before accepting another job.")
+        cfg = settings(tx)
+        if cfg.get("require_rider_phone") and not phones.is_valid(tx.query_one(
+                "SELECT phone FROM users WHERE id = %s", (rider["id"],))["phone"]):
+            return jsonify(error="Add your mobile number in your profile before accepting deliveries, so the "
+                                 "customer and J Eats can reach you.", code="phone_required"), 409
         job, order = _lock_job_and_order(tx, job_id)
         if not job or job["status"] != "open":
             return error(409, "This job was already taken by another rider.")
@@ -141,6 +166,21 @@ def accept_job(job_id: str):
         log_event(tx, "info", f"Rider {rider['name']} accepted {job_id} ({job['order_id']})")
         out = _job_out(tx, job_id)
     return jsonify(out)
+
+
+@bp.post("/courier/jobs/<job_id>/release")
+@require_role("courier")
+def release_job(job_id: str):
+    """I can't do this delivery after all (before pickup only). It goes back to the other riders."""
+    rider = current_user()
+    with transaction() as tx:
+        job, order = _lock_job_and_order(tx, job_id, rider["id"])
+        if not job or job["status"] not in ACTIVE_JOB:
+            return error(404, "This delivery isn't yours right now.")
+        if job["status"] != "accepted":
+            return error(409, "You've already collected this order. Deliver it, or report a problem from the job.")
+        dispatch.release(tx, order, job, utcnow(), by_rider=True)
+    return jsonify(ok=True)
 
 
 @bp.post("/courier/jobs/<job_id>/decline")

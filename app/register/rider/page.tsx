@@ -23,9 +23,11 @@ import {
   checkPassword,
   collectErrors,
   MIN_PASSWORD,
+  checkMobile,
+  normalizeMobile,
   summarize,
 } from "@/lib/validation/registration";
-import { Bike, Footprints, Gauge, IdCard, Mail, UserRound } from "lucide-react";
+import { Bike, Footprints, Gauge, IdCard, Mail, Phone, UserRound } from "lucide-react";
 import { useState } from "react";
 
 export default function RiderRegisterPage() {
@@ -33,6 +35,7 @@ export default function RiderRegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [idNumber, setIdNumber] = useState("");
+  const [phone, setPhone] = useState("");
   const [vehicle, setVehicle] = useState("bicycle");
   const [idDoc, setIdDoc] = useState<File | null>(null);
   const [licenseDoc, setLicenseDoc] = useState<File | null>(null);
@@ -48,6 +51,7 @@ export default function RiderRegisterPage() {
       email: checkEmail(email),
       password: checkPassword(password),
       idNumber: checkIdNumber(idNumber, "NIC / Student ID number"),
+      phone: checkMobile(phone),
       idDoc: checkDocument(idDoc, "NIC / Student ID"),
       licenseDoc: checkDocument(licenseDoc, "driving license or vehicle proof"),
     });
@@ -61,6 +65,7 @@ export default function RiderRegisterPage() {
       form.set("email", email.trim());
       form.set("password", password);
       form.set("idNumber", idNumber.trim());
+      form.set("phone", normalizeMobile(phone) ?? phone.trim());
       form.set("extra", vehicle);
       form.set("verificationDoc", idDoc!);
       form.set("verificationDocKind", "NIC / Student ID");
@@ -152,6 +157,19 @@ export default function RiderRegisterPage() {
                   fields.clear("idNumber");
                 }}
               />
+              <TextField
+                id="phone"
+                label="Mobile number"
+                icon={Phone}
+                value={phone}
+                valid={!checkMobile(phone)}
+                error={fields.errors.phone}
+                onValueChange={(v) => {
+                  setPhone(v);
+                  fields.clear("phone");
+                }}
+              />
+              <p className="-mt-2 text-xs text-muted">Customers you deliver to and J Eats support use it to reach you during a delivery.</p>
               <div>
                 <p className="auth-label">Vehicle / delivery mode</p>
                 <div className="mt-1.5">

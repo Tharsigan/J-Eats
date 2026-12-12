@@ -3,6 +3,8 @@
 POST /api/promos/check                 {code, subtotal, deliveryFees} -> {discount, code?, description}
 POST /api/orders                       place an order (one per vendor) -> {orders, total, paymentRef, checkout?, dietWarnings}
                                        addressId? (a saved address) fills the delivery destination
+                                       dropLocationId? or dropPin? {lat, lng} (+ dropNote?): where the rider
+                                       goes, for live tracking (dropoffs.py resolves and checks it)
 GET  /api/orders/mine                  the signed-in customer's orders
 GET  /api/orders                       every order (admins)
 GET  /api/orders/latest                the customer's latest active order
@@ -28,6 +30,7 @@ from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
 import analytics
+import dropoffs
 import catalog
 import diet
 import finance
@@ -37,6 +40,7 @@ import settlement
 from common import (
     InsufficientFunds,
     error,
+    has_column,
     local_now,
     log_event,
     money,
@@ -221,6 +225,17 @@ def place_order():
         if saved["note"]:
             destination = f"{destination} · {saved['note']}"
         destination = destination[:160]
+    # Live tracking (optional): where the rider goes, as a verified drop-off point or a pin
+    # (current location / set on map / search), checked again here. The text destination stays.
+    drop = None
+    drop_note = str(body.get("dropNote") or "").strip()[:120] or None
+    if fulfillment == "delivery" and has_column("orders", "drop_location_id"):
+        try:
+            drop = dropoffs.from_body(body)
+        except dropoffs.DropoffError as exc:
+            return jsonify(error=str(exc), code=exc.code), (400 if exc.code in ("bad_position", "unknown_dropoff") else 422)
+        if drop and not destination:
+            destination = drop["name"][:160]
     if fulfillment == "delivery" and not destination:
         return error(400, "Enter a campus delivery destination.")
     if slot and slot not in SLOT_TIMES:
@@ -378,6 +393,9 @@ def place_order():
                      promo if discount else None, finance.new_order_rate(cfg, vendor), dest, slot, scheduled_for,
                      pre_order, notes, now),
                 )
+                if drop:
+                    tx.execute("""UPDATE orders SET drop_location_id = %s, drop_lat = %s, drop_lng = %s, drop_note = %s
+                                  WHERE id = %s""", (drop["locationId"], drop["lat"], drop["lng"], drop_note, order_id))
                 if fee_parts and rider_fee.ready():
                     # The fee's parts, frozen with the order and never recalculated (migration 017).
                     tx.execute("""UPDATE orders SET fee_category = %s, fee_weather = %s, fee_normal = %s,

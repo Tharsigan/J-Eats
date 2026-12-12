@@ -2,6 +2,7 @@
 
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
+import { RidersArriving } from "@/components/tracking/RidersArriving";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
@@ -101,6 +102,7 @@ export default function CafeteriaOrdersPage() {
         title="Tickets coming into the kitchen."
         subtitle="Accept, prepare and hand over orders. Customers and riders are notified at each step."
       />
+      <RidersArriving />
       <div className="flex flex-wrap gap-2">
         {TABS.map((t) => {
           const n = t.statuses.length ? orders.filter((o) => t.statuses.includes(o.status)).length : orders.length;

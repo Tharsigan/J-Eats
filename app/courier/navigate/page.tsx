@@ -2,6 +2,8 @@
 
 import { CampusRoute } from "@/components/orders/CampusRoute";
 import { PageIntro } from "@/components/layout/PageIntro";
+import { RiderLiveSharing } from "@/components/tracking/RiderLiveSharing";
+import { trackingAvailable } from "@/lib/api/tracking";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -26,7 +28,7 @@ export default function NavigatePage() {
       <div className="space-y-6">
         <PageIntro crumb="Rider / Active Delivery" title="No active delivery." subtitle="Accept a job to see your route here." />
         <Card className="space-y-3">
-          <p className="text-sm text-muted">Open jobs appear as soon as a kitchen marks a delivery order ready.</p>
+          <p className="text-sm text-muted">Open jobs appear while a kitchen prepares a delivery order, so you can head over before it&apos;s ready.</p>
           <div className="flex gap-2">
             <Link href="/courier/jobs" className={buttonClass()}>Find delivery jobs</Link>
             <Link href="/courier/earnings" className={buttonClass({ variant: "soft" })}>View earnings</Link>
@@ -49,7 +51,7 @@ export default function NavigatePage() {
       <PageIntro
         crumb="Rider / Active Delivery"
         title={`${job.orderId ?? job.id} is in your hands.`}
-        subtitle="Schematic campus walk — live GPS is not connected in this demo."
+        subtitle={trackingAvailable() ? "Live campus route. Share your location so the customer can follow you." : "Schematic campus walk — live GPS is not connected in this demo."}
       />
       <Card>
         <Badge tone="soft">{picked ? "Out for Delivery" : "Head to the counter"}</Badge>
@@ -100,9 +102,15 @@ export default function NavigatePage() {
         {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
       </Card>
       {picked && <ProblemReport jobId={job.id} problem={job.problem ?? null} onDone={() => void reload()} />}
-      <Card className="h-72 p-0">
-        <CampusRoute from={job.from} to={job.to} progress={picked ? 0.5 : 0} />
-      </Card>
+      {trackingAvailable() && job.orderId ? (
+        <Card>
+          <RiderLiveSharing jobId={job.id} orderId={job.orderId} picked={picked} onReleased={() => router.push("/courier/jobs")} />
+        </Card>
+      ) : (
+        <Card className="h-72 p-0">
+          <CampusRoute from={job.from} to={job.to} progress={picked ? 0.5 : 0} />
+        </Card>
+      )}
       <Link href="/courier/earnings" className="text-sm font-semibold text-brand">
         View earnings after drop-off →
       </Link>

@@ -12,6 +12,7 @@ def rider_form(**over):
         "password": "rider-pass-1",
         "idNumber": "200012345678",
         "extra": "bicycle",
+        "phone": "077 123 4567",
         "verificationDoc": (io.BytesIO(PNG), "nic.png"),
         "verificationDocKind": "NIC / Student ID",
         "verificationDoc2": (io.BytesIO(PDF), "licence.pdf"),
@@ -155,3 +156,11 @@ def test_student_proof_is_the_student_id_card_only(client, sql):
     kinds = sql("SELECT d.kind FROM verification_documents d JOIN verification_applications a ON a.id=d.application_id "
                 "JOIN users u ON u.id=a.user_id WHERE u.email='record.book@sjp.ac.lk'")
     assert kinds == [{"kind": "University Student ID Card"}]
+
+
+def test_rider_needs_a_sri_lankan_mobile_number(client, sql):
+    for bad in ("", "12345", "+44 7700 900123"):
+        res = post(client, rider_form(phone=bad))
+        assert res.status_code == 400 and "mobile" in res.get_json()["error"]
+    assert post(client, rider_form()).status_code == 201
+    assert sql("SELECT phone FROM users WHERE email='test.rider@sjp.ac.lk'") == [{"phone": "+94771234567"}]
