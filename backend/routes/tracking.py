@@ -107,23 +107,10 @@ def _location_json(r: dict) -> dict:
 def campus_geo_info():
     c = campus_geo.campus()
     rows = query("SELECT * FROM campus_locations WHERE active = TRUE AND lat IS NOT NULL ORDER BY sort_order, name")
-    unverified = [f["properties"]["name"] for f in c.places
-                  if (f.get("properties") or {}).get("status") != "verified" and (f.get("properties") or {}).get("category") != "area"]
-    areas = [{"id": f["properties"]["id"], "name": f["properties"]["name"], "geometry": f["geometry"],
-              "labelPoint": f["properties"].get("label_point")}
-             for f in c.places if (f.get("properties") or {}).get("category") == "area" and f.get("geometry")]
-    labels = [{"id": f["properties"]["id"], "name": f["properties"]["name"], "category": f["properties"]["category"],
-               "lng": f["geometry"]["coordinates"][0], "lat": f["geometry"]["coordinates"][1]}
-              for f in c.places if f.get("geometry") and f["geometry"]["type"] == "Point"]
-    res = jsonify(
-        boundary=c.boundary, restricted=c.restricted,
-        gates=[{"name": g["properties"].get("name"), "lng": g["geometry"]["coordinates"][0], "lat": g["geometry"]["coordinates"][1]}
-               for g in c.gates if g["geometry"]["type"] == "Point"],
-        locations=[_location_json(r) for r in rows], labels=labels, areas=areas,
-        dropoffs=[_location_json(r) for r in rows if r.get("is_dropoff")],
-        paths={"type": "FeatureCollection", "features": c.paths},
-        unverifiedPlaces=unverified, attribution=campus_geo.ATTRIBUTION,
-    )
+    locations = [_location_json(r) for r in rows]
+    res = jsonify(campus_geo.public_geo(c) | {
+        "locations": locations, "dropoffs": [loc for loc in locations if loc["isDropoff"]],
+    })
     res.headers["Cache-Control"] = "public, max-age=300"
     return res
 

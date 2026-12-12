@@ -28,8 +28,9 @@ delivery (`tests/test_live_tracking.py::test_gps_never_completes_or_pays`).
   places get coordinates; canteens marked "Location not verified" stay without until surveyed
   (`PUT /api/admin/campus/locations/<id>/geo`). Mark drop-off points with `isDropoff: true`.
 * Frontend: tracking follows the real API only. With `NEXT_PUBLIC_USE_MOCKS=false` it is on; in the
-  browser demo it stays off (the schematic map remains), because live tracking must never show made-up
-  positions. `NEXT_PUBLIC_LIVE_FEATURES=...,tracking` turns it on alongside other live features.
+  browser demo it stays off, because live tracking must never show made-up
+  positions; the demo still draws the campus map from `public/campus-geo.json` (geography only).
+  `NEXT_PUBLIC_LIVE_FEATURES=...,tracking` turns it on alongside other live features.
 * Optional: `NEXT_PUBLIC_MAP_STYLE_URL` for a full basemap (for example a self-hosted PMTiles style).
   Add its origin to the CSP in `next.config.ts` when you set it.
 * Riders without a phone number must add one (rider dashboard) before accepting jobs. The seed's demo

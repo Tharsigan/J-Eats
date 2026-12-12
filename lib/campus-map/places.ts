@@ -16,7 +16,7 @@
  * existing vendors API through `vendorId`, so nothing about a canteen is duplicated.
  * Where each sticker and photo came from: docs/campus-map-assets.md.
  *
- * This is the normal campus map only. Live order tracking (components/orders/CampusRoute.tsx)
+ * This is the normal campus map only. The tracking page map (components/tracking/TrackingMap.tsx)
  * still uses the campus_locations table and is not affected by this file.
  */
 

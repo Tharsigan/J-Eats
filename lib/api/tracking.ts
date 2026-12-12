@@ -103,7 +103,24 @@ export type Conversation = {
 const asJson = (b: unknown) => JSON.stringify(b);
 
 // ------------------------------------------------------------------ campus
-export const getCampusGeo = () => apiFetch<CampusGeo>("/campus/geo");
+/**
+ * The campus outline, paths and verified places. Without the J Eats server (the browser
+ * demo) this reads public/campus-geo.json: the same OpenStreetMap-derived campus, exported
+ * from backend/data by `python campus_geo.py --export-public`. It holds geography only,
+ * never a rider or customer position.
+ */
+export const getCampusGeo = async (): Promise<CampusGeo> => {
+  if (trackingAvailable()) return apiFetch<CampusGeo>("/campus/geo");
+  const res = await fetch("/campus-geo.json");
+  if (!res.ok) throw new Error("The campus map could not load.");
+  return (await res.json()) as CampusGeo;
+};
+
+/** The canteen's verified pickup point on the campus map, or null when it has none yet. */
+export function vendorPickupPoint(geo: CampusGeo | undefined, vendorId: string | undefined) {
+  const loc = geo?.locations.find((l) => l.vendorId && l.vendorId === vendorId && l.verified && l.entrance);
+  return loc?.entrance ? { ...loc.entrance, name: loc.name } : null;
+}
 export const listDropoffs = () => apiFetch<CampusGeoPlace[]>("/campus/dropoffs");
 /** Where the rider will go for a pin or a named point (server-checked; pins move onto the nearest path). */
 export type ResolvedDropoff = { kind: "dropoff" | "pin"; locationId: string | null; name: string; lat: number; lng: number; movedM?: number };

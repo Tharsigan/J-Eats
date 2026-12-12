@@ -1,12 +1,12 @@
 "use client";
 
-import { CampusRoute } from "./CampusRoute";
 import { OrderStatusBadge } from "./OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { getVendorQueue } from "@/lib/api/menu";
 import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
+import { CampusOrderMap } from "@/components/tracking/CampusOrderMap";
 import { CustomerLiveTracking } from "@/components/tracking/CustomerLiveTracking";
 import { trackingAvailable } from "@/lib/api/tracking";
 import { CounterPaymentNote, RefundNotes, cancelQuoteText } from "@/components/orders/MoneyNotes";
@@ -87,7 +87,6 @@ export function TrackOrderView() {
   const steps = order.fulfillment === "pickup" ? PICKUP_STEPS : DELIVERY_STEPS;
   const reached = new Map((order.timeline ?? []).map((t) => [t.status, t.at]));
   const currentIdx = steps.findIndex((s) => s.status === order.status);
-  const progress = order.status === "out_for_delivery" ? 0.55 : order.status === "delivered" ? 1 : 0;
   const first = order.lines?.[0];
 
   return (
@@ -219,17 +218,13 @@ export function TrackOrderView() {
             <CustomerLiveTracking order={order} />
           </Card>
         ) : (
-        <Card>
-          <h2 className="text-lg font-bold">{order.fulfillment === "delivery" ? "Campus drop-off" : "Campus pickup"}</h2>
-          <p className="mt-2 text-sm text-muted">
-            {order.fulfillment === "delivery" ? `${order.destination} · Inner ring road` : `${order.vendorName} counter`}
-          </p>
-          <div className="mt-4 h-64 overflow-hidden rounded-2xl bg-surface-2">
-            <CampusRoute from={order.vendorName} to={order.fulfillment === "delivery" ? order.destination : order.vendorName} progress={progress} />
-          </div>
-          <p className="mt-2 text-xs text-muted">Schematic map · not live GPS.</p>
-          <Link href="/customer/map" className={buttonClass({ variant: "soft", className: "mt-4" })}>Open campus map</Link>
-        </Card>
+          <Card>
+            <h2 className="text-lg font-bold">{order.fulfillment === "delivery" ? "Campus drop-off" : "Campus pickup"}</h2>
+            <p className="mb-3 mt-1 text-sm text-muted">
+              {order.fulfillment === "delivery" ? order.destination : `${order.vendorName} counter`}
+            </p>
+            <CampusOrderMap order={order} />
+          </Card>
         )}
       </div>
     </div>
