@@ -3,25 +3,42 @@
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
+import { cn } from "@/lib/utils";
 
 const emptySubscribe = () => () => {};
 
-export function ThemeToggle() {
+/** Labelled switch: icon and theme name, then a green track whose knob slides to dark. */
+export function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
   const ready = useSyncExternalStore(emptySubscribe, () => true, () => false);
   if (!ready) {
-    return <span className="inline-flex h-9 w-9 rounded-full border border-border sm:w-20" />;
+    return <span className={cn("inline-flex h-9 w-[5.5rem]", className)} />;
   }
   const dark = theme === "dark";
+  const Icon = dark ? Moon : Sun;
   return (
     <button
       type="button"
-      aria-label="Toggle theme"
+      role="switch"
+      aria-checked={dark}
+      aria-label="Dark theme"
+      title={dark ? "Switch to light theme" : "Switch to dark theme"}
       onClick={() => setTheme(dark ? "light" : "dark")}
-      className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-surface px-3 text-sm font-medium text-text transition hover:bg-surface-2"
+      className={cn(
+        "inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-1.5 text-[13px] font-medium text-muted transition-colors hover:text-text",
+        className,
+      )}
     >
-      {dark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-      <span className="hidden sm:inline">{dark ? "Dark" : "Light"}</span>
+      <Icon aria-hidden className="h-4 w-4" />
+      <span className="w-8 text-left">{dark ? "Dark" : "Light"}</span>
+      <span aria-hidden className="relative inline-flex h-6 w-11 items-center rounded-full bg-brand transition-colors">
+        <span
+          className={cn(
+            "absolute left-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out",
+            dark ? "translate-x-0" : "translate-x-5",
+          )}
+        />
+      </span>
     </button>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { loginAsRole, resendVerification } from "@/lib/api/auth";
 import { isLive, showDemoLogins } from "@/lib/api/client";
@@ -76,9 +76,7 @@ export function PendingVerification({
         </Button>
       </div>
       )}
-      <Link href={loginHref} className="mt-6 inline-block">
-        <Button variant="soft">Back to login</Button>
-      </Link>
+      <Link href={loginHref} className={buttonClass({ variant: "soft", className: "mt-6" })}>Back to login</Link>
     </Card>
   );
 }

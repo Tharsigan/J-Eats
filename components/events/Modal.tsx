@@ -32,7 +32,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#07101f]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
@@ -40,7 +40,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={labelledBy}
         className={cn(
-          "relative max-h-[94vh] w-full overflow-y-auto rounded-t-[1.6rem] border border-border bg-surface text-left text-text shadow-2xl sm:rounded-[1.6rem]",
+          "relative max-h-[94vh] w-full overflow-y-auto rise-in rounded-t-2xl border border-border bg-surface text-left text-text shadow-[var(--shadow-raised)] sm:rounded-2xl",
           wide ? "sm:max-w-4xl" : "sm:max-w-2xl",
         )}
         onClick={(e) => e.stopPropagation()}
@@ -49,7 +49,7 @@ export function Modal({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-4 top-4 z-10 rounded-full bg-surface-2 p-2 text-muted hover:text-text"
+          className="absolute right-4 top-4 z-10 rounded-lg bg-surface-2 p-2 text-muted transition-colors hover:text-text"
         >
           <X className="h-4 w-4" />
         </button>
@@ -69,7 +69,7 @@ export function ImageLightbox({ src, alt, onClose }: { src: string; alt: string;
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#07101f]/85 p-4" onClick={onClose}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={alt} className="max-h-[90vh] max-w-full rounded-2xl object-contain shadow-2xl" />
       <button type="button" onClick={onClose} aria-label="Close preview"

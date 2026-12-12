@@ -46,7 +46,7 @@ export default function MyEventsPage() {
         {FILTERS.map((f) => (
           <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}
             className={cn("rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition",
-              filter === f ? "border-blue-700 bg-blue-700 text-white" : "border-border text-muted hover:text-text")}>
+              filter === f ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border text-muted hover:text-text")}>
             {f} <span className="opacity-70">· {count(f)}</span>
           </button>
         ))}
@@ -66,7 +66,7 @@ export default function MyEventsPage() {
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2">
           {items.map((e) => (
-            <li key={e.id} className={cn("flex gap-4 rounded-[1.4rem] p-3", e.type === "movie" ? "event-card-movie" : "event-card-stall")}>
+            <li key={e.id} className={cn("flex gap-4 rounded-2xl p-3", e.type === "movie" ? "event-card-movie" : "event-card-stall")}>
               <EventImage event={e} restricted={e.status !== "approved" && e.status !== "completed"} className="w-28 shrink-0 sm:w-32" rounded="rounded-xl" />
               <div className="min-w-0 flex-1 py-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -89,7 +89,7 @@ export default function MyEventsPage() {
                 )}
                 {(e.status === "pending" || (e.status === "approved" && !e.cancelRequested)) && (
                   <button type="button" onClick={() => setCancelling(e)}
-                    className="mt-2 rounded-full border border-rose-400/50 px-3 py-1 text-xs font-semibold text-rose-500 transition hover:bg-rose-500/10">
+                    className="mt-2 rounded-lg border border-danger/40 px-3 py-1 text-xs font-semibold text-danger transition hover:bg-danger-soft">
                     {e.status === "pending" ? "Cancel registration" : "Request cancellation"}
                   </button>
                 )}

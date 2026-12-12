@@ -20,13 +20,13 @@ export function TextField({
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "value" | "onChange">) {
   const errorId = `${id}-error`;
   return (
-    <label htmlFor={id} className="block text-sm font-semibold">
+    <label htmlFor={id} className="block text-sm font-medium">
       {label}
       {hint && <span className="mt-0.5 block text-xs font-normal text-muted">{hint}</span>}
       <input
         {...input}
         id={id}
-        className="field mt-1"
+        className="field mt-1.5"
         value={value}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}

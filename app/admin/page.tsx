@@ -4,7 +4,7 @@ import { StallsAdmin } from "@/components/admin/StallsAdmin";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { anyLive, paymentMode } from "@/lib/api/client";
@@ -118,12 +118,11 @@ export default function AdminHome() {
               All applications are reviewed.{waiting ? ` ${waiting} ${waiting === 1 ? "is" : "are"} waiting for the applicant to confirm their email.` : ""}
             </p>
           )}
-          <Link href="/admin/approvals" className="mt-4 inline-block">
-            <Button>Review pending approvals →</Button>
-          </Link>
+          <Link href="/admin/approvals" className={buttonClass({ className: "mt-4" })}>Review pending approvals →</Link>
         </Card>
         <Card>
           <h2 className="font-bold">Customer account breakdown</h2>
+          <div className="-mx-1 overflow-x-auto px-1">
           <table className="mt-3 w-full text-left text-sm">
             <thead className="text-muted">
               <tr>
@@ -149,11 +148,8 @@ export default function AdminHome() {
               ))}
             </tbody>
           </table>
-          <Link href="/admin/users" className="mt-3 inline-block">
-            <Button variant="soft" size="sm">
-              Manage users
-            </Button>
-          </Link>
+          </div>
+          <Link href="/admin/users" className={buttonClass({ variant: "soft", size: "sm", className: "mt-3" })}>Manage users</Link>
         </Card>
         <Card>
           <h2 className="font-bold">Operational alerts</h2>
@@ -193,11 +189,7 @@ export default function AdminHome() {
             Maps & matching · Schematic
           </Badge>
           <p className="mt-2 text-sm text-muted">Tracking is schematic; riders accept open jobs from the delivery job board.</p>
-          <Link href="/admin/logs" className="mt-4 inline-block">
-            <Button variant="soft" size="sm">
-              Open System Settings
-            </Button>
-          </Link>
+          <Link href="/admin/logs" className={buttonClass({ variant: "soft", size: "sm", className: "mt-4" })}>Open System Settings</Link>
         </Card>
       </div>
       <Card className="mt-4 overflow-x-auto">

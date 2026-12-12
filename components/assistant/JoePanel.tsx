@@ -43,7 +43,7 @@ function Feedback({ message }: { message: AssistantMessage }) {
         aria-label="Not helpful"
         aria-pressed={message.feedback === "down"}
         onClick={() => rate("down")}
-        className={cn("rounded-full p-1 hover:text-rose-600", message.feedback === "down" && "text-rose-600")}
+        className={cn("rounded-full p-1 hover:text-danger", message.feedback === "down" && "text-danger")}
       >
         <ThumbsDown className="h-3.5 w-3.5" />
       </button>
@@ -63,7 +63,7 @@ function Bubble({ message, last, onAsk, onNavigate }: {
         <div
           title={time(message.createdAt)}
           className={cn(
-            "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-brand px-3.5 py-2 text-sm text-white",
+            "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-brand px-3.5 py-2 text-sm text-on-brand",
             message.status === "error" && "opacity-60",
           )}
         >
@@ -170,13 +170,13 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
     <section
       role="dialog"
       aria-label="Joe, the J-Eats assistant"
-      className="fixed inset-0 z-50 flex flex-col bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-8rem)] sm:w-[380px] sm:rounded-[1.4rem] sm:border sm:border-border sm:shadow-[var(--shadow)]"
+      className="fixed inset-0 z-50 flex flex-col bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-8rem)] sm:w-[380px] sm:rounded-2xl sm:border sm:border-border sm:shadow-[var(--shadow-raised)]"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
     >
       <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">J</span>
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand">J</span>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-sm font-bold">Joe</span>
           <span className="block text-xs text-muted">J-Eats assistant</span>
@@ -221,11 +221,11 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
                   </div>
                   <div className="mt-1 border-t border-border pt-1">
                     {s.conversationId && (
-                      <button type="button" onClick={() => void confirmDelete(false)} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-rose-600 hover:bg-surface-2">
+                      <button type="button" onClick={() => void confirmDelete(false)} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-danger hover:bg-surface-2">
                         <Trash2 className="h-3.5 w-3.5" /> Delete this chat
                       </button>
                     )}
-                    <button type="button" onClick={() => void confirmDelete(true)} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-rose-600 hover:bg-surface-2">
+                    <button type="button" onClick={() => void confirmDelete(true)} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-danger hover:bg-surface-2">
                       <Trash2 className="h-3.5 w-3.5" /> Delete all my chats
                     </button>
                   </div>
@@ -275,7 +275,7 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
             ))}
             {s.sending && <Typing />}
             {s.failure && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+              <div className="note-danger rounded-xl px-3 py-2 text-xs">
                 <p>{s.failure.message}</p>
                 {s.failure.canRetry && (
                   <button

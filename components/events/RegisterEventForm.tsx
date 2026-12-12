@@ -163,7 +163,7 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
     return (
       <Modal onClose={onClose} labelledBy="register-done">
         <div className="space-y-4 p-6 text-center sm:p-8">
-          <BadgeCheck className="mx-auto h-12 w-12 text-blue-600" />
+          <BadgeCheck className="mx-auto h-12 w-12 text-blue" />
           <h2 id="register-done" className="text-2xl font-bold">Registration received</h2>
           <p className="text-sm text-muted">
             {e.title} is <strong>pending approval</strong>. We emailed a confirmation to {user?.email ?? "your registered email"}.
@@ -203,7 +203,7 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
         <form onSubmit={submit} noValidate className="space-y-6 p-5 sm:p-7">
           {/* Student information: from the signed-in account, not editable */}
           <section className="rounded-2xl border border-border bg-surface-2/50 p-4">
-            <h3 className="flex items-center gap-2 text-sm font-bold"><ShieldCheck className="h-4 w-4 text-blue-600" /> Student information</h3>
+            <h3 className="flex items-center gap-2 text-sm font-bold"><ShieldCheck className="h-4 w-4 text-blue" /> Student information</h3>
             <p className="mt-0.5 text-xs text-muted">Taken from your J Eats account. To change these, update your profile.</p>
             <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
               <div><dt className="text-xs text-muted">Student name</dt><dd className="font-semibold">{user.name}</dd></div>
@@ -283,8 +283,8 @@ export function RegisterEventForm({ type, onClose }: { type: EventType; onClose:
           <ImageCropField label={copy.imageLabel} value={image} onChange={setImage} error={errors.image} />
 
           <label className={cn("flex items-start gap-3 rounded-2xl border p-4 text-sm",
-            errors.declaration ? "border-red-500" : "border-border")}>
-            <input type="checkbox" className="mt-1 h-4 w-4 accent-blue-700" checked={declaration}
+            errors.declaration ? "border-danger" : "border-border")}>
+            <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--blue)]" checked={declaration}
               onChange={(e) => setDeclaration(e.target.checked)} aria-invalid={errors.declaration ? true : undefined} />
             <span>
               <strong>Student declaration.</strong> I confirm that I am {user.name} ({user.campusId || user.idNumber}), that I am

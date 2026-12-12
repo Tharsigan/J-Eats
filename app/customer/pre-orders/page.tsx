@@ -448,7 +448,7 @@ export default function CheckoutPage() {
           </Card>
         </div>
         <div className="space-y-4">
-          <Card>
+          <Card className="border-t-[3px] border-t-brand">
             <h2 className="text-lg font-bold">Order summary</h2>
             <p className="mt-2 text-sm text-muted">
               {cart.reduce((n, l) => n + l.quantity, 0)} × meals
@@ -493,7 +493,10 @@ export default function CheckoutPage() {
             </div>
             {promo && <p className="mt-2 text-xs text-brand">{promo.code} applied · {promo.description}</p>}
             {promoError && <p className="mt-2 text-xs text-danger">{promoError}</p>}
-            <p className="mt-4 text-2xl font-bold">Total · {formatRs(total)}</p>
+            <p className="mt-5 flex items-baseline justify-between gap-3 border-t border-dashed border-border-strong pt-4">
+              <span className="text-sm font-semibold text-muted">Total</span>
+              <span className="num font-display text-[1.75rem] font-bold leading-none">{formatRs(total)}</span>
+            </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant={method === "wallet" ? "soft" : "outline"} onClick={() => setMethod("wallet")}>
                 Wallet

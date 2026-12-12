@@ -33,8 +33,8 @@ export function SpicePicker({
             className={cn(
               "h-4 w-4",
               l.value === "mild" && "text-muted",
-              l.value === "medium" && "text-orange-400",
-              l.value === "hot" && "text-rose-500",
+              l.value === "medium" && "text-warn",
+              l.value === "hot" && "text-danger",
             )}
           />
           {l.label}

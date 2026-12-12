@@ -1,17 +1,21 @@
-import { MapPin } from "lucide-react";
+import { CircleCheck, MapPin } from "lucide-react";
 
+/** Soft green strip under the public header: where J Eats delivers. */
 export function CampusBanner() {
   return (
-    <div className="bg-[#e7f4e9] text-[#14532d]">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 text-sm">
-        <p className="inline-flex items-center gap-2">
-          <MapPin className="h-4 w-4" />
-          <span>
-            Deliver to: <strong>University of Sri Jayewardenepura</strong>
-            <span className="ml-2 opacity-80">· Pickup available</span>
+    <div className="border-b border-border bg-campus">
+      <div className="mx-auto flex h-10 max-w-7xl items-center justify-center gap-3 px-4 text-[13px] text-text lg:px-6">
+        <p className="inline-flex min-w-0 items-center gap-1.5">
+          <MapPin aria-hidden className="h-4 w-4 shrink-0 text-brand" />
+          <span className="truncate">
+            Delivering at <strong className="font-semibold">University of Sri Jayewardenepura</strong>
           </span>
         </p>
-        <p className="hidden text-xs sm:block">Good food. Right on campus.</p>
+        <span aria-hidden className="hidden h-4 w-px bg-border-strong sm:block" />
+        <p className="hidden items-center gap-1.5 sm:inline-flex">
+          <CircleCheck aria-hidden className="h-4 w-4 fill-brand text-surface" />
+          Pickup available
+        </p>
       </div>
     </div>
   );

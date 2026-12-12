@@ -1,7 +1,7 @@
 "use client";
 
 import { FoodCard } from "./FoodCard";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { listMenu, listVendors } from "@/lib/api/menu";
 import { useApi } from "@/lib/hooks/useApi";
@@ -114,68 +114,90 @@ export function ExploreFood({
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">Your next good bite</p>
-        <h1 className="mt-2 text-4xl font-bold tracking-tight">Explore Food</h1>
-        <p className="mt-2 text-muted">Campus classics. Nearby favourites. All in one place.</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">Your next good bite</p>
+          <h1 className="mt-2 text-[1.875rem] font-bold sm:text-[2.25rem]">Explore Food</h1>
+          <p className="mt-1.5 text-muted">Campus classics. Nearby favourites. All in one place.</p>
+        </div>
       </div>
-      <label className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
-        <Search className="h-4 w-4 text-muted" />
+      <label className="flex items-center gap-3 rounded-xl border border-border-strong bg-surface px-4 shadow-[var(--shadow)] transition-[border-color,box-shadow] focus-within:border-brand focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_20%,transparent)]">
+        <Search aria-hidden className="h-4 w-4 shrink-0 text-muted" />
+        <span className="sr-only">Search food</span>
         <input
+          type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search for meals, cafeterias, or food vendors"
-          className="w-full bg-transparent text-sm outline-none"
+          className="h-12 w-full bg-transparent text-[15px] outline-none placeholder:text-subtle"
         />
       </label>
-      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-        <Card className="h-fit">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="font-semibold">Filters</p>
-            <button type="button" className="text-xs text-brand" onClick={reset}>
+
+      <div role="group" aria-label="Food category" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        {CATEGORIES.map((c) => {
+          const on = cat === c;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setCat(c)}
+              className={cn(
+                "h-9 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors",
+                on ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
+              )}
+            >
+              {c}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside aria-label="Filters" className="h-fit space-y-5 rounded-2xl border border-border bg-surface p-4 lg:sticky lg:top-32">
+          <div className="flex items-center justify-between">
+            <p className="font-display text-sm font-bold">Filters</p>
+            <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={reset}>
               Reset
             </button>
           </div>
-          <p className="mb-2 text-xs font-semibold text-muted">Food category</p>
-          <div className="space-y-1">
-            {CATEGORIES.map((c) => (
-              <label key={c} className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-surface-2">
-                <input type="radio" name="cat" checked={cat === c} onChange={() => setCat(c)} />
-                {c}
-              </label>
-            ))}
-          </div>
-          <p className="mb-2 mt-4 text-xs font-semibold text-muted">Vendor</p>
-          <select className="field" value={vendor} onChange={(e) => setVendor(e.target.value)}>
-            <option value="all">All vendors</option>
-            {(vendors ?? []).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-                {v.openNow ? "" : " (closed)"}
-              </option>
-            ))}
-          </select>
-          {vendors && (
-            <div className="mt-4 space-y-1 text-xs text-muted">
-              <p className="font-semibold">Live queues</p>
-              {vendors.map((v) => (
-                <p key={v.id} className="flex justify-between gap-2">
-                  <span className="truncate">{v.name}</span>
-                  <span className={v.queue > 10 ? "text-amber-600" : "text-brand"}>{v.openNow ? `${v.queue} waiting` : "closed"}</span>
-                </p>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-muted">Vendor</span>
+            <select className="field" value={vendor} onChange={(e) => setVendor(e.target.value)}>
+              <option value="all">All vendors</option>
+              {(vendors ?? []).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                  {v.openNow ? "" : " (closed)"}
+                </option>
               ))}
+            </select>
+          </label>
+          {vendors && (
+            <div className="border-t border-border pt-4 text-xs">
+              <p className="mb-2 font-semibold text-muted">Live queues</p>
+              <ul className="space-y-1.5">
+                {vendors.map((v) => (
+                  <li key={v.id} className="flex justify-between gap-2">
+                    <span className="truncate">{v.name}</span>
+                    <span className={cn("num shrink-0 font-medium", !v.openNow ? "text-subtle" : v.queue > 10 ? "text-warn" : "text-brand")}>
+                      {v.openNow ? `${v.queue} waiting` : "closed"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
-        </Card>
-        <div>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted">
+        </aside>
+        <div className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted" aria-live="polite">
               {loading ? "Loading meals…" : `${items.length} meals near your campus · ${openCount} of ${vendors?.length ?? 0} vendors open`}
             </p>
             <label className="flex items-center gap-2 text-sm text-muted">
-              Sort:
+              Sort
               <select
-                className="rounded-full border border-border bg-surface px-3 py-1 text-sm text-text"
+                className="field !min-h-9 !w-auto !py-1.5 text-sm"
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
               >
@@ -197,8 +219,8 @@ export function ExploreFood({
                   aria-pressed={on}
                   onClick={() => setQuick((prev) => (on ? prev.filter((x) => x !== t) : [...prev, t]))}
                   className={cn(
-                    "rounded-full px-3 py-1 text-xs ring-1 transition",
-                    on ? "bg-brand text-white ring-brand" : "bg-surface text-muted ring-border hover:text-text",
+                    "h-8 rounded-full border px-3 text-xs font-medium transition-colors",
+                    on ? "border-brand bg-brand-soft text-brand" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
                   )}
                 >
                   {t}
@@ -206,7 +228,7 @@ export function ExploreFood({
               );
             })}
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {items.map((m) => (
               <FoodCard
                 key={m.id}
@@ -216,24 +238,24 @@ export function ExploreFood({
                 onAdd={() => quickAdd(m)}
               />
             ))}
+            {loading && Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-80 rounded-2xl" />)}
           </div>
           {!loading && items.length === 0 && (
-            <Card className="mt-4 text-center text-sm text-muted">
-              No meals match these filters.{" "}
-              <button type="button" className="font-semibold text-brand" onClick={reset}>
+            <div className="mt-4 rounded-2xl border border-dashed border-border-strong px-6 py-12 text-center">
+              <p className="font-display font-bold">No meals match these filters.</p>
+              <p className="mt-1 text-sm text-muted">Try another category or clear the quick filters.</p>
+              <Button variant="outline" size="sm" className="mt-4" onClick={reset}>
                 Clear filters
-              </button>
-            </Card>
+              </Button>
+            </div>
           )}
-          <Card className="mt-8 flex flex-wrap items-center justify-between gap-3 bg-surface-2">
+          <Card tone="muted" className="mt-8 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm">
               Not sure what to order? Try the Campus Chicken Rice & Curry. It&apos;s a student favourite for a reason.
             </p>
             {favourite && (
-              <Link href={`${itemHrefBase}/${favourite.id}`}>
-                <Button variant="soft" size="sm">
-                  View campus favourite
-                </Button>
+              <Link href={`${itemHrefBase}/${favourite.id}`} className={buttonClass({ variant: "soft", size: "sm" })}>
+                View campus favourite
               </Link>
             )}
           </Card>

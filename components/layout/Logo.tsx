@@ -55,12 +55,12 @@ export function Logo({
         : "hidden dark:block";
 
   return (
-    <span className={cn("flex items-center gap-2", className)}>
+    <span className={cn("flex items-center gap-2.5", className)}>
       <span className={cn("relative flex h-11 w-11 items-center justify-center", inverted && "brightness-110")}>
         {showLightImage && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src="/images/logo-light.jpeg"
+            src="/images/logo-mark-light.png"
             alt=""
             className="block h-11 w-11 object-contain dark:hidden"
             onError={() => setLightFailed(true)}
@@ -69,7 +69,7 @@ export function Logo({
         {showDarkImage && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src="/images/logo-dark.jpeg"
+            src="/images/logo-mark-dark.png"
             alt=""
             className={cn("h-11 w-11 object-contain", inverted ? "block" : "hidden dark:block")}
             onError={() => setDarkFailed(true)}
@@ -85,9 +85,8 @@ export function Logo({
       </span>
       {!compact && (
         <span className="leading-tight">
-          <span className={cn("block text-sm font-bold", inverted ? "text-white" : "text-text")}>J Eats</span>
-          <span className={cn("block text-[10px] uppercase tracking-wider", inverted ? "text-white/70" : "text-muted")}>
-            Campus bites
+          <span className={cn("block font-display text-[1.375rem] font-extrabold tracking-tight", inverted ? "text-white" : "text-navy dark:text-text")}>
+            J-Eats
           </span>
         </span>
       )}

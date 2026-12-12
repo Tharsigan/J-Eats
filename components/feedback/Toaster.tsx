@@ -19,7 +19,9 @@ export function Toaster() {
             key={t.id}
             role="status"
             className={cn(
-              "pointer-events-auto flex w-full items-start gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-sm shadow-[var(--shadow)]",
+              "rise-in pointer-events-auto flex w-full items-start gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm shadow-[var(--shadow-raised)]",
+              "border-l-[3px]",
+              error ? "border-l-danger" : "border-l-brand",
             )}
           >
             <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", error ? "text-danger" : "text-brand")} />

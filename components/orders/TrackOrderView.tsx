@@ -3,7 +3,7 @@
 import { CampusRoute } from "./CampusRoute";
 import { OrderStatusBadge } from "./OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { getVendorQueue } from "@/lib/api/menu";
 import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
@@ -76,9 +76,7 @@ export function TrackOrderView() {
         <PageIntro crumb="Customer / Track Order" title="Follow every bite to your door." subtitle="You have no orders yet." />
         <Card className="space-y-3">
           <p className="text-sm text-muted">Place an order and it will appear here with live status updates.</p>
-          <Link href="/customer/explore">
-            <Button>Explore food</Button>
-          </Link>
+          <Link href="/customer/explore" className={buttonClass()}>Explore food</Link>
         </Card>
       </div>
     );
@@ -205,15 +203,9 @@ export function TrackOrderView() {
               </Button>
             )}
             {order.status === "delivered" && !order.reviewed && (
-              <Link href={`/customer/profile?order=${order.id}`}>
-                <Button size="sm">Rate this meal</Button>
-              </Link>
+              <Link href={`/customer/profile?order=${order.id}`} className={buttonClass({ size: "sm" })}>Rate this meal</Link>
             )}
-            <Link href="/customer/orders">
-              <Button size="sm" variant="soft">
-                All orders
-              </Button>
-            </Link>
+            <Link href="/customer/orders" className={buttonClass({ variant: "soft", size: "sm" })}>All orders</Link>
           </div>
           {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
           {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
@@ -227,9 +219,7 @@ export function TrackOrderView() {
             <CampusRoute from={order.vendorName} to={order.fulfillment === "delivery" ? order.destination : order.vendorName} progress={progress} />
           </div>
           <p className="mt-2 text-xs text-muted">Schematic map · not live GPS.</p>
-          <Link href="/customer/map" className="mt-4 inline-block">
-            <Button variant="soft">Open campus map</Button>
-          </Link>
+          <Link href="/customer/map" className={buttonClass({ variant: "soft", className: "mt-4" })}>Open campus map</Link>
         </Card>
       </div>
     </div>

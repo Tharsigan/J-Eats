@@ -37,7 +37,7 @@ export function JoeCard({ card, onNavigate }: { card: AssistantCard; onNavigate?
           </span>
           <span className="text-right">
             <span className="block font-semibold">{formatRs(card.price)}</span>
-            <span className={cn("block text-[11px] font-semibold", card.available ? "text-brand" : "text-rose-600")}>
+            <span className={cn("block text-[11px] font-semibold", card.available ? "text-brand" : "text-danger")}>
               {card.available ? "Available" : "Sold out"}
             </span>
           </span>
@@ -65,7 +65,7 @@ export function JoeCard({ card, onNavigate }: { card: AssistantCard; onNavigate?
             <span className="block truncate text-xs text-muted">{card.location}</span>
           </span>
           <span className="text-right text-xs">
-            <span className={cn("block font-semibold", card.openNow ? "text-brand" : "text-rose-600")}>
+            <span className={cn("block font-semibold", card.openNow ? "text-brand" : "text-danger")}>
               {card.openNow ? "Open" : "Closed"}
             </span>
             {card.openNow && card.waitMinutes != null && (

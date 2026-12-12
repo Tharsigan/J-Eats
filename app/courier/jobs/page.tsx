@@ -2,7 +2,7 @@
 
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { acceptJob, declineJob, getOnline, listJobs, reportUnpaidFee } from "@/lib/api/courier";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -96,9 +96,7 @@ export default function JobsPage() {
               </Button>
             </div>
           ) : j.status === "accepted" || j.status === "picked" ? (
-            <Link href="/courier/navigate">
-              <Button>Continue →</Button>
-            </Link>
+            <Link href="/courier/navigate" className={buttonClass()}>Continue →</Link>
           ) : j.status === "delivered" && j.cashFee && !j.feeClaim ? (
             <Button
               variant="outline"

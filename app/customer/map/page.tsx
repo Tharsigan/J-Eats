@@ -27,8 +27,8 @@ export default function MapPage() {
       />
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       <Card className="relative h-[420px] overflow-hidden p-0">
-        <svg viewBox="0 0 100 100" className="h-full w-full bg-emerald-950/10">
-          <rect x="8" y="12" width="84" height="76" rx="4" className="fill-emerald-900/10 stroke-border" />
+        <svg viewBox="0 0 100 100" className="h-full w-full bg-brand-soft/40">
+          <rect x="8" y="12" width="84" height="76" rx="4" className="fill-[color-mix(in_srgb,var(--brand)_8%,transparent)] stroke-border" />
           <path d="M12 40 H88 M40 16 V84 M70 16 V84" className="stroke-border" fill="none" />
           {points.map((p) => (
             <g key={p.id} onClick={() => setActive(p.id)} className="cursor-pointer">
@@ -36,7 +36,7 @@ export default function MapPage() {
                 cx={p.x}
                 cy={p.y}
                 r={active === p.id ? 3.4 : 2.4}
-                className={cn(p.kind === "cafeteria" ? "fill-brand" : "fill-cyan-400", active === p.id && "stroke-amber-400")}
+                className={cn(p.kind === "cafeteria" ? "fill-brand" : "fill-blue", active === p.id && "stroke-warn")}
                 strokeWidth={0.8}
               />
               <text x={p.x + 3} y={p.y + 1} className={cn("fill-current text-[3px]", active === p.id && "font-bold")}>

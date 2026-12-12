@@ -3,7 +3,7 @@
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { listSlots } from "@/lib/api/menu";
 import { ACTIVE_STATUSES, cancelOrder, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
@@ -219,9 +219,7 @@ export default function OrdersPage() {
             <>
               <h2 className="text-lg font-bold">No upcoming orders</h2>
               <p className="mt-2 text-sm text-muted">Schedule tomorrow&apos;s lunch from checkout with Pre-order.</p>
-              <Link href="/customer/explore" className="mt-4 inline-block">
-                <Button size="sm">Explore food</Button>
-              </Link>
+              <Link href="/customer/explore" className={buttonClass({ size: "sm", className: "mt-4" })}>Explore food</Link>
             </>
           )}
         </Card>

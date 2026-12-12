@@ -3,7 +3,7 @@
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { listFavourites, listMenu, listVendors } from "@/lib/api/menu";
@@ -99,17 +99,13 @@ export default function CustomerHome() {
                 {statusLabel(live.status)} · placed {timeAgo(live.createdAt)}
                 {live.courierName ? ` · Rider ${live.courierName}` : ""}
               </p>
-              <Link href={`/customer/track?id=${live.id}`} className="mt-4 inline-block">
-                <Button>Track order →</Button>
-              </Link>
+              <Link href={`/customer/track?id=${live.id}`} className={buttonClass({ className: "mt-4" })}>Track order →</Link>
             </>
           ) : (
             <>
               <h2 className="text-lg font-bold">Hungry?</h2>
               <p className="mt-2 text-sm text-muted">No active orders right now. Browse today&apos;s campus menu.</p>
-              <Link href="/customer/explore" className="mt-4 inline-block">
-                <Button>Explore food →</Button>
-              </Link>
+              <Link href="/customer/explore" className={buttonClass({ className: "mt-4" })}>Explore food →</Link>
             </>
           )}
         </Card>
@@ -141,16 +137,8 @@ export default function CustomerHome() {
             <p className="mt-3 text-sm text-muted">No pre-orders yet. Choose “Pre-order” at checkout to schedule a meal.</p>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link href={upcoming ? "/customer/orders" : "/customer/pre-orders"}>
-              <Button variant="soft" size="sm">
-                Manage schedule
-              </Button>
-            </Link>
-            <Link href="/customer/wallet">
-              <Button variant="outline" size="sm">
-                View wallet
-              </Button>
-            </Link>
+            <Link href={upcoming ? "/customer/orders" : "/customer/pre-orders"} className={buttonClass({ variant: "soft", size: "sm" })}>Manage schedule</Link>
+            <Link href="/customer/wallet" className={buttonClass({ variant: "outline", size: "sm" })}>View wallet</Link>
           </div>
         </Card>
       </div>
@@ -158,6 +146,7 @@ export default function CustomerHome() {
         <div className="px-5 pt-5">
           <h2 className="text-lg font-bold">Recent orders</h2>
         </div>
+        <div className="-mx-1 overflow-x-auto px-1">
         <table className="mt-3 w-full text-left text-sm">
           <thead className="bg-bg text-muted">
             <tr>
@@ -193,12 +182,9 @@ export default function CustomerHome() {
             ))}
           </tbody>
         </table>
+        </div>
         <div className="p-5">
-          <Link href="/customer/orders">
-            <Button variant="soft" size="sm">
-              My Orders & Pre-Orders
-            </Button>
-          </Link>
+          <Link href="/customer/orders" className={buttonClass({ variant: "soft", size: "sm" })}>My Orders & Pre-Orders</Link>
         </div>
       </Card>
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
@@ -219,11 +205,7 @@ export default function CustomerHome() {
               </Link>
             ))}
           </div>
-          <Link href="/customer/explore" className="mt-4 inline-block">
-            <Button variant="soft" size="sm">
-              Explore Food
-            </Button>
-          </Link>
+          <Link href="/customer/explore" className={buttonClass({ variant: "soft", size: "sm", className: "mt-4" })}>Explore Food</Link>
         </Card>
         <Card>
           <h2 className="text-lg font-bold">Notifications & feedback</h2>
@@ -236,11 +218,7 @@ export default function CustomerHome() {
             </div>
           ))}
           {(notes ?? []).length === 0 && <p className="mt-3 text-sm text-muted">No notifications yet.</p>}
-          <Link href="/customer/profile" className="mt-4 inline-block">
-            <Button variant="soft" size="sm">
-              Profile & feedback
-            </Button>
-          </Link>
+          <Link href="/customer/profile" className={buttonClass({ variant: "soft", size: "sm", className: "mt-4" })}>Profile & feedback</Link>
         </Card>
       </div>
     </div>

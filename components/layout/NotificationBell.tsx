@@ -55,7 +55,7 @@ export function NotificationBell({ className }: { className?: string }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-border",
+          "relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:text-text",
           className,
         )}
         aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
@@ -63,15 +63,15 @@ export function NotificationBell({ className }: { className?: string }) {
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+          <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-on-brand ring-2 ring-surface">
             {unread > 9 ? "9+" : unread}
           </span>
         )}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow)]">
+        <div className="rise-in absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-surface shadow-[var(--shadow-raised)]">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <p className="text-sm font-semibold">Notifications</p>
+            <p className="font-display text-sm font-bold">Notifications</p>
             {unread > 0 && (
               <button type="button" className="text-xs font-semibold text-brand" onClick={() => void markAllNotificationsRead()}>
                 Mark all read
@@ -84,7 +84,7 @@ export function NotificationBell({ className }: { className?: string }) {
               <li key={n.id} className="group relative border-b border-border last:border-0">
                 <button
                   type="button"
-                  className={cn("flex w-full gap-3 py-3 pl-4 pr-9 text-left hover:bg-surface-2", !n.read && "bg-surface-2/60")}
+                  className={cn("flex w-full gap-3 py-3 pl-4 pr-9 text-left transition-colors hover:bg-surface-2", !n.read && "bg-brand-soft/40")}
                   onClick={() => {
                     void markNotificationRead(n.id);
                     setOpen(false);
@@ -100,7 +100,7 @@ export function NotificationBell({ className }: { className?: string }) {
                 </button>
                 <button
                   type="button"
-                  className="absolute right-2 top-2 rounded-full p-1 text-muted opacity-60 hover:bg-surface-2 hover:opacity-100"
+                  className="absolute right-2 top-2 rounded-md p-1 text-muted opacity-60 hover:bg-surface-2 hover:opacity-100"
                   aria-label={`Remove notification: ${n.title}`}
                   onClick={() => void deleteNotification(n.id)}
                 >

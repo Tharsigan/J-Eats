@@ -35,7 +35,7 @@ export function RegisterEventMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-blue-900 shadow-lg shadow-blue-950/30 transition hover:-translate-y-0.5 hover:shadow-xl"
+        className="inline-flex h-12 items-center gap-2 rounded-lg bg-white px-5 text-sm font-bold text-[#0d1f45] shadow-[var(--shadow-raised)] transition hover:bg-white/90"
       >
         <Plus className="h-4 w-4" /> Register Event <ChevronDown className="h-4 w-4 opacity-60" />
       </button>

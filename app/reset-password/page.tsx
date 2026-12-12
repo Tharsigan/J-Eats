@@ -1,7 +1,7 @@
 "use client";
 
 import { AuthShell } from "@/components/layout/AuthShell";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { resetPassword } from "@/lib/api/auth";
 import { useAction } from "@/lib/hooks/useApi";
@@ -22,9 +22,7 @@ function ResetPassword() {
       <Card className="p-8">
         <h1 className="text-3xl font-bold tracking-tight">This reset link is incomplete.</h1>
         <p className="mt-3 text-sm text-muted">Open the link from your email again, or ask for a new one.</p>
-        <Link href="/forgot-password" className="mt-6 inline-block">
-          <Button variant="soft">Ask for a new link</Button>
-        </Link>
+        <Link href="/forgot-password" className={buttonClass({ variant: "soft", className: "mt-6" })}>Ask for a new link</Link>
       </Card>
     );
   }
@@ -37,9 +35,7 @@ function ResetPassword() {
           <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
             Your password was changed, and you were signed out everywhere. Sign in with your new password.
           </p>
-          <Link href="/login" className="mt-6 inline-block">
-            <Button>Go to login</Button>
-          </Link>
+          <Link href="/login" className={buttonClass({ className: "mt-6" })}>Go to login</Link>
         </>
       ) : (
         <form

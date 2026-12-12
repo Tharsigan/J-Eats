@@ -1,7 +1,7 @@
 "use client";
 
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Logo } from "@/components/layout/Logo";
 import { useAuthStore } from "@/lib/stores/auth";
 import { cartCount, useCartStore } from "@/lib/stores/cart";
@@ -72,9 +72,7 @@ export function AppHeader({ role }: { role: Role }) {
               Logout
             </Button>
           ) : (
-            <Link href="/login">
-              <Button size="sm">Login</Button>
-            </Link>
+            <Link href="/login" className={buttonClass({ size: "sm" })}>Login</Link>
           )}
           <button
             className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border lg:hidden"

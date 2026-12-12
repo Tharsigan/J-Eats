@@ -1,7 +1,7 @@
 "use client";
 
 import { FoodDetailView } from "./FoodDetailView";
-import { Button } from "@/components/ui/Button";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { getMenuItem } from "@/lib/api/menu";
 import { useApi } from "@/lib/hooks/useApi";
@@ -19,9 +19,7 @@ export function FoodDetailLoader({ id, backHref }: { id: string; backHref: strin
       <Card className="space-y-3">
         <h1 className="text-2xl font-bold">Meal not found</h1>
         <p className="text-sm text-muted">This item may have been removed from the menu.</p>
-        <Link href={backHref}>
-          <Button variant="soft">← Back to Explore Food</Button>
-        </Link>
+        <Link href={backHref} className={buttonClass({ variant: "soft" })}>← Back to Explore Food</Link>
       </Card>
     );
   }
