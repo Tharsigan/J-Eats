@@ -1,14 +1,12 @@
 "use client";
 
-import { RoleLoginForm } from "@/components/auth/RoleLoginForm";
-import { AuthShell } from "@/components/layout/AuthShell";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { DemoNote, LoginFooterLink, RoleLoginForm } from "@/components/auth/RoleLoginForm";
+import { ChoiceSegment } from "@/components/auth/ChoiceSegment";
 import { DEMO_PASSWORD, login } from "@/lib/api/auth";
 import { ApiError, anyLive, showDemoLogins } from "@/lib/api/client";
 import { ROLE_HOME } from "@/lib/rbac";
 import { useAuthStore } from "@/lib/stores/auth";
 import type { CustomerSubRole } from "@/lib/types";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -60,8 +58,8 @@ export default function CustomerLoginPage() {
   }
 
   return (
-    <AuthShell>
       <RoleLoginForm
+        role="customer"
         title="Customer login"
         subtitle="Sign in as a student or staff member to order campus meals."
         identifierLabel={copy.label}
@@ -77,20 +75,18 @@ export default function CustomerLoginPage() {
         busy={busy}
         onSubmit={submit}
         footer={
-          <p className="mt-5 text-sm text-muted">
-            Need an account?{" "}
-            <Link href="/register/customer" className="font-semibold text-text">
-              Register as customer →
-            </Link>
+          <>
+            <LoginFooterLink prompt="Need an account?" href="/register/customer" label="Register as customer" />
             {showDemoLogins() && (
-            <span className="mt-2 block text-xs">
-              Demo · student `mira.demo@example.edu` · academic `anika.staff@sjp.ac.lk` · non-academic `ruwan.ops@sjp.ac.lk` · pending `nimal.pending@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}. Accounts you register use the password you chose.
-            </span>
+              <DemoNote>
+                Student `mira.demo@example.edu` · academic `anika.staff@sjp.ac.lk` · non-academic `ruwan.ops@sjp.ac.lk` · pending `nimal.pending@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}. Accounts you register use the password you chose.
+              </DemoNote>
             )}
-          </p>
+          </>
         }
       >
-        <SegmentedControl
+        <ChoiceSegment
+          label="I am a"
           value={subRole}
           onChange={(value) => {
             setSubRole(value);
@@ -104,6 +100,5 @@ export default function CustomerLoginPage() {
           ]}
         />
       </RoleLoginForm>
-    </AuthShell>
   );
 }

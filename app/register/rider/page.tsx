@@ -1,12 +1,18 @@
 "use client";
 
+import { ChoiceSegment } from "@/components/auth/ChoiceSegment";
 import { DocumentUploadField } from "@/components/auth/DocumentUploadField";
+import { PasswordField } from "@/components/auth/PasswordField";
 import { PendingVerification } from "@/components/auth/PendingVerification";
+import {
+  FormAlerts,
+  FormSection,
+  RegisterFootnote,
+  RegisterHeader,
+  RegisterSteps,
+  SubmitButton,
+} from "@/components/auth/RegisterParts";
 import { TextField } from "@/components/auth/TextField";
-import { AuthShell } from "@/components/layout/AuthShell";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { registerWithDocuments } from "@/lib/api/auth";
 import { useFieldErrors } from "@/lib/hooks/useFieldErrors";
 import {
@@ -19,6 +25,7 @@ import {
   MIN_PASSWORD,
   summarize,
 } from "@/lib/validation/registration";
+import { Bike, Footprints, Gauge, IdCard, Mail, UserRound } from "lucide-react";
 import { useState } from "react";
 
 export default function RiderRegisterPage() {
@@ -69,113 +76,128 @@ export default function RiderRegisterPage() {
   }
 
   return (
-    <AuthShell>
+    <>
+      <RegisterSteps step={submitted ? 3 : 2} />
       {submitted ? (
         <PendingVerification loginHref="/login/rider" email={email.trim()} />
       ) : (
-        <Card className="p-8">
-          <h1 className="text-3xl font-bold tracking-tight">Rider registration</h1>
-          <p className="mt-2 text-sm text-muted">NIC and vehicle proof are reviewed before you can accept jobs.</p>
+        <>
+          <RegisterHeader
+            role="rider"
+            title="Rider registration"
+            subtitle="NIC and vehicle proof are reviewed before you can accept jobs."
+          />
           <form
-            className="mt-6 space-y-4"
+            className="mt-7 space-y-4"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
             }}
           >
-            <TextField
-              id="name"
-              label="Full name"
-              autoComplete="name"
-              value={name}
-              error={fields.errors.name}
-              onValueChange={(v) => {
-                setName(v);
-                fields.clear("name");
-              }}
-            />
-            <TextField
-              id="email"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              error={fields.errors.email}
-              onValueChange={(v) => {
-                setEmail(v);
-                fields.clear("email");
-              }}
-            />
-            <TextField
-              id="password"
-              label="Password"
-              hint={`At least ${MIN_PASSWORD} characters`}
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              error={fields.errors.password}
-              onValueChange={(v) => {
-                setPassword(v);
-                fields.clear("password");
-              }}
-            />
-            <TextField
-              id="idNumber"
-              label="NIC / Student ID number"
-              value={idNumber}
-              error={fields.errors.idNumber}
-              onValueChange={(v) => {
-                setIdNumber(v);
-                fields.clear("idNumber");
-              }}
-            />
-            <div>
-              <p className="text-sm font-semibold">Vehicle / delivery mode</p>
-              <div className="mt-2">
-                <SegmentedControl
-                  value={vehicle}
-                  onChange={setVehicle}
-                  options={[
-                    { value: "bicycle", label: "Bicycle" },
-                    { value: "scooter", label: "Scooter" },
-                    { value: "walk", label: "On foot" },
-                  ]}
-                />
+            <FormSection index={1} title="Account details" description="You'll sign in with this email and password.">
+              <TextField
+                id="name"
+                label="Full name"
+                autoComplete="name"
+                placeholder="As it appears on your NIC"
+                icon={UserRound}
+                value={name}
+                valid={!checkName(name)}
+                error={fields.errors.name}
+                onValueChange={(v) => {
+                  setName(v);
+                  fields.clear("name");
+                }}
+              />
+              <TextField
+                id="email"
+                label="Email"
+                type="email"
+                autoComplete="email"
+                placeholder="name@sjp.ac.lk"
+                icon={Mail}
+                value={email}
+                valid={!checkEmail(email)}
+                error={fields.errors.email}
+                onValueChange={(v) => {
+                  setEmail(v);
+                  fields.clear("email");
+                }}
+              />
+              <PasswordField
+                id="password"
+                hint={`At least ${MIN_PASSWORD} characters`}
+                autoComplete="new-password"
+                meter
+                value={password}
+                error={fields.errors.password}
+                onValueChange={(v) => {
+                  setPassword(v);
+                  fields.clear("password");
+                }}
+              />
+            </FormSection>
+
+            <FormSection index={2} title="Identity and delivery" description="How you'll move meals across campus.">
+              <TextField
+                id="idNumber"
+                label="NIC / Student ID number"
+                icon={IdCard}
+                value={idNumber}
+                valid={!checkIdNumber(idNumber, "NIC / Student ID number")}
+                error={fields.errors.idNumber}
+                onValueChange={(v) => {
+                  setIdNumber(v);
+                  fields.clear("idNumber");
+                }}
+              />
+              <div>
+                <p className="auth-label">Vehicle / delivery mode</p>
+                <div className="mt-1.5">
+                  <ChoiceSegment
+                    label="Vehicle / delivery mode"
+                    value={vehicle}
+                    onChange={setVehicle}
+                    options={[
+                      { value: "bicycle", label: "Bicycle", icon: Bike },
+                      { value: "scooter", label: "Scooter", icon: Gauge },
+                      { value: "walk", label: "On foot", icon: Footprints },
+                    ]}
+                  />
+                </div>
               </div>
-            </div>
-            <DocumentUploadField
-              label="NIC / Student ID"
-              hint="Upload a clear copy of your NIC or student ID"
-              file={idDoc}
-              error={fields.errors.idDoc}
-              onChange={(file) => {
-                setIdDoc(file);
-                fields.clear("idDoc");
-              }}
-            />
-            <DocumentUploadField
-              label="Driving License / Vehicle Proof"
-              hint="Upload a license, registration, or campus vehicle permit"
-              file={licenseDoc}
-              error={fields.errors.licenseDoc}
-              onChange={(file) => {
-                setLicenseDoc(file);
-                fields.clear("licenseDoc");
-              }}
-            />
-            {fields.hasErrors && (
-              <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">
-                {summarize(fields.errors)}
-              </p>
-            )}
-            {error && <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
-            <Button type="submit" disabled={busy}>
-              {busy ? "Submitting…" : "Submit for verification"}
-            </Button>
+            </FormSection>
+
+            <FormSection index={3} title="Verification documents" description="Clear photos or scans work best.">
+              <DocumentUploadField
+                label="NIC / Student ID"
+                hint="Upload a clear copy of your NIC or student ID"
+                file={idDoc}
+                error={fields.errors.idDoc}
+                onChange={(file) => {
+                  setIdDoc(file);
+                  fields.clear("idDoc");
+                }}
+              />
+              <DocumentUploadField
+                label="Driving License / Vehicle Proof"
+                hint="Upload a license, registration, or campus vehicle permit"
+                file={licenseDoc}
+                error={fields.errors.licenseDoc}
+                onChange={(file) => {
+                  setLicenseDoc(file);
+                  fields.clear("licenseDoc");
+                }}
+              />
+            </FormSection>
+
+            <FormAlerts summary={fields.hasErrors ? summarize(fields.errors) : undefined} error={error} />
+            <SubmitButton busy={busy} />
+            <RegisterFootnote loginHref="/login/rider" />
           </form>
-        </Card>
+        </>
       )}
-    </AuthShell>
+    </>
   );
 }

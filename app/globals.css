@@ -483,3 +483,326 @@ td:first-child {
     color: var(--heading);
   }
 }
+
+/* ------------------------------------------------------------ Sign-in and registration
+   One design system for /login, /register and the password pages. The palette is the
+   J Eats brand set (navy, green, slate, gold on warm ivory); dark mode keeps the site's
+   layered navies. Everything below is scoped to .auth so the rest of the app is untouched. */
+@layer components {
+.auth {
+  --auth-navy: #0c1d37;
+  --auth-navy-deep: #082649;
+  --auth-green: #218b50;
+  --auth-green-hover: #1b7743;
+  --auth-slate: #3c6689;
+  --auth-gold: #d5b564;
+  --auth-ivory: #f8f7f2;
+  --auth-card: #ffffff;
+  --auth-line: rgba(12, 29, 55, 0.1);
+  --auth-line-strong: rgba(12, 29, 55, 0.18);
+  --auth-ink: #0c1d37;
+  --auth-ink-soft: #4d5b72;
+  --auth-ink-faint: #8590a3;
+  --auth-field: #fbfaf6;
+  --auth-shadow: 0 1px 2px rgba(12, 29, 55, 0.04), 0 10px 30px -12px rgba(12, 29, 55, 0.14);
+  --auth-shadow-lift: 0 2px 6px rgba(12, 29, 55, 0.06), 0 24px 48px -20px rgba(12, 29, 55, 0.28);
+  --brand: var(--auth-green);
+  --brand-hover: var(--auth-green-hover);
+  --brand-soft: #e4f2ea;
+  --heading: var(--auth-navy);
+  --text: var(--auth-ink);
+  --muted: var(--auth-ink-soft);
+  --subtle: var(--auth-ink-faint);
+  --focus: var(--auth-green);
+  background: var(--auth-ivory);
+  color: var(--auth-ink);
+}
+
+.dark .auth,
+.dark.auth {
+  --auth-card: #101d36;
+  --auth-line: rgba(167, 186, 224, 0.13);
+  --auth-line-strong: rgba(167, 186, 224, 0.24);
+  --auth-ink: #edf1f8;
+  --auth-ink-soft: #a3afc5;
+  --auth-ink-faint: #76839c;
+  --auth-field: #0c1830;
+  --auth-green: #3fbf72;
+  --auth-green-hover: #57cd86;
+  --auth-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 30px -14px rgba(0, 0, 0, 0.7);
+  --auth-shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 26px 50px -20px rgba(0, 0, 0, 0.85);
+  --brand-soft: rgba(63, 191, 114, 0.14);
+  --heading: #f3f6fc;
+  --on-brand: #04170b;
+  background: #0a1326;
+}
+
+/* Role tones: one hue per role, used for medallions, rings and glows. */
+.auth [data-tone="customer"] { --tone: #218b50; --tone-soft: rgba(33, 139, 80, 0.1); }
+.auth [data-tone="rider"] { --tone: #b8892a; --tone-soft: rgba(213, 181, 100, 0.18); }
+.auth [data-tone="cafeteria"] { --tone: #3c6689; --tone-soft: rgba(60, 102, 137, 0.12); }
+.auth [data-tone="admin"] { --tone: #0c1d37; --tone-soft: rgba(12, 29, 55, 0.08); }
+.dark .auth [data-tone="customer"] { --tone: #4fd085; --tone-soft: rgba(79, 208, 133, 0.13); }
+.dark .auth [data-tone="rider"] { --tone: #e3c473; --tone-soft: rgba(227, 196, 115, 0.13); }
+.dark .auth [data-tone="cafeteria"] { --tone: #86b4dc; --tone-soft: rgba(134, 180, 220, 0.13); }
+.dark .auth [data-tone="admin"] { --tone: #c9d4e8; --tone-soft: rgba(201, 212, 232, 0.1); }
+
+.auth-surface {
+  background: var(--auth-card);
+  border: 1px solid var(--auth-line);
+  box-shadow: var(--auth-shadow);
+}
+
+/* Inputs: tall, calm, with a leading icon slot and a soft green focus halo. */
+.auth-input {
+  width: 100%;
+  height: 3.25rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--auth-line-strong);
+  background: var(--auth-field);
+  color: var(--auth-ink);
+  padding: 0 1rem;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+.auth-input[data-icon="true"] { padding-left: 2.85rem; }
+.auth-input[data-trailing="true"] { padding-right: 3rem; }
+.auth-input::placeholder { color: var(--auth-ink-faint); }
+.auth-input:hover:not(:disabled):not(:focus) { border-color: color-mix(in srgb, var(--auth-ink) 30%, transparent); }
+.auth-input:focus {
+  border-color: var(--auth-green);
+  background: var(--auth-card);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--auth-green) 16%, transparent);
+}
+.auth-input[aria-invalid="true"] { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 4%, var(--auth-field)); }
+.auth-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 16%, transparent); }
+.auth-input[data-valid="true"]:not(:focus) { border-color: color-mix(in srgb, var(--auth-green) 55%, transparent); }
+select.auth-input { appearance: none; -webkit-appearance: none; padding-right: 2.75rem; cursor: pointer; }
+
+.auth-field-icon {
+  pointer-events: none;
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  height: 1.1rem;
+  width: 1.1rem;
+  transform: translateY(-50%);
+  color: var(--auth-ink-faint);
+  transition: color 0.18s ease;
+}
+.auth-field-wrap:focus-within .auth-field-icon { color: var(--auth-green); }
+
+.auth-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--auth-ink);
+  letter-spacing: 0.005em;
+}
+
+.auth-primary {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--auth-green);
+  color: #fff;
+  font-weight: 650;
+  font-size: 0.95rem;
+  letter-spacing: 0.005em;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 10px 24px -12px color-mix(in srgb, var(--auth-green) 85%, transparent);
+  transition: background-color 0.18s ease, transform 0.18s var(--ease-brand), box-shadow 0.18s ease;
+}
+.dark .auth-primary { color: #04170b; }
+.auth-primary:hover:not(:disabled) {
+  background: var(--auth-green-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, 0 16px 30px -14px color-mix(in srgb, var(--auth-green) 95%, transparent);
+}
+.auth-primary:active:not(:disabled) { transform: translateY(0); }
+.auth-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.auth-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.7s var(--ease-brand);
+}
+.auth-primary:hover:not(:disabled)::after { transform: translateX(120%); }
+
+/* Role selection cards: a radio group that reads as a set of campus passes. */
+.role-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  border: 1px solid var(--auth-line);
+  background: var(--auth-card);
+  box-shadow: var(--auth-shadow);
+  text-align: left;
+  transition: transform 0.25s var(--ease-brand), box-shadow 0.25s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+.role-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(120% 90% at 100% 0%, var(--tone-soft), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.role-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--auth-shadow-lift);
+  border-color: color-mix(in srgb, var(--tone) 35%, transparent);
+}
+.role-card:hover::before,
+.role-card[aria-checked="true"]::before { opacity: 1; }
+.role-card[aria-checked="true"] {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 1px var(--tone), var(--auth-shadow-lift);
+}
+.role-card:focus-visible { outline: 2px solid var(--tone); outline-offset: 3px; }
+.role-card .role-watermark {
+  position: absolute;
+  right: -0.9rem;
+  bottom: -1.1rem;
+  height: 6.5rem;
+  width: 6.5rem;
+  color: var(--tone);
+  opacity: 0.06;
+  transform: rotate(-12deg);
+  transition: transform 0.45s var(--ease-brand), opacity 0.3s ease;
+  z-index: -1;
+}
+.role-card:hover .role-watermark,
+.role-card[aria-checked="true"] .role-watermark { transform: rotate(-4deg) scale(1.08); opacity: 0.1; }
+
+.role-medallion {
+  display: grid;
+  place-items: center;
+  height: 2.9rem;
+  width: 2.9rem;
+  border-radius: 0.95rem;
+  background: var(--tone-soft);
+  color: var(--tone);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 18%, transparent) inset;
+  transition: transform 0.35s var(--ease-brand), background-color 0.2s ease, color 0.2s ease;
+}
+.role-card:hover .role-medallion { transform: rotate(-6deg) scale(1.05); }
+.role-card[aria-checked="true"] .role-medallion { background: var(--tone); color: var(--auth-card); }
+
+.role-check {
+  display: grid;
+  place-items: center;
+  height: 1.5rem;
+  width: 1.5rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--auth-line-strong);
+  color: transparent;
+  transition: all 0.25s var(--ease-brand);
+}
+.role-card[aria-checked="true"] .role-check {
+  border-color: var(--tone);
+  background: var(--tone);
+  color: var(--auth-card);
+  animation: auth-pop 0.35s var(--ease-brand);
+}
+
+/* Compact role switch on each sign-in form. The thumb slides between roles. */
+.role-rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--auth-ink) 5%, transparent);
+  border: 1px solid var(--auth-line);
+}
+.role-rail-thumb {
+  position: absolute;
+  top: 0.3rem;
+  bottom: 0.3rem;
+  left: 0.3rem;
+  width: calc((100% - 0.6rem - 0.75rem) / 4);
+  border-radius: 0.75rem;
+  background: var(--auth-card);
+  box-shadow: 0 1px 2px rgba(12, 29, 55, 0.08), 0 6px 14px -8px rgba(12, 29, 55, 0.3);
+  transform: translateX(calc(var(--i) * (100% + 0.25rem)));
+  transition: transform 0.38s var(--ease-brand);
+}
+
+/* Segmented choice used inside forms (customer type, delivery mode). */
+.choice-seg {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: 0.95rem;
+  background: color-mix(in srgb, var(--auth-ink) 5%, transparent);
+  border: 1px solid var(--auth-line);
+}
+.choice-seg-thumb {
+  position: absolute;
+  top: 0.3rem;
+  bottom: 0.3rem;
+  left: 0.3rem;
+  border-radius: 0.7rem;
+  background: var(--auth-card);
+  box-shadow: 0 1px 2px rgba(12, 29, 55, 0.08), 0 6px 14px -8px rgba(12, 29, 55, 0.3);
+  transition: transform 0.35s var(--ease-brand);
+}
+
+/* Upload dropzone. */
+.dropzone {
+  border: 1.5px dashed var(--auth-line-strong);
+  background: var(--auth-field);
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s var(--ease-brand);
+}
+.dropzone:hover,
+.dropzone[data-drag="true"] {
+  border-color: var(--auth-green);
+  background: color-mix(in srgb, var(--auth-green) 5%, var(--auth-field));
+}
+.dropzone[data-drag="true"] { transform: scale(1.01); }
+.dropzone[data-invalid="true"] { border-color: var(--danger); }
+.dropzone:focus-within { border-color: var(--auth-green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--auth-green) 16%, transparent); }
+
+/* Hero photography. */
+.auth-hero-img { animation: auth-hero-in 1.6s var(--ease-brand) both; }
+.auth-float { animation: auth-float 6s ease-in-out infinite; }
+
+@keyframes auth-hero-in {
+  from { opacity: 0; transform: scale(1.08); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes auth-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes auth-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes auth-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes auth-spin { to { transform: rotate(360deg); } }
+
+.auth-enter { animation: auth-enter 0.55s var(--ease-brand) both; }
+.auth-enter-1 { animation-delay: 0.06s; }
+.auth-enter-2 { animation-delay: 0.12s; }
+.auth-enter-3 { animation-delay: 0.18s; }
+.auth-enter-4 { animation-delay: 0.24s; }
+.auth-spin { animation: auth-spin 0.8s linear infinite; }
+}

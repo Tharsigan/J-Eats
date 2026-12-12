@@ -1,13 +1,19 @@
 "use client";
 
+import { ChoiceSegment } from "@/components/auth/ChoiceSegment";
 import { DocumentUploadField } from "@/components/auth/DocumentUploadField";
-import { FieldError } from "@/components/auth/FieldError";
+import { PasswordField } from "@/components/auth/PasswordField";
 import { PendingVerification } from "@/components/auth/PendingVerification";
+import {
+  FormAlerts,
+  FormSection,
+  RegisterFootnote,
+  RegisterHeader,
+  RegisterSteps,
+  SubmitButton,
+} from "@/components/auth/RegisterParts";
+import { SelectField } from "@/components/auth/SelectField";
 import { TextField } from "@/components/auth/TextField";
-import { AuthShell } from "@/components/layout/AuthShell";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { registerWithDocuments } from "@/lib/api/auth";
 import { FACULTIES } from "@/lib/faculties";
 import { useFieldErrors } from "@/lib/hooks/useFieldErrors";
@@ -24,6 +30,7 @@ import {
   MIN_PASSWORD,
   summarize,
 } from "@/lib/validation/registration";
+import { Building2, GraduationCap, IdCard, Mail, UserRound } from "lucide-react";
 import { useState } from "react";
 
 const COPY: Record<
@@ -102,95 +109,112 @@ export default function CustomerRegisterPage() {
   }
 
   return (
-    <AuthShell>
+    <>
+      <RegisterSteps step={submitted ? 3 : 2} />
       {submitted ? (
         <PendingVerification loginHref="/login/customer" email={email.trim()} />
       ) : (
-        <Card className="p-8">
-          <h1 className="text-3xl font-bold tracking-tight">Customer registration</h1>
-          <p className="mt-2 text-sm text-muted">Campus ID verification is required before you can order.</p>
+        <>
+          <RegisterHeader
+            role="customer"
+            title="Customer registration"
+            subtitle="Campus ID verification is required before you can order."
+          />
           <form
-            className="mt-6 space-y-4"
+            className="mt-7 space-y-4"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
             }}
           >
-            <SegmentedControl
-              value={subRole}
-              onChange={(value) => {
-                // Clicking the type that is already selected must not drop the uploaded document.
-                if (value === subRole) return;
-                setSubRole(value);
-                setExtra("");
-                setFaculty("");
-                setDoc(null);
-                fields.setErrors({});
-              }}
-              options={[
-                { value: "student", label: "Student" },
-                { value: "academic", label: "Academic Staff" },
-                { value: "non-academic", label: "Non-Academic Staff" },
-              ]}
-            />
-            <TextField
-              id="name"
-              label="Full name"
-              autoComplete="name"
-              value={name}
-              error={fields.errors.name}
-              onValueChange={(v) => {
-                setName(v);
-                fields.clear("name");
-              }}
-            />
-            <TextField
-              id="email"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              error={fields.errors.email}
-              onValueChange={(v) => {
-                setEmail(v);
-                fields.clear("email");
-              }}
-            />
-            <TextField
-              id="password"
-              label="Password"
-              hint={`At least ${MIN_PASSWORD} characters`}
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              error={fields.errors.password}
-              onValueChange={(v) => {
-                setPassword(v);
-                fields.clear("password");
-              }}
-            />
-            <TextField
-              id="idNumber"
-              label={copy.idLabel}
-              value={idNumber}
-              error={fields.errors.idNumber}
-              onValueChange={(v) => {
-                setIdNumber(v);
-                fields.clear("idNumber");
-              }}
-            />
-            {subRole === "student" && (
-              <label htmlFor="faculty" className="block text-sm font-semibold">
-                Faculty
-                <span className="mt-0.5 block text-xs font-normal text-muted">Required for students</span>
-                <select
+            <FormSection index={1} title="Who you are on campus" description="Pick the option that matches your university ID.">
+              <ChoiceSegment
+                label="Customer type"
+                value={subRole}
+                onChange={(value) => {
+                  // Clicking the type that is already selected must not drop the uploaded document.
+                  if (value === subRole) return;
+                  setSubRole(value);
+                  setExtra("");
+                  setFaculty("");
+                  setDoc(null);
+                  fields.setErrors({});
+                }}
+                options={[
+                  { value: "student", label: "Student" },
+                  { value: "academic", label: "Academic Staff" },
+                  { value: "non-academic", label: "Non-Academic Staff" },
+                ]}
+              />
+            </FormSection>
+
+            <FormSection index={2} title="Account details" description="You'll sign in with this email and password.">
+              <TextField
+                id="name"
+                label="Full name"
+                autoComplete="name"
+                placeholder="As it appears on your ID"
+                icon={UserRound}
+                value={name}
+                valid={!checkName(name)}
+                error={fields.errors.name}
+                onValueChange={(v) => {
+                  setName(v);
+                  fields.clear("name");
+                }}
+              />
+              <TextField
+                id="email"
+                label="Email"
+                type="email"
+                autoComplete="email"
+                placeholder="name@sjp.ac.lk"
+                icon={Mail}
+                value={email}
+                valid={!checkEmail(email)}
+                error={fields.errors.email}
+                onValueChange={(v) => {
+                  setEmail(v);
+                  fields.clear("email");
+                }}
+              />
+              <PasswordField
+                id="password"
+                hint={`At least ${MIN_PASSWORD} characters`}
+                autoComplete="new-password"
+                meter
+                value={password}
+                error={fields.errors.password}
+                onValueChange={(v) => {
+                  setPassword(v);
+                  fields.clear("password");
+                }}
+              />
+            </FormSection>
+
+            <FormSection index={3} title="Campus identity" description="Used by administrators to confirm you belong to the university.">
+              <TextField
+                id="idNumber"
+                label={copy.idLabel}
+                icon={IdCard}
+                value={idNumber}
+                valid={!checkIdNumber(idNumber, copy.idLabel)}
+                error={fields.errors.idNumber}
+                onValueChange={(v) => {
+                  setIdNumber(v);
+                  fields.clear("idNumber");
+                }}
+              />
+              {subRole === "student" && (
+                <SelectField
                   id="faculty"
-                  className="field mt-1"
+                  label="Faculty"
+                  hint="Required for students"
+                  icon={GraduationCap}
                   value={faculty}
                   required
-                  aria-invalid={fields.errors.faculty ? true : undefined}
-                  aria-describedby={fields.errors.faculty ? "faculty-error" : undefined}
+                  error={fields.errors.faculty}
                   onChange={(e) => {
                     setFaculty(e.target.value);
                     fields.clear("faculty");
@@ -202,46 +226,42 @@ export default function CustomerRegisterPage() {
                       {f.label}
                     </option>
                   ))}
-                </select>
-                <FieldError id="faculty-error" message={fields.errors.faculty} />
-              </label>
-            )}
-            {copy.extraLabel && (
-              <TextField
-                id="extra"
-                label={copy.extraLabel}
-                placeholder={copy.extraHint}
-                value={extra}
-                error={fields.errors.extra}
-                onValueChange={(v) => {
-                  setExtra(v);
-                  fields.clear("extra");
+                </SelectField>
+              )}
+              {copy.extraLabel && (
+                <TextField
+                  id="extra"
+                  label={copy.extraLabel}
+                  placeholder={copy.extraHint}
+                  icon={Building2}
+                  value={extra}
+                  valid={!checkRequired(extra, copy.extraLabel)}
+                  error={fields.errors.extra}
+                  onValueChange={(v) => {
+                    setExtra(v);
+                    fields.clear("extra");
+                  }}
+                />
+              )}
+              <DocumentUploadField
+                key={subRole}
+                label={copy.docLabel}
+                hint={copy.docHint}
+                file={doc}
+                error={fields.errors.doc}
+                onChange={(file) => {
+                  setDoc(file);
+                  fields.clear("doc");
                 }}
               />
-            )}
-            <DocumentUploadField
-              key={subRole}
-              label={copy.docLabel}
-              hint={copy.docHint}
-              file={doc}
-              error={fields.errors.doc}
-              onChange={(file) => {
-                setDoc(file);
-                fields.clear("doc");
-              }}
-            />
-            {fields.hasErrors && (
-              <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">
-                {summarize(fields.errors)}
-              </p>
-            )}
-            {error && <p role="alert" className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
-            <Button type="submit" disabled={busy}>
-              {busy ? "Submitting…" : "Submit for verification"}
-            </Button>
+            </FormSection>
+
+            <FormAlerts summary={fields.hasErrors ? summarize(fields.errors) : undefined} error={error} />
+            <SubmitButton busy={busy} />
+            <RegisterFootnote loginHref="/login/customer" />
           </form>
-        </Card>
+        </>
       )}
-    </AuthShell>
+    </>
   );
 }
