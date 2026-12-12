@@ -1,10 +1,11 @@
 "use client";
 
-import { canteenPhoto } from "@/lib/campus-map/places";
 import { MarketingShell } from "@/components/layout/MarketingShell";
 import { FoodCard } from "@/components/food/FoodCard";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card, SectionHeader } from "@/components/ui/Card";
+import { CampusWorldMap } from "@/components/map/CampusWorldMap";
+import { CAMPUS_PLACES, canteenPhoto } from "@/lib/campus-map/places";
 import { formatRs } from "@/lib/utils";
 import entrance from "@/public/images/campus/entrance.jpg";
 import { listMenu, listVendors } from "@/lib/api/menu";
@@ -12,8 +13,8 @@ import { useApi } from "@/lib/hooks/useApi";
 import { useCartStore } from "@/lib/stores/cart";
 import { useNotifyStore } from "@/lib/stores/notifications";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ArrowRight, Bike, CalendarDays, ChevronRight, Clock, Search, ShieldCheck, Utensils, UtensilsCrossed } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowRight, Bike, CalendarDays, ChevronRight, Clock, Map as MapIcon, Search, ShieldCheck, Utensils, UtensilsCrossed } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -84,6 +85,11 @@ export default function Home() {
     if (pick) usedPhotos.add(pick.image);
     return pick?.image;
   };
+  // Map preview: the campus places, leaving off a canteen the vendors API no longer lists.
+  const mapPlaces = useMemo(
+    () => CAMPUS_PLACES.filter((p) => p.category !== "canteen" || !liveVendors || liveVendors.some((v) => v.id === p.vendorId)),
+    [liveVendors],
+  );
   // Category tiles use a dish from the live menu in that category when there is one.
   const catPhoto = (name: string, fallback: string) => {
     const n = name.toLowerCase();
@@ -224,6 +230,28 @@ export default function Home() {
             })}
             {!liveVendors && !loadError && Array.from({ length: 4 }).map((_, i) => <li key={i} className="skeleton aspect-[16/7.5] rounded-2xl" />)}
           </ul>
+        </section>
+
+        <section className="mt-12" aria-labelledby="campus-map">
+          <SectionHeader
+            title={<span id="campus-map">Campus map</span>}
+            action={
+              <Link href="/customer/map" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
+                View map <ArrowRight aria-hidden className="h-4 w-4" />
+              </Link>
+            }
+          />
+          <div className="relative mt-5 aspect-[4/3] overflow-hidden rounded-2xl bg-[#5f9a4f] shadow-[var(--shadow)] sm:aspect-[2/1]">
+            <CampusWorldMap places={mapPlaces} preview />
+            {/* The whole preview opens the full map (the button shows from sm up); the markers underneath are not interactive. */}
+            <Link href="/customer/map" aria-label="Open the campus map" className="group absolute inset-0 z-10 rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus)]">
+              <span className="absolute bottom-3 right-3 hidden items-center sm:inline-flex gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-navy shadow-[var(--shadow-raised)] transition-transform group-hover:-translate-y-0.5 sm:bottom-4 sm:right-4">
+                <MapIcon aria-hidden className="h-4 w-4 text-brand" />
+                View full campus map
+                <ArrowRight aria-hidden className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          </div>
         </section>
 
         <section className="mt-12" aria-labelledby="popular">

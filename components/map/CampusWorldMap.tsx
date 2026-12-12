@@ -22,9 +22,22 @@ const CAMPUS = { x0: 60, y0: 120, x1: 3640, y1: 2240 };
 /** On portrait screens the campus is too wide to fit legibly: start on the canteen-dense east side. */
 const PORTRAIT = { x0: 1650, y0: 380, x1: 3600, y1: 2080 };
 
+/**
+ * Home page preview: the central campus, where the canteens, faculties and the library are, so
+ * several named places are readable at once. Narrow frames take the canteen-dense middle of it.
+ */
+const PREVIEW = { x0: 1160, y0: 590, x1: 3680, y1: 1850 };
+const PREVIEW_NARROW = { x0: 1550, y0: 668, x1: 3050, y1: 1793 };
+
 /** Starting view: the whole campus fills the frame (zoom out further to see the full sheet). */
-function homeView(w: number, h: number): View {
+function homeView(w: number, h: number, preview = false): View {
   const f = Math.min(w / MAP_WIDTH, h / MAP_HEIGHT) || 1;
+  if (preview) {
+    const box = w < 640 ? PREVIEW_NARROW : PREVIEW;
+    // Fit the box in the frame; the frame's ratio matches it, so little is added around it.
+    const fitBox = Math.min(w / (box.x1 - box.x0), h / (box.y1 - box.y0));
+    return { zoom: clamp(fitBox / f, MIN_ZOOM, MAX_ZOOM), cx: (box.x0 + box.x1) / 2 / MAP_WIDTH, cy: (box.y0 + box.y1) / 2 / MAP_HEIGHT };
+  }
   const box = w < h ? PORTRAIT : CAMPUS;
   let fitBox = Math.min(w / (box.x1 - box.x0), h / (box.y1 - box.y0)) * 0.96;
   if (w < h) fitBox = Math.max(fitBox, h / MAP_HEIGHT); // portrait: fill the frame's height
@@ -46,11 +59,17 @@ export function CampusWorldMap({
   places,
   selectedId,
   onSelect,
+  preview = false,
   children,
 }: {
   places: CampusPlace[];
   selectedId?: string;
-  onSelect: (place: CampusPlace) => void;
+  onSelect?: (place: CampusPlace) => void;
+  /**
+   * A still, framed view for the home page: no panning, zooming, controls or click areas, and the
+   * page scrolls over it. The caller puts its own link on top.
+   */
+  preview?: boolean;
   /** Overlays inside the map frame (the info panel). */
   children?: React.ReactNode;
 }) {
@@ -93,7 +112,10 @@ export function CampusWorldMap({
       setSize(sizeRef.current);
       if (!started.current && el.clientWidth && el.clientHeight) {
         started.current = true;
-        setView(clampView(homeView(el.clientWidth, el.clientHeight)));
+        setView(clampView(homeView(el.clientWidth, el.clientHeight, preview)));
+      } else if (preview) {
+        // The preview has no controls, so it always shows its framing for the current size.
+        setView(clampView(homeView(el.clientWidth, el.clientHeight, true)));
       } else {
         setView((v) => clampView(v));
       }
@@ -102,7 +124,7 @@ export function CampusWorldMap({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [clampView]);
+  }, [clampView, preview]);
 
   /** Zoom by `factor` keeping the map point under (px, py) (frame coordinates) still. */
   const zoomAt = useCallback(
@@ -129,7 +151,7 @@ export function CampusWorldMap({
   // Mouse wheel / trackpad zoom. Needs a non-passive listener to stop the page scrolling.
   useEffect(() => {
     const el = frameRef.current;
-    if (!el) return;
+    if (!el || preview) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
@@ -137,7 +159,7 @@ export function CampusWorldMap({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
+  }, [zoomAt, preview]);
 
   // Drag to pan (mouse, pen, one finger) and pinch to zoom (two fingers).
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -225,7 +247,13 @@ export function CampusWorldMap({
   {
     const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
     const priority = (p: CampusPlace) => (p.id === selectedId ? 0 : p.category === "canteen" ? 1 : p.category === "hostel" ? 2 : 3);
-    const hit = (b: { x0: number; y0: number; x1: number; y1: number }) => boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    // In the preview a label cut by the frame edge is dropped rather than shown half off the map.
+    // The bottom-right corner is kept clear for the home page's "View full campus map" button (sm and up).
+    const outside = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+      preview &&
+      (b.x0 < 4 || b.y0 < 4 || b.x1 > size.w - 4 || b.y1 > size.h - 4 || (!small && b.x1 > size.w - 260 && b.y1 > size.h - 66));
+    const hit = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+      outside(b) || boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
     for (const p of [...places].sort((a, b) => priority(a) - priority(b))) {
       if (namesHidden || (p.category === "building" && !showBuildingLabels && p.id !== selectedId)) {
         placement.set(p.id, "hidden");
@@ -246,27 +274,36 @@ export function CampusWorldMap({
         placement.set(p.id, "above");
       } else {
         // On wide screens canteen names always show; on phones a crowded one waits for zoom (its orange dot shows).
-        const keep = p.category === "canteen" && !small;
+        const keep = p.category === "canteen" && !small && !outside(below);
         placement.set(p.id, keep ? "below" : "hidden");
         if (keep) boxes.push(below);
       }
     }
   }
 
+  const gestures = preview
+    ? { role: "img", "aria-label": "Map of the University of Sri Jayewardenepura campus with its canteens and buildings" }
+    : {
+        onPointerDown,
+        onPointerMove,
+        onPointerUp,
+        onPointerCancel: onPointerUp,
+        onDoubleClick: (e: React.MouseEvent) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
+        },
+        role: "application",
+        "aria-label": "Illustrated campus map. Drag to move, scroll or pinch to zoom.",
+      };
+
   return (
     <div
       ref={frameRef}
-      className="relative h-full w-full cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing bg-[#5f9a4f]"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      onDoubleClick={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        zoomAt(1.8, e.clientX - r.left, e.clientY - r.top);
-      }}
-      role="application"
-      aria-label="Illustrated campus map. Drag to move, scroll or pinch to zoom."
+      className={cn(
+        "relative h-full w-full select-none overflow-hidden bg-[#5f9a4f]",
+        !preview && "cursor-grab touch-none active:cursor-grabbing",
+      )}
+      {...gestures}
     >
       {fit > 0 && (
         <div
@@ -279,7 +316,8 @@ export function CampusWorldMap({
             width={MAP_WIDTH}
             height={MAP_HEIGHT}
             unoptimized
-            preload
+            preload={!preview}
+            loading={preview ? "lazy" : undefined}
             draggable={false}
             className="pointer-events-none h-full w-full max-w-none"
           />
@@ -287,7 +325,11 @@ export function CampusWorldMap({
       )}
       {fit > 0 && (
         // Labels live in screen space (not inside the scaled artwork) so the text stays sharp.
-        <div className="pointer-events-none absolute inset-0 [&_button]:pointer-events-auto">
+        <div
+          className={cn("pointer-events-none absolute inset-0", !preview && "[&_button]:pointer-events-auto")}
+          inert={preview}
+          aria-hidden={preview || undefined}
+        >
           {ordered.map((p) => (
             <Marker
               key={p.id}
@@ -303,15 +345,16 @@ export function CampusWorldMap({
               onHover={setHoverId}
               onSelect={() => {
                 if (suppressClick.current) return;
-                onSelect(p);
+                onSelect?.(p);
               }}
             />
           ))}
         </div>
       )}
 
-      <Legend />
+      {!preview && <Legend />}
 
+      {!preview && (
       <div className="absolute bottom-3 right-3 z-20 flex flex-col overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-[var(--shadow-raised)] backdrop-blur" onPointerDown={(e) => e.stopPropagation()}>
         <MapButton label={namesHidden ? "Show place names" : "Hide place names"} onClick={() => setNamesHidden((v) => !v)} pressed={namesHidden}>
           {namesHidden ? <Tag className="h-4 w-4" /> : <Tags className="h-4 w-4" />}
@@ -326,6 +369,7 @@ export function CampusWorldMap({
           <Maximize2 className="h-4 w-4" />
         </MapButton>
       </div>
+      )}
 
       {children}
     </div>
