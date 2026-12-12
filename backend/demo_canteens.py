@@ -278,6 +278,35 @@ SLUG_PREFIX = {
 }
 
 
+# ------------------------------------------------------------------ demonstration ratings
+# A demonstration rating (4.1 to 5.0) for each demo item, so the menu does not
+# open with every dish at 0 stars. These are NOT customer reviews: no review
+# rows, reviewer names or review counts are made up (review_count stays 0).
+# The value is stored in menu_items.rating only while an item has no genuine
+# review; the first real review then replaces it, because the running average
+# in routes/menu.py weighs the old rating by review_count (0). Fixed values,
+# so they are the same on every page load and every run.
+DEMO_RATING_BASE = {
+    "chicken-rice": 4.8, "fish-rice": 4.7, "egg-rice": 4.6, "vegetable-rice": 4.3, "sawan": 4.7,
+    "bun": 4.2, "egg-bun": 4.4, "fish-bun": 4.6, "vegetable-bun": 4.3, "curry-bun": 4.4,
+    "seeni-sambol-bun": 4.6, "plain-tea": 4.3, "ginger-tea": 4.5, "rolls": 4.5, "indiappa": 4.6,
+    "idli": 4.6, "dosa": 4.8, "masala-dosa": 4.9, "parotta": 4.5, "roti": 4.4, "medu-vada": 4.7,
+    "uttapam": 4.5, "chicken-sandwich": 4.4, "vegetable-sandwich": 4.2, "ice-cream": 4.7,
+    "chicken-kottu": 4.9, "cheese-kottu": 4.7, "vegetable-cheese-kottu": 4.5, "vegetable-kottu": 4.3,
+    "egg-kottu": 4.6,
+}
+# Small per-canteen differences so the same dish is not rated identically everywhere.
+DEMO_RATING_SHIFT = {"v_open": 0.0, "v_raahula": -0.1, "v_aluth": 0.1, "v_gym": -0.2,
+                     "v_sky": 0.1, "v_walla": -0.1, "v_suziko": 0.0, "v_green": 0.1}
+DEMO_RATING_MIN, DEMO_RATING_MAX = 4.1, 5.0
+
+
+def demo_rating(vendor_id: str, f: Food) -> float:
+    """The item's demonstration rating: always within 4.1 to 5.0, the same every time."""
+    value = DEMO_RATING_BASE.get(f.key, 4.4) + DEMO_RATING_SHIFT.get(vendor_id, 0.0)
+    return round(min(DEMO_RATING_MAX, max(DEMO_RATING_MIN, value)), 1)
+
+
 def item_id(vendor_id: str, f: Food) -> str:
     return f"m_{vendor_id[2:]}_{f.key.replace('-', '_')}"
 
@@ -314,7 +343,8 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
 
     now = utcnow()
     report = {"vendors_added": [], "users_added": [], "items_added": 0, "photos_set": 0,
-              "retired": [], "accounts_suspended": [], "kept_for_open_orders": [], "missing_photos": set()}
+              "retired": [], "accounts_suspended": [], "kept_for_open_orders": [], "missing_photos": set(),
+              "demo_ratings_set": 0}
 
     # Usernames are stored as campus_id / id_number, which login accepts (like an email).
     for c in CANTEENS:
@@ -364,17 +394,26 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
                 if url and (row["image_url"] is None or row["image_url"].startswith(PHOTO_URL)) and row["image_url"] != url:
                     tx.execute("UPDATE menu_items SET image_url = %s WHERE id = %s", (url, mid))
                     report["photos_set"] += 1
+                # Demonstration rating only where the item has no rating and no genuine review.
+                if tx.query_one(
+                    """SELECT 1 FROM menu_items m WHERE m.id = %s AND m.rating = 0 AND m.review_count = 0
+                       AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.item_id = m.id)""",
+                    (mid,),
+                ):
+                    tx.execute("UPDATE menu_items SET rating = %s WHERE id = %s", (demo_rating(c.id, f), mid))
+                    report["demo_ratings_set"] += 1
                 continue
             tx.execute(
                 """INSERT INTO menu_items (id, vendor_id, name, slug, category, description, price, image_url, rating,
                                            review_count, prep_min, prep_max, stock, max_per_order, allergens, available)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0, 0, %s, %s, 0, %s, %s, TRUE)""",
-                (mid, c.id, f.name, item_slug(c.id, f), f.category, f.description, f.price, url,
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 0, %s, %s, 0, %s, %s, TRUE)""",
+                (mid, c.id, f.name, item_slug(c.id, f), f.category, f.description, f.price, url, demo_rating(c.id, f),
                  f.prep[0], f.prep[1], f.max_per_order, f.allergens or None),
             )
             move_stock(tx, mid, f.stock, "restock", actor_id=uid, note="Opening stock (demo canteen setup)")
             diet.set_item_tags(tx, mid, [t for t in dict.fromkeys(f.diet) if t in known_tags])
             report["items_added"] += 1
+            report["demo_ratings_set"] += 1
             if url:
                 report["photos_set"] += 1
 
@@ -428,6 +467,9 @@ def check(q) -> list[str]:
         for f in MENUS[c.id]:
             if item_id(c.id, f) not in have:
                 problems.append(f"{c.name}: {f.name} missing.")
+        unrated = q("SELECT name FROM menu_items WHERE vendor_id = %s AND rating = 0 AND review_count = 0", (c.id,))
+        if unrated:
+            problems.append(f"{c.name}: no demo rating on " + ", ".join(r["name"] for r in unrated) + ".")
     return problems
 
 
@@ -449,7 +491,8 @@ def main(argv=None) -> int:
                 r = apply(tx, reset_passwords=args.reset_passwords)
             print(f"Canteens added: {', '.join(r['vendors_added']) or 'none (already there)'}")
             print(f"Accounts added: {', '.join(r['users_added']) or 'none (already there)'}")
-            print(f"Menu items added: {r['items_added']}, photos set: {r['photos_set']}")
+            print(f"Menu items added: {r['items_added']}, photos set: {r['photos_set']}, "
+                  f"demo ratings set: {r['demo_ratings_set']} (items with real reviews keep their own rating)")
             print(f"Retired (hidden, history kept): {', '.join(r['retired']) or 'none'}")
             print(f"Old cafeteria sign-ins suspended: {', '.join(r['accounts_suspended']) or 'none'}")
             if r["kept_for_open_orders"]:
