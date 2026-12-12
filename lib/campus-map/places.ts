@@ -143,3 +143,37 @@ export const CATEGORY_COLOR: Record<PlaceCategory, string> = {
 
 /** Where "Open This Store" goes for a canteen: the existing store page filtered to it. */
 export const storeHref = (vendorId: string) => `/customer/explore?canteen=${encodeURIComponent(vendorId)}`;
+
+/** The map place of a J-Eats canteen, by vendor id. */
+export function placeForVendor(vendorId?: string | null): CampusPlace | undefined {
+  if (!vendorId) return undefined;
+  return CAMPUS_PLACES.find((p) => p.category === "canteen" && p.vendorId === vendorId);
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * The map place a free-text place name refers to (a rider job's pickup or drop-off, e.g.
+ * "Main Library" or "Main Library, ground floor"), or undefined when none matches clearly.
+ */
+export function placeForName(text?: string | null): CampusPlace | undefined {
+  if (!text) return undefined;
+  const t = norm(text);
+  if (!t) return undefined;
+  const exact = CAMPUS_PLACES.find((p) => norm(p.name) === t);
+  if (exact) return exact;
+  // The longest place name contained in the text ("Main Library, 2nd floor" -> Main Library).
+  const contained = CAMPUS_PLACES.filter((p) => t.includes(norm(p.name))).sort((a, b) => b.name.length - a.name.length)[0];
+  if (contained) return contained;
+  // A distinctive word of one place only ("Library steps" -> Main Library, "FMSC lobby" -> FMSC).
+  const words = new Set(t.split(" "));
+  const hits = CAMPUS_PLACES.filter((p) => norm(p.name).split(" ").some((w) => w.length >= 4 && !GENERIC_WORDS.has(w) && words.has(w)));
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+const GENERIC_WORDS = new Set([
+  "main", "canteen", "cafe", "building", "department", "faculty", "studies", "court", "hall", "hostel", "girls",
+  "centre", "center", "ground", "campus", "upper", "science", "and", "the",
+  // Two buildings are called FMSC (the faculty and the new building): never guess between them.
+  "fmsc",
+]);

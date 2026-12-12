@@ -1,6 +1,6 @@
 "use client";
 
-import { CampusRoute } from "@/components/orders/CampusRoute";
+import { DeliveryPlacesMap } from "@/components/map/DeliveryPlacesMap";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { RiderLiveSharing } from "@/components/tracking/RiderLiveSharing";
 import { trackingAvailable } from "@/lib/api/tracking";
@@ -51,7 +51,11 @@ export default function NavigatePage() {
       <PageIntro
         crumb="Rider / Active Delivery"
         title={`${job.orderId ?? job.id} is in your hands.`}
-        subtitle={trackingAvailable() ? "Live campus route. Share your location so the customer can follow you." : "Schematic campus walk — live GPS is not connected in this demo."}
+        subtitle={
+          trackingAvailable()
+            ? "Share your live location so the customer can follow you, and chat with them here."
+            : "Your pickup and drop-off on the campus map, and the steps to finish this delivery."
+        }
       />
       <Card>
         <Badge tone="soft">{picked ? "Out for Delivery" : "Head to the counter"}</Badge>
@@ -68,8 +72,8 @@ export default function NavigatePage() {
         {order?.notes && <p className="mt-1 text-sm font-semibold">Note: {order.notes}</p>}
         <ol className="mt-4 space-y-2 text-sm">
           <li className={picked ? "text-muted line-through" : "font-semibold"}>1. Collect {job.orderId} from the {job.from} counter.</li>
-          <li className={picked ? "font-semibold" : "text-muted"}>2. Walk the inner ring road past the admin block.</li>
-          <li className={picked ? "font-semibold" : "text-muted"}>3. Drop at the {job.to} pickup pin, ask for the 4-digit code and hand over.</li>
+          <li className={picked ? "font-semibold" : "text-muted"}>2. Take the food to {job.to}{trackingAvailable() ? " (the live map below shows the route when one is known)" : " (see it on the campus map below)"}.</li>
+          <li className={picked ? "font-semibold" : "text-muted"}>3. Ask the customer for their 4-digit handover code, enter it here and hand over.</li>
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">
           {!picked ? (
@@ -104,13 +108,20 @@ export default function NavigatePage() {
       {picked && <ProblemReport jobId={job.id} problem={job.problem ?? null} onDone={() => void reload()} />}
       {trackingAvailable() && job.orderId ? (
         <Card>
+          <h2 className="mb-3 font-bold">Live tracking</h2>
           <RiderLiveSharing jobId={job.id} orderId={job.orderId} picked={picked} onReleased={() => router.push("/courier/jobs")} />
         </Card>
       ) : (
-        <Card className="h-72 p-0">
-          <CampusRoute from={job.from} to={job.to} progress={picked ? 0.5 : 0} />
+        <Card className="note-warn text-sm">
+          <p className="font-semibold">Live GPS sharing and chat aren&apos;t available here.</p>
+          <p className="mt-1">
+            They need the J Eats server: the browser demo never shows made-up positions. Deliver with the campus map below and the handover code.
+          </p>
         </Card>
       )}
+      <Card>
+        <DeliveryPlacesMap from={job.from} to={job.to} vendorId={order?.vendorId} picked={picked} />
+      </Card>
       <Link href="/courier/earnings" className="text-sm font-semibold text-brand">
         View earnings after drop-off →
       </Link>

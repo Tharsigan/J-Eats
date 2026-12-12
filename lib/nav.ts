@@ -10,6 +10,7 @@ import {
   HandCoins,
   TriangleAlert,
   LayoutGrid,
+  Map as MapIcon,
   MapPin,
   RotateCcw,
   ScrollText,
@@ -50,7 +51,9 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/courier", label: "Dashboard", icon: LayoutGrid, tab: true, short: "Today" },
     { href: "/courier/jobs", label: "Delivery Jobs", icon: Bike, tab: true, short: "Jobs" },
     { href: "/courier/navigate", label: "Active Delivery", icon: MapPin, tab: true, short: "Active" },
-    { href: "/courier/earnings", label: "Earnings", icon: Wallet, tab: true },
+    { href: "/courier/map", label: "Campus Map", icon: MapIcon, tab: true, short: "Map" },
+    { href: "/courier/earnings", label: "Earnings", icon: Wallet },
+    { href: "/courier/profile", label: "Profile", icon: UserRound },
   ],
   cafeteria: [
     { href: "/cafeteria", label: "Dashboard", icon: LayoutGrid, group: "Service" },
