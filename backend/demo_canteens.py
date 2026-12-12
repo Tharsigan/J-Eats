@@ -22,12 +22,18 @@ What it does, in one transaction:
   labels in menu_item_tags). Rows that already exist are left as they are, so
   running it again creates no duplicates and keeps any price, stock or photo a
   canteen changed. Bundled photos are filled in where an item has none yet.
-* Retires every other cafeteria instead of deleting it: vendors.archived_at is
-  set, it is switched closed, its menu items are hidden, and its cafeteria
-  sign-in accounts are suspended (an account whose cafeteria still has open
+* Retires the OLD DEMO cafeterias from seed.sql (Central Canteen, Faculty
+  Café, The Burger Lab, Slice Society, Green Bowl Café) and cafeterias left
+  behind by the automated end-to-end tests ("E2E Cafe ..."), instead of
+  deleting them: vendors.archived_at is set, it is switched closed, its menu
+  items are hidden, and its cafeteria sign-in accounts are suspended (an account whose cafeteria still has open
   orders stays usable until they are finished; run the script again then). Their orders, payments, reviews and ledger
   rows are not touched, so order history and the finance pages stay correct.
   An admin can reverse this by clearing archived_at and reactivating the account.
+* Never hides a cafeteria an admin approved. Those stay listed for customers
+  (Explore Food shows them as soon as they add menu items). Earlier versions
+  of this script hid every other cafeteria; a run now brings any such
+  cafeteria back (listing, menu items and its sign-in).
 
 It never writes to a money table (wallets, payments, orders, finance_accounts,
 ledger rows, settlements ...). A canteen's finance account is created the
@@ -72,6 +78,10 @@ CANTEENS = (
 )
 CANTEEN_IDS = tuple(c.id for c in CANTEENS)
 EMAIL_DOMAIN = "demo.jeats.lk"
+# The demo cafeterias seed.sql loads; replaced by the canteens above.
+OLD_DEMO_IDS = ("v_cc", "v_fc", "v_bl", "v_ss", "v_gb")
+# Cafeterias the end-to-end tests (tests/e2e/) register and approve.
+TEST_CAFE_PREFIX = "E2E Cafe "
 
 
 @dataclass(frozen=True)
@@ -365,7 +375,9 @@ def email(c: Canteen) -> str:
 
 # ------------------------------------------------------------------ the work
 def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
-    """Set up the ten canteens and retire every other cafeteria. Safe to run again."""
+    """Set up the ten canteens and retire the old demo cafeterias. Safe to run again.
+
+    Cafeterias an admin approved are never hidden."""
     import diet
     from common import utcnow
     from inventory import move_stock
@@ -378,7 +390,7 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
 
     now = utcnow()
     report = {"vendors_added": [], "users_added": [], "items_added": 0, "photos_set": 0,
-              "retired": [], "accounts_suspended": [], "kept_for_open_orders": [], "missing_photos": set(),
+              "retired": [], "restored": [], "accounts_suspended": [], "kept_for_open_orders": [], "missing_photos": set(),
               "demo_ratings_set": 0}
 
     # Usernames are stored as campus_id / id_number, which login accepts (like an email).
@@ -452,10 +464,23 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
             if url:
                 report["photos_set"] += 1
 
-    # Retire every other cafeteria. Nothing is deleted.
+    # Bring back cafeterias an earlier version of this script hid: anything that is neither
+    # one of the canteens, an old demo cafeteria nor an end-to-end test leftover.
     marks = ", ".join(["%s"] * len(CANTEEN_IDS))
-    old = tx.query(f"SELECT id, name FROM vendors WHERE id NOT IN ({marks}) AND archived_at IS NULL ORDER BY name",
-                   CANTEEN_IDS)
+    old_marks = ", ".join(["%s"] * len(OLD_DEMO_IDS))
+    is_retirable = f"(id IN ({old_marks}) OR name LIKE %s)"
+    retirable = (*OLD_DEMO_IDS, TEST_CAFE_PREFIX + "%")
+    for v in tx.query(f"SELECT id, name FROM vendors WHERE archived_at IS NOT NULL AND id NOT IN ({marks}) "
+                      f"AND NOT {is_retirable} ORDER BY name", (*CANTEEN_IDS, *retirable)):
+        tx.execute("UPDATE vendors SET archived_at = NULL, open_now = TRUE WHERE id = %s", (v["id"],))
+        tx.execute("UPDATE menu_items SET available = TRUE WHERE vendor_id = %s", (v["id"],))
+        tx.execute("UPDATE users SET status = 'active' WHERE role = 'cafeteria' AND vendor_id = %s "
+                   "AND status = 'suspended'", (v["id"],))
+        report["restored"].append(v["name"])
+
+    # Retire the old demo cafeterias and test leftovers. Nothing is deleted.
+    old = tx.query(f"SELECT id, name FROM vendors WHERE archived_at IS NULL AND {is_retirable} ORDER BY name",
+                   retirable)
     for v in old:
         tx.execute("UPDATE vendors SET archived_at = %s, open_now = FALSE WHERE id = %s", (now, v["id"]))
         tx.execute("UPDATE menu_items SET available = FALSE WHERE vendor_id = %s", (v["id"],))
@@ -478,11 +503,12 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
         tx.execute("UPDATE users SET status = 'suspended', token_version = token_version + 1 WHERE id = %s", (u["id"],))
         report["accounts_suspended"].append(u["email"])
 
-    if report["retired"] or report["vendors_added"]:
+    if report["retired"] or report["vendors_added"] or report["restored"]:
         tx.execute(
             "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
             (f"log_demo_{now:%Y%m%d%H%M%S}", "Demo canteens set up: " + ", ".join(c.name for c in CANTEENS)
-             + (f"; retired: {', '.join(report['retired'])}" if report["retired"] else ""), now),
+             + (f"; retired: {', '.join(report['retired'])}" if report["retired"] else "")
+             + (f"; restored: {', '.join(report['restored'])}" if report["restored"] else ""), now),
         )
     report["missing_photos"] = sorted(report["missing_photos"])
     return report
@@ -491,9 +517,13 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
 def check(q) -> list[str]:
     """Problems with the demo canteens as they are now (empty list = all good)."""
     problems = []
-    live = q("SELECT id, name FROM vendors WHERE archived_at IS NULL ORDER BY id")
-    if sorted(v["id"] for v in live) != sorted(CANTEEN_IDS):
-        problems.append("Visible cafeterias are " + ", ".join(v["name"] for v in live) + " (expected exactly the ten).")
+    live = {v["id"]: v["name"] for v in q("SELECT id, name FROM vendors WHERE archived_at IS NULL")}
+    hidden = [c.name for c in CANTEENS if c.id not in live]
+    if hidden:
+        problems.append("Not visible to customers: " + ", ".join(hidden) + ".")
+    leftovers = [name for vid, name in live.items() if vid in OLD_DEMO_IDS or name.startswith(TEST_CAFE_PREFIX)]
+    if leftovers:
+        problems.append("Old demo cafeterias still visible: " + ", ".join(sorted(leftovers)) + ".")
     for c in CANTEENS:
         u = q("SELECT status, role, vendor_id FROM users WHERE id = %s", (user_id(c),))
         if not u or u[0]["status"] != "active" or u[0]["role"] != "cafeteria" or u[0]["vendor_id"] != c.id:
@@ -529,6 +559,8 @@ def main(argv=None) -> int:
             print(f"Menu items added: {r['items_added']}, photos set: {r['photos_set']}, "
                   f"demo ratings set: {r['demo_ratings_set']} (items with real reviews keep their own rating)")
             print(f"Retired (hidden, history kept): {', '.join(r['retired']) or 'none'}")
+            if r["restored"]:
+                print("Cafeterias added by an admin, visible again: " + ", ".join(r["restored"]))
             print(f"Old cafeteria sign-ins suspended: {', '.join(r['accounts_suspended']) or 'none'}")
             if r["kept_for_open_orders"]:
                 print("Kept signed in until their open orders are finished (run this again afterwards): "
@@ -540,7 +572,11 @@ def main(argv=None) -> int:
     if problems:
         print("\n".join(["Problems:", *problems]))
         return 1
-    print("OK: exactly the ten demo canteens are visible, each with its account and menu.")
+    others = query("SELECT name FROM vendors WHERE archived_at IS NULL AND id NOT IN ("
+                   + ", ".join(["%s"] * len(CANTEEN_IDS)) + ") ORDER BY name", CANTEEN_IDS)
+    print("OK: the ten demo canteens are visible, each with its account and menu.")
+    if others:
+        print("Also visible (added by an admin): " + ", ".join(v["name"] for v in others))
     print(f"Sign in as a cafeteria with the username (e.g. opencanteen) and password {DEMO_PASSWORD}.")
     return 0
 
