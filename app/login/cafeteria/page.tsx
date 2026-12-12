@@ -57,7 +57,7 @@ export default function CafeteriaLoginPage() {
             </Link>
             {showDemoLogins() && (
             <span className="mt-2 block text-xs">
-              Demo canteens · username `opencanteen` (Open Canteen), `raahulacanteen`, `aluthkalekade`, `gymcanteen`, `skycanteen`, `wallacanteen`, `suziko`, `greencafe` · pending `lawn.stall@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.
+              Demo canteens · username `opencanteen` (Open Canteen), `raahulacanteen`, `aluthkalekade`, `gymcanteen`, `skycanteen`, `wallacanteen`, `suziko`, `greencafe`, `grindcafe` (StartupHub Grind Cafe), `helabojuna` (Hela Bojuna Canteen) · pending `lawn.stall@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.
             </span>
             )}
           </p>

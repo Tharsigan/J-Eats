@@ -1,15 +1,16 @@
-"""The eight demo canteens: their accounts, menus, prices and food photos.
+"""The ten demo canteens: their accounts, menus, prices and food photos.
 
 Replaces the old demo cafeterias (Central Canteen, Faculty Café, The Burger
-Lab, Slice Society, Green Bowl Café, ...) with exactly these eight:
+Lab, Slice Society, Green Bowl Café, ...) with exactly these ten:
 
     Open Canteen, Raahula Canteen, Aluth Kalekade Canteen, Gym Canteen,
-    Sky Canteen, Walla Canteen, Suziko, Green Cafe Canteen
+    Sky Canteen, Walla Canteen, Suziko, Green Cafe Canteen,
+    StartupHub Grind Cafe, Hela Bojuna Canteen
 
 Usage (from the backend/ folder, with the same .env Flask uses, AFTER
 `python migrate.py`, which adds vendors.archived_at in migration 019):
 
-    python demo_canteens.py            # set up the eight canteens (safe to run again)
+    python demo_canteens.py            # set up the ten canteens (safe to run again)
     python demo_canteens.py --check    # only report what is there, change nothing
     python demo_canteens.py --reset-passwords   # also set every canteen password back to demo123
 
@@ -64,6 +65,8 @@ CANTEENS = (
     Canteen("v_walla", "Walla Canteen", "wallacanteen", "Walla canteen", 0.7),
     Canteen("v_suziko", "Suziko", "suziko", "University campus", 0.3),
     Canteen("v_green", "Green Cafe Canteen", "greencafe", "University campus", 0.5),
+    Canteen("v_grind", "StartupHub Grind Cafe", "grindcafe", "StartupHub · University campus", 0.6),
+    Canteen("v_hela", "Hela Bojuna Canteen", "helabojuna", "University campus", 0.5),
 )
 CANTEEN_IDS = tuple(c.id for c in CANTEENS)
 EMAIL_DOMAIN = "demo.jeats.lk"
@@ -260,6 +263,31 @@ GREEN_CAFE = (
          (1, 3), 40, 10, "Contains gluten and fish.", MEAT),
 )
 
+# ------------------------------------------------------------------ StartupHub Grind Cafe
+# Suziko's lighter items (no dosa, idli, vada, uttapam, parotta or roti), each
+# Rs. 10 below Suziko's price, plus a plain bun, milk tea and coffee.
+GRIND_FROM_SUZIKO = ("egg-bun", "fish-bun", "curry-bun", "vegetable-bun", "seeni-sambol-bun",
+                     "chicken-sandwich", "vegetable-sandwich", "ice-cream", "rolls", "plain-tea", "ginger-tea")
+DRINK_TAGS = (*VEG, "gluten_free", "egg_free", "nut_free")
+GRIND_EXTRA = (
+    food("bun", "Plain Bun", "Buns", 50, "bun.jpg",
+         "Soft, plain bakery bun.",
+         (1, 3), 40, 10, "Contains gluten.", VEG),
+    food("milk-tea", "Milk Tea", "Drinks", 70, "milk-tea.jpg",
+         "Hot Ceylon tea with milk and sugar.",
+         (2, 4), 100, 10, "Contains dairy.", DRINK_TAGS),
+    food("black-coffee", "Black Coffee", "Drinks", 80, "black-coffee.jpg",
+         "Hot black coffee, freshly brewed.",
+         (2, 4), 80, 10, "", (*DRINK_TAGS, "vegan", "dairy_free")),
+    food("milk-coffee", "Milk Coffee", "Drinks", 120, "milk-coffee.jpg",
+         "Hot coffee with steamed milk.",
+         (3, 5), 80, 10, "Contains dairy.", DRINK_TAGS),
+    food("iced-coffee", "Iced Coffee", "Drinks", 200, "iced-coffee.jpg",
+         "Chilled coffee with milk over ice.",
+         (3, 5), 60, 6, "Contains dairy.", DRINK_TAGS),
+)
+GRIND_CAFE = (*plus(tuple(f for f in SUZIKO if f.key in GRIND_FROM_SUZIKO), -10), *GRIND_EXTRA)
+
 # Sky and Walla: the standard menu + Rs. 10 on every item (Sky also has more buns).
 MENUS: dict[str, tuple[Food, ...]] = {
     "v_open": (*STANDARD, INDIAPPA),
@@ -270,11 +298,15 @@ MENUS: dict[str, tuple[Food, ...]] = {
     "v_walla": plus(STANDARD, 10),
     "v_suziko": SUZIKO,
     "v_green": GREEN_CAFE,
+    "v_grind": GRIND_CAFE,
+    # Hela Bojuna: Open Canteen's menu + Rs. 20 on every item.
+    "v_hela": plus((*STANDARD, INDIAPPA), 20),
 }
 
 SLUG_PREFIX = {
     "v_open": "open-canteen", "v_raahula": "raahula", "v_aluth": "aluth-kalekade", "v_gym": "gym-canteen",
     "v_sky": "sky-canteen", "v_walla": "walla-canteen", "v_suziko": "suziko", "v_green": "green-cafe",
+    "v_grind": "grind-cafe", "v_hela": "hela-bojuna",
 }
 
 
@@ -293,11 +325,12 @@ DEMO_RATING_BASE = {
     "idli": 4.6, "dosa": 4.8, "masala-dosa": 4.9, "parotta": 4.5, "roti": 4.4, "medu-vada": 4.7,
     "uttapam": 4.5, "chicken-sandwich": 4.4, "vegetable-sandwich": 4.2, "ice-cream": 4.7,
     "chicken-kottu": 4.9, "cheese-kottu": 4.7, "vegetable-cheese-kottu": 4.5, "vegetable-kottu": 4.3,
-    "egg-kottu": 4.6,
+    "egg-kottu": 4.6, "milk-tea": 4.4, "black-coffee": 4.3, "milk-coffee": 4.6, "iced-coffee": 4.7,
 }
 # Small per-canteen differences so the same dish is not rated identically everywhere.
 DEMO_RATING_SHIFT = {"v_open": 0.0, "v_raahula": -0.1, "v_aluth": 0.1, "v_gym": -0.2,
-                     "v_sky": 0.1, "v_walla": -0.1, "v_suziko": 0.0, "v_green": 0.1}
+                     "v_sky": 0.1, "v_walla": -0.1, "v_suziko": 0.0, "v_green": 0.1,
+                     "v_grind": 0.1, "v_hela": -0.1}
 DEMO_RATING_MIN, DEMO_RATING_MAX = 4.1, 5.0
 
 
@@ -330,7 +363,7 @@ def email(c: Canteen) -> str:
 
 # ------------------------------------------------------------------ the work
 def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
-    """Set up the eight canteens and retire every other cafeteria. Safe to run again."""
+    """Set up the ten canteens and retire every other cafeteria. Safe to run again."""
     import diet
     from common import utcnow
     from inventory import move_stock
@@ -458,7 +491,7 @@ def check(q) -> list[str]:
     problems = []
     live = q("SELECT id, name FROM vendors WHERE archived_at IS NULL ORDER BY id")
     if sorted(v["id"] for v in live) != sorted(CANTEEN_IDS):
-        problems.append("Visible cafeterias are " + ", ".join(v["name"] for v in live) + " (expected exactly the eight).")
+        problems.append("Visible cafeterias are " + ", ".join(v["name"] for v in live) + " (expected exactly the ten).")
     for c in CANTEENS:
         u = q("SELECT status, role, vendor_id FROM users WHERE id = %s", (user_id(c),))
         if not u or u[0]["status"] != "active" or u[0]["role"] != "cafeteria" or u[0]["vendor_id"] != c.id:
@@ -474,7 +507,7 @@ def check(q) -> list[str]:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Set up the eight demo canteens.")
+    parser = argparse.ArgumentParser(description="Set up the ten demo canteens.")
     parser.add_argument("--check", action="store_true", help="only report, change nothing")
     parser.add_argument("--reset-passwords", action="store_true", help="set every canteen password back to demo123")
     args = parser.parse_args(argv)
@@ -505,7 +538,7 @@ def main(argv=None) -> int:
     if problems:
         print("\n".join(["Problems:", *problems]))
         return 1
-    print("OK: exactly the eight demo canteens are visible, each with its account and menu.")
+    print("OK: exactly the ten demo canteens are visible, each with its account and menu.")
     print(f"Sign in as a cafeteria with the username (e.g. opencanteen) and password {DEMO_PASSWORD}.")
     return 0
 
