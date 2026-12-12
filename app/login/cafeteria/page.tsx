@@ -13,7 +13,7 @@ import { useState } from "react";
 export default function CafeteriaLoginPage() {
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
-  const [identifier, setIdentifier] = useState("canteen@sjp.ac.lk");
+  const [identifier, setIdentifier] = useState("opencanteen");
   const [password, setPassword] = useState(showDemoLogins() ? DEMO_PASSWORD : "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,7 @@ export default function CafeteriaLoginPage() {
         title="Cafeteria login"
         subtitle="Sign in to manage your stall, menu and pickup queue."
         identifierLabel="Email or stall ID"
-        identifierPlaceholder="canteen@sjp.ac.lk"
+        identifierPlaceholder="opencanteen"
         identifier={identifier}
         onIdentifierChange={setIdentifier}
         password={password}
@@ -57,9 +57,7 @@ export default function CafeteriaLoginPage() {
             </Link>
             {showDemoLogins() && (
             <span className="mt-2 block text-xs">
-              {anyLive()
-                ? `Demo canteens · username \`opencanteen\` (Open Canteen), \`raahulacanteen\`, \`aluthkalekade\`, \`gymcanteen\`, \`skycanteen\`, \`wallacanteen\`, \`suziko\`, \`greencafe\` · password ${DEMO_PASSWORD}.`
-                : "Demo · `canteen@sjp.ac.lk` (Central Canteen), `cafe@sjp.ac.lk` (Faculty Café), `burgerlab@`, `slice@`, `greenbowl@sjp.ac.lk` · pending `lawn.stall@sjp.ac.lk` · any password with 6+ characters."}
+              Demo canteens · username `opencanteen` (Open Canteen), `raahulacanteen`, `aluthkalekade`, `gymcanteen`, `skycanteen`, `wallacanteen`, `suziko`, `greencafe` · pending `lawn.stall@sjp.ac.lk` · {anyLive() ? `password ${DEMO_PASSWORD}` : "any password with 6+ characters"}.
             </span>
             )}
           </p>

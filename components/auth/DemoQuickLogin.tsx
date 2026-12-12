@@ -11,7 +11,7 @@ import { useState } from "react";
 
 const ROLES: { role: Role; label: string; who: string }[] = [
   { role: "customer", label: "Customer", who: "Mira Sen · student" },
-  { role: "cafeteria", label: "Cafeteria", who: "Central Canteen" },
+  { role: "cafeteria", label: "Cafeteria", who: "Open Canteen" },
   { role: "courier", label: "Rider", who: "Ari Perera" },
   { role: "admin", label: "Admin", who: "J Eats Admin" },
 ];

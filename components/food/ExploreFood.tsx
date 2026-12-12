@@ -81,7 +81,7 @@ export function ExploreFood({
     return sorted.sort((a, b) => Number(a.stock === 0 || !a.available) - Number(b.stock === 0 || !b.available));
   }, [menu, q, cat, vendor, quick, sort, vendorById]);
 
-  const favourite = (menu ?? []).find((m) => m.id === "m_rice_curry") ?? (menu ?? []).find((m) => m.favourite);
+  const favourite = (menu ?? []).find((m) => m.id === "m_open_chicken_rice") ?? (menu ?? []).find((m) => m.favourite);
   const openCount = (vendors ?? []).filter((v) => v.openNow).length;
 
   function quickAdd(m: MenuItem) {

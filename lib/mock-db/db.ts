@@ -39,7 +39,7 @@ import type {
 
 export const DB_KEY = "jeats-mockdb-v1";
 export const DB_EVENT = "jeats:db";
-const DB_VERSION = 3;
+const DB_VERSION = 4; // 4: the eight demo canteens replace the old demo cafeterias
 
 export type DbUser = User & { password?: string; createdAt?: string };
 
@@ -238,10 +238,10 @@ function buildSeed(): MockDb {
 
   // A few orders delivered earlier today so "today" dashboards are not empty.
   [
-    { id: "JE-1034", c: "u_cus_ac", n: "Dr. Anika Fernando", it: "m_rolls", h: 8, f: "delivery" as const, r: "u_cou" },
-    { id: "JE-1035", c: "guest_a", n: "Sahan R.", it: "m_rice_curry", h: 9, f: "pickup" as const },
-    { id: "JE-1036", c: "u_cus", n: "Mira Sen", it: "m_kottu", h: 10, f: "delivery" as const, r: "u_cou" },
-    { id: "JE-1037", c: "u_cus_na", n: "Ruwan Silva", it: "m_choco", h: 10, f: "pickup" as const },
+    { id: "JE-1034", c: "u_cus_ac", n: "Dr. Anika Fernando", it: "m_open_rolls", h: 8, f: "delivery" as const, r: "u_cou" },
+    { id: "JE-1035", c: "guest_a", n: "Sahan R.", it: "m_open_chicken_rice", h: 9, f: "pickup" as const },
+    { id: "JE-1036", c: "u_cus", n: "Mira Sen", it: "m_green_chicken_kottu", h: 10, f: "delivery" as const, r: "u_cou" },
+    { id: "JE-1037", c: "u_cus_na", n: "Ruwan Silva", it: "m_suziko_ice_cream", h: 10, f: "pickup" as const },
   ].forEach((x) =>
     mk({
       id: x.id,
@@ -262,7 +262,7 @@ function buildSeed(): MockDb {
     id: "JE-1038",
     customerId: "guest_isuru",
     customerName: "Isuru M.",
-    lines: [{ itemId: "m_kottu", qty: 2 }],
+    lines: [{ itemId: "m_green_chicken_kottu", qty: 2 }],
     status: "ready",
     fulfillment: "delivery",
     payment: "card",
@@ -273,7 +273,7 @@ function buildSeed(): MockDb {
     id: "JE-1039",
     customerId: "u_cus_ac",
     customerName: "Dr. Anika Fernando",
-    lines: [{ itemId: "m_rolls", qty: 2 }, { itemId: "m_choco", qty: 1 }],
+    lines: [{ itemId: "m_suziko_masala_dosa", qty: 2 }, { itemId: "m_suziko_ice_cream", qty: 1 }],
     status: "ready",
     fulfillment: "delivery",
     payment: "wallet",
@@ -284,7 +284,7 @@ function buildSeed(): MockDb {
     id: "JE-1040",
     customerId: "guest_tharushi",
     customerName: "Tharushi K.",
-    lines: [{ itemId: "m_rice_curry", qty: 1 }],
+    lines: [{ itemId: "m_open_chicken_rice", qty: 1 }],
     status: "ready",
     fulfillment: "delivery",
     payment: "wallet",
@@ -296,7 +296,7 @@ function buildSeed(): MockDb {
     id: "JE-1042",
     customerId: "u_cus",
     customerName: "Mira Sen",
-    lines: [{ itemId: "m_rice_curry", qty: 1 }],
+    lines: [{ itemId: "m_open_chicken_rice", qty: 1 }],
     status: "preparing",
     fulfillment: "pickup",
     payment: "wallet",
@@ -306,7 +306,7 @@ function buildSeed(): MockDb {
     id: "JE-1043",
     customerId: "u_cus",
     customerName: "Mira Sen",
-    lines: [{ itemId: "m_kottu", qty: 1 }],
+    lines: [{ itemId: "m_green_cheese_kottu", qty: 1 }],
     status: "placed",
     fulfillment: "pickup",
     payment: "wallet",
@@ -319,7 +319,7 @@ function buildSeed(): MockDb {
     id: "JE-1044",
     customerId: "u_cus_na",
     customerName: "Ruwan Silva",
-    lines: [{ itemId: "m_rice_curry", qty: 2 }],
+    lines: [{ itemId: "m_open_chicken_rice", qty: 2 }],
     status: "placed",
     fulfillment: "delivery",
     payment: "card",
@@ -352,7 +352,7 @@ function buildSeed(): MockDb {
       const completedAt = new Date(new Date(o.createdAt!).getTime() + 32 * 60_000).toISOString();
       jobs.push({
         id: `job_h${i}`,
-        from: o.vendorName ?? "Central Canteen",
+        from: o.vendorName ?? "Open Canteen",
         to: o.destination ?? "Library steps",
         payout: DEFAULT_SETTINGS.riderPayout,
         distanceM: 400 + ((i * 137) % 600),
@@ -408,9 +408,9 @@ function buildSeed(): MockDb {
 
   const reviews: Review[] = clone(REVIEWS).map((r, i) => ({ ...r, createdAt: isoAt(r.daysAgo, 13, 10 + i) }));
   [
-    { itemId: "m_kottu", author: "Isuru M.", rating: 5, body: "Cheese pull for days. Worth the wait at lunch.", d: 3 },
-    { itemId: "m_rolls", author: "Hiruni S.", rating: 4, body: "Crispy and quick — perfect between lectures.", d: 5 },
-    { itemId: "m_choco", author: "Pasindu L.", rating: 5, body: "Best cold drink on campus, hands down.", d: 1 },
+    { itemId: "m_green_cheese_kottu", author: "Isuru M.", rating: 5, body: "Cheese pull for days. Worth the wait at lunch.", d: 3 },
+    { itemId: "m_open_rolls", author: "Hiruni S.", rating: 4, body: "Crispy and quick — perfect between lectures.", d: 5 },
+    { itemId: "m_suziko_masala_dosa", author: "Pasindu L.", rating: 5, body: "Crispy, and the potato masala is spot on.", d: 1 },
   ].forEach((r, i) =>
     reviews.push({
       id: `r_seed_${i}`,
@@ -428,7 +428,7 @@ function buildSeed(): MockDb {
     {
       id: "n1",
       title: "Order JE-1042",
-      body: "Central Canteen started preparing your rice & curry.",
+      body: "Open Canteen started preparing your chicken rice.",
       at: minutesAgo(2),
       createdAt: minutesAgo(2),
       read: false,
@@ -438,18 +438,18 @@ function buildSeed(): MockDb {
     {
       id: "n2",
       title: "New order JE-1044",
-      body: "Ruwan Silva · 2× Campus Chicken Rice & Curry · delivery",
+      body: "Ruwan Silva · 2× Chicken Rice · delivery",
       at: minutesAgo(3),
       createdAt: minutesAgo(3),
       read: false,
       role: "cafeteria",
-      userId: "u_caf",
+      userId: "u_caf_open",
       href: "/cafeteria/orders",
     },
     {
       id: "n3",
       title: "2 delivery jobs available",
-      body: "Central Canteen and Faculty Café have orders ready for pickup.",
+      body: "Green Cafe Canteen and Suziko have orders ready for pickup.",
       at: minutesAgo(20),
       createdAt: minutesAgo(20),
       read: false,
@@ -469,8 +469,8 @@ function buildSeed(): MockDb {
   ];
 
   const logs: SystemLog[] = [
-    { id: "log1", level: "info", msg: "Queue broadcast Central Canteen → 14", at: minutesAgo(45), createdAt: minutesAgo(45) },
-    { id: "log2", level: "warn", msg: "Stock low: Egg Hopper Pair (0)", at: minutesAgo(60), createdAt: minutesAgo(60) },
+    { id: "log1", level: "info", msg: "Queue broadcast Open Canteen → 14", at: minutesAgo(45), createdAt: minutesAgo(45) },
+    { id: "log2", level: "warn", msg: "Stock low: Sawan (2)", at: minutesAgo(60), createdAt: minutesAgo(60) },
     { id: "log3", level: "info", msg: "Rider Dilan W. accepted job_3 (JE-1040)", at: minutesAgo(38), createdAt: minutesAgo(38) },
     { id: "log4", level: "ok", msg: "Wallet top-up Rs. 2,000 settled", at: isoAt(0, 9, 12), createdAt: isoAt(0, 9, 12) },
   ];
@@ -489,11 +489,11 @@ function buildSeed(): MockDb {
     ledger: ledger.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")),
     notifications,
     logs,
-    queues: { v_cc: 14, v_fc: 6, v_bl: 9, v_ss: 4, v_gb: 3 },
+    queues: { v_open: 14, v_raahula: 6, v_aluth: 5, v_gym: 3, v_sky: 9, v_walla: 4, v_suziko: 7, v_green: 8 },
     stalls: clone(STALLS),
     settings: { ...DEFAULT_SETTINGS },
     riderOnline: { u_cou: true, u_cou_2: true },
-    favourites: { u_cus: ["m_rice_curry"] },
+    favourites: { u_cus: ["m_open_chicken_rice"] },
     counters: { order: 1045, ref: refCounter },
   };
 }
