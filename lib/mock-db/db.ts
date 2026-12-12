@@ -39,7 +39,7 @@ import type {
 
 export const DB_KEY = "jeats-mockdb-v1";
 export const DB_EVENT = "jeats:db";
-const DB_VERSION = 4; // 4: the eight demo canteens replace the old demo cafeterias
+const DB_VERSION = 5; // 4: the eight demo canteens replace the old demo cafeterias; 5: Grind Cafe and Hela Bojuna join them
 
 export type DbUser = User & { password?: string; createdAt?: string };
 
@@ -489,7 +489,7 @@ function buildSeed(): MockDb {
     ledger: ledger.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")),
     notifications,
     logs,
-    queues: { v_open: 14, v_raahula: 6, v_aluth: 5, v_gym: 3, v_sky: 9, v_walla: 4, v_suziko: 7, v_green: 8 },
+    queues: { v_open: 14, v_raahula: 6, v_aluth: 5, v_gym: 3, v_sky: 9, v_walla: 4, v_suziko: 7, v_green: 8, v_grind: 4, v_hela: 6 },
     stalls: clone(STALLS),
     settings: { ...DEFAULT_SETTINGS },
     riderOnline: { u_cou: true, u_cou_2: true },

@@ -1,6 +1,6 @@
-"""The eight demo canteens (backend/demo_canteens.py) and migration 019 (vendors.archived_at).
+"""The ten demo canteens (backend/demo_canteens.py) and migration 019 (vendors.archived_at).
 
-The script replaces the old demo cafeterias with eight canteens, each with its
+The script replaces the old demo cafeterias with ten canteens, each with its
 own sign-in account and menu. Old cafeterias are retired (hidden), never
 deleted, so orders, payments and ledger rows keep working.
 """
@@ -10,8 +10,8 @@ import demo_canteens as demo
 import migrate
 from conftest import SERVER, TEST_DB, login
 
-EIGHT = {"Open Canteen", "Raahula Canteen", "Aluth Kalekade Canteen", "Gym Canteen", "Sky Canteen", "Walla Canteen",
-         "Suziko", "Green Cafe Canteen"}
+TEN = {"Open Canteen", "Raahula Canteen", "Aluth Kalekade Canteen", "Gym Canteen", "Sky Canteen", "Walla Canteen",
+       "Suziko", "Green Cafe Canteen", "StartupHub Grind Cafe", "Hela Bojuna Canteen"}
 OLD = {"Central Canteen", "Faculty Café", "The Burger Lab", "Slice Society", "Green Bowl Café"}
 
 
@@ -50,9 +50,9 @@ def test_migration_019_only_adds_a_column(app, sql):
     assert sql("SELECT status FROM schema_migrations WHERE version = 19") == [{"status": "applied"}]
 
 
-def test_exactly_the_eight_canteens_are_listed(client, setup, sql):
+def test_exactly_the_ten_canteens_are_listed(client, setup, sql):
     names = {v["name"] for v in client.get("/api/vendors").get_json()}
-    assert names == EIGHT
+    assert names == TEN
     assert set(setup["retired"]) == OLD
     # Retired, not deleted: the rows and their history are still there.
     assert {r["name"] for r in sql("SELECT name FROM vendors WHERE archived_at IS NOT NULL")} == OLD
@@ -60,10 +60,10 @@ def test_exactly_the_eight_canteens_are_listed(client, setup, sql):
     assert client.get("/api/vendors/v_cc").status_code == 200  # order history can still show the name
 
 
-def test_customer_menu_shows_only_the_eight_canteens_food(client, setup, sql):
+def test_customer_menu_shows_only_the_ten_canteens_food(client, setup, sql):
     menu = client.get("/api/menu").get_json()
     assert {m["vendorId"] for m in menu} == set(demo.CANTEEN_IDS)
-    assert len(menu) == sum(len(items) for items in demo.MENUS.values()) == 100
+    assert len(menu) == sum(len(items) for items in demo.MENUS.values()) == 127
     # Old items are hidden and can't be ordered, but still open from order history.
     assert sql("SELECT COUNT(*) n FROM menu_items WHERE vendor_id = 'v_cc' AND available = TRUE")[0]["n"] == 0
     assert client.get("/api/menu/m_kottu").status_code == 200
@@ -110,13 +110,35 @@ def test_green_cafe_menu(setup, sql):
     assert green["Chicken Rice"] > standard["Chicken Rice"] and green["Rolls"] > 110  # premium
 
 
+def test_grind_cafe_is_suziko_light_and_ten_rupees_less(setup, sql):
+    grind, suziko = _menu(sql, "v_grind"), _menu(sql, "v_suziko")
+    assert not {"Idli", "Dosa", "Masala Dosa", "Parotta", "Roti", "Medu Vada", "Uttapam"} & set(grind)
+    shared = set(grind) & set(suziko)
+    assert {"Egg Bun", "Fish Bun", "Chicken Sandwich", "Ice Cream", "Rolls", "Plain Tea", "Ginger Tea"} <= shared
+    for name in shared:
+        assert grind[name] == suziko[name] - 10, name
+    assert {"Plain Bun", "Milk Tea", "Black Coffee", "Milk Coffee", "Iced Coffee"} <= set(grind)
+
+
+def test_grind_cafe_opens_3pm_to_7pm_by_default(setup, sql):
+    hours = {r["id"]: (r["opens_at"], r["closes_at"]) for r in sql("SELECT id, opens_at, closes_at FROM vendors")}
+    assert hours["v_grind"] == ("3:00 PM", "7:00 PM")
+    assert hours["v_open"] == hours["v_hela"] == ("6:00 AM", "8:00 PM")
+
+
+def test_hela_bojuna_is_open_canteen_plus_twenty(setup, sql):
+    hela, open_ = _menu(sql, "v_hela"), _menu(sql, "v_open")
+    assert hela == {name: price + 20 for name, price in open_.items()}
+    assert hela["Chicken Rice"] == 270 and hela["Indiappa (String Hoppers)"] == 120
+
+
 def test_every_canteen_has_rolls(setup, sql):
     rolls = {r["vendor_id"]: int(r["price"]) for r in sql("SELECT vendor_id, price FROM menu_items WHERE name = 'Rolls'")}
     assert rolls == {"v_open": 100, "v_raahula": 100, "v_aluth": 100, "v_gym": 100, "v_sky": 110, "v_walla": 110,
-                     "v_suziko": 120, "v_green": 150}
+                     "v_suziko": 120, "v_green": 150, "v_grind": 110, "v_hela": 120}
 
 
-def test_all_eight_accounts_sign_in_with_their_username(client, setup, sql):
+def test_all_ten_accounts_sign_in_with_their_username(client, setup, sql):
     hashes = set()
     for c in demo.CANTEENS:
         h = _auth(client, c.username)
@@ -126,7 +148,7 @@ def test_all_eight_accounts_sign_in_with_their_username(client, setup, sql):
         assert row["role"] == "cafeteria" and row["vendor_id"] == c.id
         assert "demo123" not in row["password_hash"] and row["password_hash"].split(":")[0] in ("pbkdf2", "scrypt")
         hashes.add(row["password_hash"])
-    assert len(hashes) == 8  # each with its own salt
+    assert len(hashes) == 10  # each with its own salt
     assert login(client, "cafeteria", "opencanteen", password="wrong").status_code == 401
 
 

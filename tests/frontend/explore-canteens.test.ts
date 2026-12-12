@@ -6,10 +6,21 @@ import { test } from "node:test";
 import { CANTEEN_MENU, CANTEEN_VENDORS } from "../../lib/mock-data/canteens";
 import { ratingInfo } from "../../lib/rating";
 
-const EIGHT = ["Open Canteen", "Raahula Canteen", "Aluth Kalekade Canteen", "Gym Canteen", "Sky Canteen", "Walla Canteen", "Suziko", "Green Cafe Canteen"];
+const TEN = [
+  "Open Canteen",
+  "Raahula Canteen",
+  "Aluth Kalekade Canteen",
+  "Gym Canteen",
+  "Sky Canteen",
+  "Walla Canteen",
+  "Suziko",
+  "Green Cafe Canteen",
+  "StartupHub Grind Cafe",
+  "Hela Bojuna Canteen",
+];
 
-test("the browser demo has the eight canteens, each with its own menu", () => {
-  assert.deepEqual(CANTEEN_VENDORS.map((v) => v.name), EIGHT);
+test("the browser demo has the ten canteens, each with its own menu", () => {
+  assert.deepEqual(CANTEEN_VENDORS.map((v) => v.name), TEN);
   const ids = new Set(CANTEEN_VENDORS.map((v) => v.id));
   assert.ok(CANTEEN_MENU.every((m) => ids.has(m.vendorId)));
   for (const v of CANTEEN_VENDORS) assert.ok(CANTEEN_MENU.some((m) => m.vendorId === v.id), v.name);
