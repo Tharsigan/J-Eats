@@ -128,7 +128,8 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sans);
+  /* Written out: variables in @theme inline are not emitted, so var(--font-sans) is undefined here. */
+  font-family: var(--font-inter), var(--font-tamil), ui-sans-serif, system-ui, sans-serif;
   font-size: 0.9375rem;
   line-height: 1.55;
   font-feature-settings: "cv11", "ss01";
@@ -140,7 +141,7 @@ h2,
 h3,
 h4,
 .font-display {
-  font-family: var(--font-display);
+  font-family: var(--font-plus-jakarta), var(--font-tamil), ui-sans-serif, system-ui, sans-serif;
   letter-spacing: -0.015em;
   line-height: 1.2;
   text-wrap: balance;
