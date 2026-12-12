@@ -121,7 +121,7 @@ export async function login(payload: LoginPayload): Promise<{ user: User; token:
 const DEMO_ACCOUNTS: Record<Role, Pick<LoginPayload, "identifier" | "customerSubRole">> = {
   customer: { identifier: "mira.demo@example.edu", customerSubRole: "student" },
   courier: { identifier: "ari@sjp.ac.lk" },
-  cafeteria: { identifier: "canteen@sjp.ac.lk" },
+  cafeteria: { identifier: "opencanteen" },
   admin: { identifier: "admin@jeats.lk" },
 };
 

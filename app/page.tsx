@@ -18,8 +18,8 @@ import Link from "next/link";
 
 const CATS = [
   { name: "Rice & Curry", img: "https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=400&q=80" },
-  { name: "Burgers", img: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=400&q=80" },
-  { name: "Pizza", img: "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=400&q=80" },
+  { name: "Kottu", img: "/images/menu/chicken-kottu.jpg" },
+  { name: "South Indian", img: "/images/menu/masala-dosa.jpg" },
   { name: "Snacks", img: "https://images.unsplash.com/photo-1626700051175-6818013e1d4f?auto=format&fit=crop&w=400&q=80" },
   { name: "Drinks", img: "https://images.unsplash.com/photo-1542990253-0b8be3adc3d8?auto=format&fit=crop&w=400&q=80" },
 ];
@@ -69,9 +69,18 @@ export default function Home() {
     });
     toast("Added to cart", `1 × ${m.name}`);
   };
-  // A real dish from each cafeteria's own menu stands in for its photo.
-  const vendorPhoto = (vendorId: string) =>
-    menu.find((m) => m.vendorId === vendorId && m.available)?.image ?? menu.find((m) => m.vendorId === vendorId)?.image;
+  // A real dish from each cafeteria's own menu stands in for its photo. Several canteens share
+  // a menu, so each tile takes the first of its dishes whose photo no earlier tile used.
+  const usedPhotos = new Set<string>();
+  const vendorPhoto = (vendorId: string) => {
+    const own = menu.filter((m) => m.vendorId === vendorId);
+    const pick =
+      own.find((m) => m.available && m.image.startsWith("/") && !usedPhotos.has(m.image)) ??
+      own.find((m) => m.available) ??
+      own[0];
+    if (pick) usedPhotos.add(pick.image);
+    return pick?.image;
+  };
   // Category tiles use a dish from the live menu in that category when there is one.
   const catPhoto = (name: string, fallback: string) => {
     const n = name.toLowerCase();
