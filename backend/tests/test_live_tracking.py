@@ -410,3 +410,19 @@ def test_a_searched_building_resolves_to_the_path_beside_it(client, customer_hea
     botany = {"lat": 6.85455, "lng": 79.90436}  # building centre (verified), away from mapped paths
     res = client.post("/api/campus/dropoff/resolve", json={**botany, "place": True}, headers=customer_headers)
     assert res.status_code == 200 and res.get_json()["kind"] == "pin" and res.get_json()["movedM"] <= 150
+
+
+def test_static_campus_map_for_the_demo_is_up_to_date():
+    """public/campus-geo.json (the browser demo's campus map) is exactly what the export writes,
+    and holds only verified places: re-run `python campus_geo.py --export-public ../public/campus-geo.json`."""
+    from pathlib import Path
+
+    import campus_geo
+
+    path = Path(__file__).resolve().parents[2] / "public" / "campus-geo.json"
+    assert json.loads(path.read_text(encoding="utf-8")) == json.loads(json.dumps(campus_geo.static_geo()))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["dropoffs"] == []
+    assert all(loc["verified"] and loc["entrance"] for loc in data["locations"])
+    names = {loc["name"] for loc in data["locations"]}
+    assert not names & set(data["unverifiedPlaces"])

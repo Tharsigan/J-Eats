@@ -315,13 +315,59 @@ def load_verified_places(tx, folder: str | Path | None = None, actor_id: str | N
     return counts
 
 
+def public_geo(c: "Campus") -> dict:
+    """The parts of /api/campus/geo that need no database: outline, restricted areas, gates,
+    paths, named areas and labels for VERIFIED places only. Shared by the API route and the
+    static copy the browser demo uses (frontend public/campus-geo.json)."""
+    props = lambda f: f.get("properties") or {}  # noqa: E731
+    return {
+        "boundary": c.boundary, "restricted": c.restricted,
+        "gates": [{"name": props(g).get("name"), "lng": g["geometry"]["coordinates"][0], "lat": g["geometry"]["coordinates"][1]}
+                  for g in c.gates if g["geometry"]["type"] == "Point"],
+        "labels": [{"id": props(f)["id"], "name": props(f)["name"], "category": props(f)["category"],
+                    "lng": f["geometry"]["coordinates"][0], "lat": f["geometry"]["coordinates"][1]}
+                   for f in c.places if f.get("geometry") and f["geometry"]["type"] == "Point"],
+        "areas": [{"id": props(f)["id"], "name": props(f)["name"], "geometry": f["geometry"],
+                   "labelPoint": props(f).get("label_point")}
+                  for f in c.places if props(f).get("category") == "area" and f.get("geometry")],
+        "paths": {"type": "FeatureCollection", "features": c.paths},
+        "unverifiedPlaces": [props(f)["name"] for f in c.places
+                             if props(f).get("status") != "verified" and props(f).get("category") != "area"],
+        "attribution": ATTRIBUTION,
+    }
+
+
+def static_geo(folder: str | Path | None = None) -> dict:
+    """public_geo() plus the canteens and places that are VERIFIED in campus_places.geojson, in the
+    /api/campus/geo shape. No drop-off points: those are chosen by admins in the database."""
+    c = campus(folder or DATA_DIR)
+    out = public_geo(c)
+    locations = []
+    for f in c.places:
+        p = f.get("properties") or {}
+        g = f.get("geometry")
+        if p.get("status") != "verified" or not g or g.get("type") != "Point":
+            continue
+        lng, lat = g["coordinates"]
+        locations.append({"id": "g_" + p["id"], "name": p["name"], "kind": "cafeteria" if p.get("category") == "canteen" else "pickup",
+                          "placeKey": p["id"], "vendorId": p.get("vendorId"), "isDropoff": False, "lat": lat, "lng": lng,
+                          "entrance": {"lat": lat, "lng": lng}, "geofenceM": 40, "verified": True, "source": "osm"})
+    out["locations"] = locations
+    out["dropoffs"] = []
+    return out
+
+
 def main(argv=None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description="Campus geography tools.")
     parser.add_argument("--load", action="store_true", help="copy verified places from data/campus_places.geojson into the database")
     parser.add_argument("--route", nargs=4, type=float, metavar=("LAT1", "LNG1", "LAT2", "LNG2"), help="print a route")
+    parser.add_argument("--export-public", metavar="PATH", help="write the static campus map JSON the browser demo uses")
     args = parser.parse_args(argv)
+    if args.export_public:
+        Path(args.export_public).write_text(json.dumps(static_geo(), ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        return 0
     if args.route:
         r = campus(DATA_DIR).route((args.route[0], args.route[1]), (args.route[2], args.route[3]))
         print(json.dumps(r and {k: v for k, v in r.items() if k != "coordinates"} | {"points": len(r["coordinates"])}))
