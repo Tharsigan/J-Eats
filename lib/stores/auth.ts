@@ -14,7 +14,9 @@ type AuthState = {
 
 function writeCookies(role: Role | "", token: string, verified: VerificationStatus | "") {
   if (typeof document === "undefined") return;
-  const secure = "";
+  // Over HTTPS (production) the cookies are only ever sent on HTTPS requests.
+  // Plain http://localhost keeps working in development.
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
   document.cookie = `${AUTH_COOKIE}=${role}; Path=/; SameSite=Lax${secure}`;
   document.cookie = `${TOKEN_COOKIE}=${token}; Path=/; SameSite=Lax${secure}`;
   document.cookie = `${VERIFIED_COOKIE}=${verified}; Path=/; SameSite=Lax${secure}`;

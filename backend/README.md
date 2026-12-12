@@ -439,7 +439,8 @@ cancelled when the payment is still unconfirmed an hour before its slot.
   in the same API process arrive at once; changes from another process (for
   example `python background.py`) within `NOTIFY_STREAM_POLL_SECONDS`
   (default 3). Each open stream holds one server thread: `python app.py`
-  handles that, and a production server must run with threads (Phase 7).
+  handles that, and in production gunicorn runs with threads (`gunicorn.conf.py`,
+  see `docs/deployment.md`). An idle stream holds no database connection.
 
 ### Analytics and courier performance (Phase 6)
 
@@ -548,7 +549,8 @@ migration runs once, in number order. It reads the same `backend/.env` as Flask.
 ```bash
 cd backend
 # 1. Back up first
-mysqldump -h 127.0.0.1 -P 3307 -u root -p j_eats > j_eats_backup.sql
+mkdir -p ~/jeats-backups
+mysqldump -h 127.0.0.1 -P 3307 -u root -p j_eats > ~/jeats-backups/j_eats_backup.sql  # outside the repository: dumps hold personal data
 # 2. See what would run (changes nothing)
 python migrate.py --status
 # 3. Apply everything pending

@@ -15,9 +15,20 @@ def _bool(value: str | None, default: bool = False) -> bool:
 
 
 class Config:
-    # Flask
-    DEBUG = _bool(os.getenv("FLASK_DEBUG"), default=True)
+    # Flask. Debug is OFF unless FLASK_DEBUG=true (set it in backend/.env for
+    # development). With debug off the API refuses to start without JWT_SECRET.
+    DEBUG = _bool(os.getenv("FLASK_DEBUG"), default=False)
     PORT = int(os.getenv("PORT", "5000"))
+
+    # Reverse proxies in front of the API (the hosting provider's load balancer,
+    # nginx, ...). 0 = none: the socket address is the client (development).
+    # Set it to the exact number of proxies that add X-Forwarded-For, or rate
+    # limits see the proxy's address (or a forged header) instead of the client.
+    PROXY_FIX_HOPS = int(os.getenv("PROXY_FIX_HOPS", "0"))
+
+    # Security headers on every API response (see app.py). HSTS only when the
+    # API is served over HTTPS (production).
+    HSTS_ENABLED = _bool(os.getenv("HSTS_ENABLED"), default=False)
 
     # MySQL (XAMPP defaults)
     DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
@@ -63,21 +74,27 @@ class Config:
     SMTP_TIMEOUT = int(os.getenv("SMTP_TIMEOUT", "20"))
     MAIL_FROM = os.getenv("MAIL_FROM", "").strip() or SMTP_USER or "no-reply@jeats.local"
     MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "J Eats")
-    # Background sender inside the Flask process. Turn off if you run
-    # `python mailer.py` as its own process instead.
+    # Background sender thread, started only by `python app.py` (development).
+    # In production (gunicorn) run `python mailer.py` as its own process
+    # (see Procfile); this setting does nothing under gunicorn.
     EMAIL_WORKER = _bool(os.getenv("EMAIL_WORKER"), default=True)
     EMAIL_POLL_SECONDS = int(os.getenv("EMAIL_POLL_SECONDS", "15"))
     EMAIL_MAX_ATTEMPTS = int(os.getenv("EMAIL_MAX_ATTEMPTS", "5"))
 
     # Order and stock background jobs (auto-cancel, reopen rider jobs, pre-order
-    # reminders, daily opening stock). Turn off if you run `python background.py`
-    # as its own process instead. Their timings are in the admin settings.
+    # reminders, daily opening stock). The thread is started only by
+    # `python app.py` (development). In production (gunicorn) run
+    # `python background.py` as its own process (see Procfile).
+    # Their timings are in the admin settings.
     BACKGROUND_JOBS = _bool(os.getenv("BACKGROUND_JOBS"), default=True)
     BACKGROUND_POLL_SECONDS = int(os.getenv("BACKGROUND_POLL_SECONDS", "60"))
+    # /api/health/live reports a worker as late when its last pass is older than this.
+    WORKER_STALE_SECONDS = int(os.getenv("WORKER_STALE_SECONDS", "300"))
 
     # Live notifications (Server-Sent Events, GET /api/notifications/stream).
-    # Each open stream holds one server thread, closes after NOTIFY_STREAM_SECONDS
-    # (the page reconnects), and checks the database every NOTIFY_STREAM_POLL_SECONDS
+    # Each open stream holds one server thread (not a database connection: it
+    # borrows one for each check), closes after NOTIFY_STREAM_SECONDS (the page
+    # reconnects), and checks the database every NOTIFY_STREAM_POLL_SECONDS
     # (changes made in this same process arrive at once).
     NOTIFY_STREAM_SECONDS = int(os.getenv("NOTIFY_STREAM_SECONDS", "300"))
     NOTIFY_STREAM_POLL_SECONDS = float(os.getenv("NOTIFY_STREAM_POLL_SECONDS", "3"))

@@ -4,8 +4,10 @@ Routes never talk to the mail server. They call `queue_email(tx, ...)` inside
 their own transaction, so the email exists only if the rest of the change was
 saved. A sender then delivers what is due:
 
-* inside the Flask process: a background thread (EMAIL_WORKER=true, the default)
-* or as its own process:     python mailer.py           (keeps running)
+* inside the Flask process: a background thread, only with `python app.py`
+  (development; EMAIL_WORKER=true, the default)
+* or as its own process:     python mailer.py           (keeps running; this is
+                                                         how production runs it, see Procfile)
                              python mailer.py --once    (send what is due, then exit)
 
 With SMTP_HOST empty in .env, emails are written to the log (the terminal
@@ -28,6 +30,7 @@ from email.utils import formataddr, make_msgid
 
 from common import utcnow
 from db import transaction
+import heartbeat
 
 log = logging.getLogger("jeats.mail")
 
@@ -157,6 +160,7 @@ def _run(app, stop: threading.Event | None = None) -> None:
             with app.app_context():
                 while sum(deliver_due(cfg).values()) >= BATCH:  # a full batch: more may be waiting
                     pass
+                heartbeat.beat("mailer")  # shown by GET /api/health/live
         except Exception:  # noqa: BLE001 - the sender must survive a database hiccup
             log.exception("Email sender: could not process the outbox")
         _wake.wait(cfg["EMAIL_POLL_SECONDS"])

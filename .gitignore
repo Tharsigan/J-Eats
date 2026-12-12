@@ -39,3 +39,12 @@ next-env.d.ts
 
 # end-to-end screenshot on failure
 e2e-failure.png
+
+# database dumps hold personal data (accounts, orders, phone numbers): never commit them.
+# Keep backups outside the repository folder.
+*.sql
+*.sql.gz
+*.dump
+!/database/schema.sql
+!/database/seed.sql
+!/database/migrations/*.sql

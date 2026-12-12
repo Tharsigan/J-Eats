@@ -34,8 +34,8 @@ def valid_token_shape(raw: str) -> bool:
 
 # ---------------------------------------------------------------- rate limits
 def client_ip() -> str:
-    # No proxy in front of Flask yet, so the socket address is the client.
-    # (Behind a reverse proxy in production, configure ProxyFix first.)
+    # The socket address, or behind the hosting provider's proxy the address
+    # ProxyFix took from X-Forwarded-For (set PROXY_FIX_HOPS, see app.py).
     return request.remote_addr or "unknown"
 
 

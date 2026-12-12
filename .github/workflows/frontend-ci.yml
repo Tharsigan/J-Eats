@@ -1,0 +1,53 @@
+name: Frontend CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies (exactly what package-lock.json says)
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build against the real API (mock mode off)
+        env:
+          NEXT_PUBLIC_USE_MOCKS: "false"
+          NEXT_PUBLIC_API_URL: https://api.example.invalid/api
+          JEATS_REQUIRE_LIVE_API: "true"
+        run: npm run build
+
+      # After the build: it writes next-env.d.ts (the image import types tsc needs).
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: The production guard refuses a build with mock mode on
+        env:
+          NEXT_PUBLIC_USE_MOCKS: "true"
+          JEATS_REQUIRE_LIVE_API: "true"
+        run: |
+          if npx next build >/tmp/guard.log 2>&1; then
+            echo "Build with mock mode on should have failed"; exit 1
+          fi
+          grep -q "JEATS_REQUIRE_LIVE_API=true but NEXT_PUBLIC_USE_MOCKS" /tmp/guard.log

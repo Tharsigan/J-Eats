@@ -1,9 +1,14 @@
 """J Eats Flask API - entry point.
 
-Run it with:  python app.py   (then open http://localhost:5000/api/health)
+Development:  python app.py   (then open http://localhost:5000/api/health)
+              Starts the email sender and background jobs as threads too.
+Production:   gunicorn -c gunicorn.conf.py wsgi:app, plus `python background.py`
+              and `python mailer.py` as their own processes (see Procfile and
+              docs/deployment.md). gunicorn never starts the worker threads.
 """
 from flask import Flask, jsonify
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import auth
 import campus_events
@@ -30,6 +35,25 @@ def create_app(config_class=Config) -> Flask:
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         expose_headers=["X-Next-Before", "X-Total-Count", "X-Next-Offset", "Content-Disposition", "Retry-After"],  # paging and CSV downloads
     )
+
+    # Behind the hosting provider's proxy, take the client address and scheme
+    # from exactly PROXY_FIX_HOPS trusted X-Forwarded-* headers (0 = no proxy).
+    hops = int(app.config.get("PROXY_FIX_HOPS") or 0)
+    if hops > 0:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=0, x_port=0, x_prefix=0)
+
+    @app.after_request
+    def security_headers(resp):
+        """Headers every API response carries. A route that sets its own keeps it."""
+        h = resp.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        h.setdefault("X-Frame-Options", "DENY")
+        if resp.mimetype in ("application/json", "text/event-stream"):
+            h.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        if app.config.get("HSTS_ENABLED"):
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return resp
 
     auth.init_app(app)
     db.init_app(app)
@@ -87,12 +111,12 @@ def create_app(config_class=Config) -> Flask:
     return app
 
 
-app = create_app()
-
 if __name__ == "__main__":
     import os
 
     import mailer
+
+    app = create_app()
 
     # The email sender runs beside the dev server. With the debug reloader,
     # only start it in the process that actually serves requests.

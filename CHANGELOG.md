@@ -10,6 +10,28 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Changed (production safety, live tracking Phase 0, 12 Dec 2026)
+- **Debug is off by default.** `FLASK_DEBUG` must be set to `true` for development (it already is in
+  `backend/.env.example`). With debug off the API refuses to start without a 32+ character `JWT_SECRET`,
+  so production can no longer fall back to a random secret per worker.
+- Production runs as three processes (`backend/Procfile`): gunicorn with threads (`gunicorn.conf.py`,
+  entry point `wsgi:app`), `python background.py` and `python mailer.py`. gunicorn never started the
+  background jobs or the email sender, so auto-cancel, job reopening, reminders and emails did not run
+  under it. `python app.py` is unchanged for development. See `docs/deployment.md`.
+- Migration 020 adds `worker_heartbeats`; `GET /api/health/live` answers 503 when the background jobs or
+  the email sender haven't run within `WORKER_STALE_SECONDS` (300).
+- The live notification stream no longer holds a database connection while it waits (it borrows one
+  for each check), so open tabs can't exhaust MariaDB's connections.
+- `PROXY_FIX_HOPS` (default 0) makes rate limits use the real client address behind the hosting
+  provider's proxy; `HSTS_ENABLED` adds HSTS.
+- Security headers on API responses and pages; the pages' Content-Security-Policy is report-only for
+  now. Sign-in cookies are `Secure` over HTTPS.
+- `JEATS_REQUIRE_LIVE_API=true` makes a frontend build fail if mock mode would be on.
+- Frontend CI (lint, unit tests, production build, type-check, mock guard).
+- `.gitignore` ignores database dumps (`*.sql` outside `database/`); backup instructions now write them
+  outside the repository.
+- The live GPS tracking specification is in `docs/live-tracking/`.
+
 ### Fixed (admin-approved cafeterias, 12 Dec 2026)
 - `demo_canteens.py` no longer hides cafeterias an admin approved. It only retires the five old
   demo cafeterias from `seed.sql` and leftover "E2E Cafe" test cafeterias. Running it again brings

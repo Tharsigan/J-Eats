@@ -514,6 +514,6 @@ version control and CI.
 | Live deployment (Vercel + Render/AWS) | Not done. The system runs locally; nothing is deployed. |
 | Real card payments | Implemented for PayHere but not exercised against the live sandbox; the default is `unavailable` (card payments, top-ups and cash delivery off). |
 | Real emails | Need an SMTP server (`SMTP_*`); otherwise emails are printed in the API log. |
-| Production server | `python app.py` is Flask's development server. Server-Sent Events need a threaded server (for example waitress or gunicorn with threads) in production. |
+| Production server | `python app.py` is Flask's development server. Production runs gunicorn with threads plus separate `background.py` and `mailer.py` processes (`backend/Procfile`, `docs/deployment.md`). |
 | Frontend automated tests | Unit tests for the money helpers (`npm test`, `tests/frontend/`); screens are checked by TypeScript, ESLint and a production build. |
 | `my-react-app/` | An unused Vite starter left in the repository; it is not part of the app. |
