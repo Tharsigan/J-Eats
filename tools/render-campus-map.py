@@ -216,23 +216,10 @@ def pitch(r, col_a='#5fb350', col_b='#6cc05c', lines=True, vertical=True):
 
 # shadow under raised courts
 # the upper pitch, the three courts and the pool are drawn by their Drive stickers (step 7b)
-for r in (CAMPUS_GROUND, UPPER_COURTS):
+for r in (UPPER_COURTS,):
     a = rect_alpha(r)
     paint(cv2.GaussianBlur(np.roll(np.roll(a, int(3 * S), 0), int(2 * S), 1), (0, 0), 3) * 0.25, '#20401f')
-# Campus Ground: a big cricket/football field with a running track
-pitch(CAMPUS_GROUND, '#5aae4d', '#66bb58', lines=False)
-cx, cy = (CAMPUS_GROUND[0] + CAMPUS_GROUND[2]) / 2 * S, (CAMPUS_GROUND[1] + CAMPUS_GROUND[3]) / 2 * S
-trk = np.zeros((RH, RW), np.float32)
-ax, ay = (CAMPUS_GROUND[2] - CAMPUS_GROUND[0]) * S * 0.44, (CAMPUS_GROUND[3] - CAMPUS_GROUND[1]) * S * 0.42
-cv2.ellipse(trk, (int(cx), int(cy)), (int(ax), int(ay)), 0, 0, 360, 1, int(5 * S), cv2.LINE_AA)
-paint(trk, '#d8875a')
-ln = np.zeros((RH, RW), np.float32)
-for d in (-1.6, 0, 1.6):
-    cv2.ellipse(ln, (int(cx), int(cy)), (int(ax + d * S), int(ay + d * S)), 0, 0, 360, 1, 1, cv2.LINE_AA)
-paint(ln * 0.8, '#fbe3d0')
-wk = np.zeros((RH, RW), np.float32)
-cv2.rectangle(wk, (int(cx - 3 * S), int(cy - 12 * S)), (int(cx + 3 * S), int(cy + 12 * S)), 1, -1, cv2.LINE_AA)
-paint(wk, '#d9c58f')
+# Campus Ground: drawn by its sticker in step 7b
 # Upper Ground courts, basketball, volleyball, tennis
 def court(r, surface, line='#ffffff', net=True, vertical=False):
     x0, y0, x1, y1 = [v * S for v in r]
@@ -356,7 +343,7 @@ for i in range(1, n):
     pts += np.array([ox, oy], np.float32)
     footprints.append(dict(pts=pts, area=float(cv2.contourArea(pts)), cy=float(pts[:, 1].max())))
 
-SKIP = {'ehala-wala', 'torch', 'main-gate', 'upper-ground', 'basketball-court', 'volleyball-court', 'tennis-court', 'swimming-pool'}
+SKIP = {'campus-ground', 'ehala-wala', 'torch', 'main-gate', 'upper-ground', 'basketball-court', 'volleyball-court', 'tennis-court', 'swimming-pool'}
 def box(cx, cy, w, h):
     return np.array([[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]], np.float32)
 
@@ -586,6 +573,8 @@ SPORT = {
     'volleyball-court': (rc(VOLLEY)[0] + 4, rc(VOLLEY)[1] + 6, 60),
     'tennis-court': (rc(TENNIS)[0] + 10, rc(TENNIS)[1] + 6, 60),
     'swimming-pool': (1027 - X0, 1119 - Y0 + 4, 72),
+    'campus-ground': (rc(CAMPUS_GROUND)[0], rc(CAMPUS_GROUND)[1] + 14, 200),
+    'gymnasium': (1098 - X0, 1104 - Y0, 74),
 }
 CAT_GLOW = {'canteen': '#f59e0b', 'building': '#3b82f6', 'hostel': '#22c55e'}
 jobs = []

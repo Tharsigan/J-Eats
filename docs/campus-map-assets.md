@@ -37,8 +37,11 @@ The Drive stickers are drawn into the artwork itself, not floated over it as sep
   by their stickers too, centred on the pitch, court or pool traced from the map (the flat drawing is
   left out under them). The Campus Ground oval and the two unnamed orange courts stay drawn.
 - Label and click positions in `places.ts` are the sticker centres the script writes out.
-- Hela Bojuna has no sticker and keeps a small orange kiosk; hostels have no stickers and stay
-  green-roofed buildings.
+- Hela Bojuna, Sri Jayewardenepura Campus Ground, Faculty of Computing and Gymnasium have no sticker in
+  Drive. On request, `tools/make-campus-stickers.py` draws them in the same isometric style: Hela Bojuna
+  from its interior photo (glass counter, blue chairs), Campus Ground from its photo (green-roofed
+  pavilion, dusty outfield); Computing and Gymnasium have no photo, so they are generic buildings with
+  name signs. Hostels have no stickers and stay green-roofed buildings.
 
 To change the artwork, rerun both scripts (numpy, scipy, opencv, scikit-image) with the original map at
 `/tmp/assets/map.png`, the stickers in `/tmp/out/stickers_hi/` and the place list exported from
@@ -107,6 +110,6 @@ original map, so both buildings are drawn as hostels. Drive has no hostel sticke
 | Dental Sticker.jpg, Dental Welfare Sticker.png | "Student Welfare Branch" / dental buildings are not named on the campus map. |
 | Extra angles (…_2.jpg, …_3.jpg) | One photo per place keeps the panels consistent. |
 
-Sri Jayewardenepura Campus Ground: clickable, panel photo `university ground.jpg`; no sticker in Drive,
-so it stays the drawn oval. Faculty of Computing and Gymnasium have no photo or sticker in Drive: their
-names are shown, but they open no panel. Inner Park is left off on request. Hela Bojuna also has no sticker.
+Sri Jayewardenepura Campus Ground: clickable, panel photo `university ground.jpg`, generated sticker.
+Faculty of Computing and Gymnasium: generated stickers and names, but no panel (no photo in Drive).
+Inner Park is left off on request.

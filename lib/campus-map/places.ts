@@ -118,11 +118,11 @@ export const CAMPUS_PLACES: CampusPlace[] = [
   building("volleyball-court", "Volleyball Court", 1012, 1052),
   building("tennis-court", "Tennis Court", 1054, 1052),
   building("swimming-pool", "Swimming Pool", 1027, 1123),
-  building("campus-ground", "Sri Jayewardenepura Campus Ground", 648, 1030),
+  building("campus-ground", "Sri Jayewardenepura Campus Ground", 650, 1020),
 
-  // Named on the campus map but with no photo in Drive: name only, not clickable.
-  landmark("faculty-of-computing", "Faculty of Computing", 1497, 676),
-  landmark("gymnasium", "Gymnasium", 1082, 1083),
+  // No photo in Drive, so name only (not clickable); their stickers are drawn by tools/make-campus-stickers.py.
+  landmark("faculty-of-computing", "Faculty of Computing", 1495, 672),
+  landmark("gymnasium", "Gymnasium", 1098, 1104),
 
   // Hostels: landmarks only (green buildings in the artwork, not clickable).
   hostel("piyarathana-hostel", "Piyarathana Hostel", 503, 1056),
