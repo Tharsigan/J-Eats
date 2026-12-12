@@ -1,17 +1,19 @@
 "use client";
 
+import { CanteenStrip } from "./CanteenStrip";
 import { FoodCard } from "./FoodCard";
+import { GRID, GridSizeToggle, useGridCols } from "./GridSize";
+import { useQuickAdd } from "./useQuickAdd";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { listMenu, listVendors } from "@/lib/api/menu";
 import { useApi } from "@/lib/hooks/useApi";
-import { useCartStore } from "@/lib/stores/cart";
-import { useNotifyStore } from "@/lib/stores/notifications";
+import { useStickyHeaderOffset } from "@/lib/hooks/useStickyHeaderOffset";
 import type { MenuItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, ChevronDown, Clock, MapPin, Search, Store, Users } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 const CATEGORIES = ["All food", "Rice & Curry", "Kottu", "South Indian", "Buns", "Snacks", "Drinks", "Burgers", "Pizza"];
 const QUICK = ["Under Rs. 1,500", "4.5+ stars", "Open now", "In stock"] as const;
@@ -53,15 +55,16 @@ export function ExploreFood({
   initialQuery = "",
   initialCategory = "All food",
   initialCanteen = "",
+  exploreHref = "/explore",
 }: {
   itemHrefBase?: string;
   initialQuery?: string;
   initialCategory?: string;
   initialCanteen?: string;
+  /** This page's own path; each canteen's page is `${exploreHref}/${vendor id}`. */
+  exploreHref?: string;
 }) {
-  const add = useCartStore((s) => s.add);
-  const lines = useCartStore((s) => s.lines);
-  const toast = useNotifyStore((s) => s.push);
+  const quickAdd = useQuickAdd();
   const vendorsApi = useApi(listVendors);
   const vendors = vendorsApi.data;
   const [picked, setPicked] = useState(initialCanteen || ALL);
@@ -69,6 +72,12 @@ export function ExploreFood({
   const [cat, setCat] = useState(CATEGORIES.includes(initialCategory) ? initialCategory : "All food");
   const [quick, setQuick] = useState<Quick[]>([]);
   const [sort, setSort] = useState<SortKey>("popular");
+  const [cols, chooseCols] = useGridCols();
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // The results panel fills the screen below the sticky site header, whichever shell the page is in.
+  useStickyHeaderOffset();
+
 
   const vendorById = useMemo(() => new Map((vendors ?? []).map((v) => [v.id, v])), [vendors]);
   // A canteen from an old link that is no longer listed (retired or unknown) falls back to every canteen.
@@ -129,26 +138,7 @@ export function ExploreFood({
     // Search and filters carry over, so "Dosa" at Suziko becomes "Dosa" at Green Cafe.
     setPicked(id);
     rememberCanteen(id);
-  }
-
-  function quickAdd(m: MenuItem) {
-    const inCart = lines.filter((l) => l.itemId === m.id).reduce((n, l) => n + l.quantity, 0);
-    if (inCart + 1 > Math.min(m.stock, m.maxPerOrder)) {
-      toast("Limit reached", `You already have the maximum ${m.name} in your cart.`, "error");
-      return;
-    }
-    add({
-      itemId: m.id,
-      name: m.name,
-      image: m.image,
-      unitPrice: m.price,
-      quantity: 1,
-      spice: "medium",
-      notes: "",
-      fulfillment: "pickup",
-      slotId: null,
-    });
-    toast("Added to cart", `1 × ${m.name}`);
+    listRef.current?.scrollTo({ top: 0 });
   }
 
   function reset() {
@@ -158,29 +148,40 @@ export function ExploreFood({
     setSort("popular");
   }
 
+  const chip = (on: boolean) =>
+    cn(
+      "h-8 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors",
+      on ? "border-brand bg-brand-soft text-brand" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
+    );
+
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="eyebrow">Your next good bite</p>
-        <h1 className="mt-2 text-[1.875rem] font-bold sm:text-[2.25rem]">Explore Food</h1>
-        <p className="mt-1.5 text-muted">Explore delicious food from your favourite university canteen.</p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+        <div>
+          <p className="eyebrow">Your next good bite</p>
+          <h1 className="mt-1 text-[1.625rem] font-bold sm:text-[2rem]">Explore Food</h1>
+        </div>
+        <p className="text-sm text-muted">Explore delicious food from your favourite university canteen.</p>
       </div>
 
-      {/* Canteen picker */}
+      <CanteenStrip vendors={vendors} hrefBase={exploreHref} />
+
+      <h2 className="sr-only">All food</h2>
+      {/* Canteen picker, search and categories in one compact panel */}
       <section
         aria-labelledby="canteen-picker-label"
-        className="rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow)] sm:p-5"
+        className="space-y-3 rounded-2xl border border-border bg-surface p-3 shadow-[var(--shadow)] sm:p-4"
       >
-        <div className="grid gap-4 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-end">
+        <div className="grid gap-3 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-end">
           <div>
             <label id="canteen-picker-label" htmlFor="canteen-picker" className="flex items-center gap-2 font-display text-sm font-bold">
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-brand">
-                <Store aria-hidden className="h-4 w-4" />
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-soft text-brand">
+                <Store aria-hidden className="h-3.5 w-3.5" />
               </span>
               Select your canteen
             </label>
             {vendorsApi.error && !vendors ? (
-              <div role="alert" className="mt-2.5 flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/5 px-3 py-2.5 text-sm">
+              <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 rounded-xl border border-danger/40 bg-danger/5 px-3 py-2 text-sm">
                 <span className="inline-flex items-center gap-2 text-danger">
                   <AlertTriangle aria-hidden className="h-4 w-4" /> Couldn&apos;t load the canteens.
                 </span>
@@ -189,10 +190,10 @@ export function ExploreFood({
                 </Button>
               </div>
             ) : (
-              <div className="relative mt-2.5">
+              <div className="relative mt-2">
                 <select
                   id="canteen-picker"
-                  className="field !min-h-12 appearance-none !pr-10 text-[15px] font-semibold"
+                  className="field !min-h-11 appearance-none !pr-10 text-[15px] font-semibold"
                   value={vendors ? canteenId : ALL}
                   disabled={!vendors || vendors.length === 0}
                   onChange={(e) => choose(e.target.value)}
@@ -203,7 +204,7 @@ export function ExploreFood({
                   {(vendors ?? []).map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.name}
-                      {v.openNow ? "" : " (closed now)"}
+                      {v.openNow ? ` · ${v.queue} waiting` : " (closed now)"}
                     </option>
                   ))}
                 </select>
@@ -211,92 +212,95 @@ export function ExploreFood({
               </div>
             )}
           </div>
+          <label className="flex h-11 items-center gap-3 rounded-xl border border-border-strong bg-bg-elevated px-3.5 transition-[border-color,box-shadow] focus-within:border-brand focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_20%,transparent)]">
+            <Search aria-hidden className="h-4 w-4 shrink-0 text-muted" />
+            <span className="sr-only">Search food</span>
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={canteen ? `Search ${canteen.name}'s menu` : "Search for meals or canteens"}
+              className="h-full w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-subtle"
+            />
+          </label>
+        </div>
 
-          <div aria-live="polite" className="min-w-0 text-sm">
-            {canteen ? (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                    canteen.openNow ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted",
-                  )}
-                >
-                  <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
-                  {canteen.openNow ? "Open now" : "Closed now"}
-                </span>
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-muted">
-                  <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{canteen.location}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-muted">
-                  <Clock aria-hidden className="h-3.5 w-3.5" />
-                  {canteen.opensAt ? `${canteen.opensAt} – ` : "Until "}
-                  {canteen.closesAt}
-                </span>
-                {canteen.openNow && (
-                  <span className="inline-flex items-center gap-1.5 text-muted">
-                    <Users aria-hidden className="h-3.5 w-3.5" />
-                    {canteen.queue} in the queue
-                  </span>
+        <div aria-live="polite" className="min-w-0 text-xs sm:text-sm">
+          {canteen ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                  canteen.openNow ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted",
                 )}
-              </div>
-            ) : (
+              >
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+                {canteen.openNow ? "Open now" : "Closed now"}
+              </span>
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-muted">
+                <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{canteen.location}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-muted">
+                <Clock aria-hidden className="h-3.5 w-3.5" />
+                {canteen.opensAt ? `${canteen.opensAt} – ` : "Until "}
+                {canteen.closesAt}
+              </span>
+              {canteen.openNow && (
+                <span className="inline-flex items-center gap-1.5 text-muted">
+                  <Users aria-hidden className="h-3.5 w-3.5" />
+                  {canteen.queue} in the queue
+                </span>
+              )}
+            </div>
+          ) : (
+            vendors &&
+            vendors.length > 0 && (
               <p className="text-muted">
-                {vendors && vendors.length > 0
-                  ? `Choose a canteen to see only its menu, prices and availability. Showing food from all ${vendors.length} canteens.`
-                  : vendorsApi.loading
-                    ? "Loading the canteens…"
-                    : ""}
+                Showing food from all {vendors.length} canteens. Choose one to see only its menu, prices and availability.
               </p>
-            )}
-            {missingCanteen && (
-              <p className="mt-1.5 text-xs font-medium text-warn">That canteen isn&apos;t taking orders on J-Eats right now. Showing every canteen.</p>
-            )}
-          </div>
+            )
+          )}
+          {missingCanteen && (
+            <p className="mt-1 text-xs font-medium text-warn">That canteen isn&apos;t taking orders on J-Eats right now. Showing every canteen.</p>
+          )}
+        </div>
+
+        <div role="group" aria-label="Food category" className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
+          {categories.map((c) => {
+            const on = cat === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setCat(c)}
+                className={cn(
+                  "h-8 shrink-0 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
+                  on ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
+                )}
+              >
+                {c}
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      <label className="flex items-center gap-3 rounded-xl border border-border-strong bg-surface px-4 shadow-[var(--shadow)] transition-[border-color,box-shadow] focus-within:border-brand focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_20%,transparent)]">
-        <Search aria-hidden className="h-4 w-4 shrink-0 text-muted" />
-        <span className="sr-only">Search food</span>
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={canteen ? `Search ${canteen.name}'s menu` : "Search for meals or canteens"}
-          className="h-12 w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-subtle"
-        />
-      </label>
-
-      <div role="group" aria-label="Food category" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-        {categories.map((c) => {
-          const on = cat === c;
-          return (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setCat(c)}
-              className={cn(
-                "h-9 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors",
-                on ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
-              )}
-            >
-              {c}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside aria-label="Filters" className="h-fit space-y-4 rounded-2xl border border-border bg-surface p-4 lg:sticky lg:top-32">
-          <div className="flex items-center justify-between">
-            <p className="font-display text-sm font-bold">Filters</p>
-            <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={reset}>
-              Reset
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
+      {/* Results. From tablet width up the list scrolls inside this panel, so the toolbar stays in view. */}
+      <section
+        aria-label="Food"
+        className="rounded-2xl border border-border bg-surface shadow-[var(--shadow)] md:flex md:h-[calc(100dvh-var(--explore-top,7rem)-1.5rem)] md:min-h-[26rem] md:flex-col"
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-3 py-2.5 sm:px-4">
+          <p className="mr-auto text-sm text-muted" aria-live="polite">
+            {loading
+              ? "Loading meals…"
+              : canteen
+                ? `${items.length} of ${scoped.length} meals at ${canteen.name}`
+                : `${items.length} meals · ${openCount} of ${vendors?.length ?? 0} canteens open`}
+          </p>
+          <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-1.5">
             {QUICK.map((t) => {
               const on = quick.includes(t);
               return (
@@ -305,56 +309,24 @@ export function ExploreFood({
                   type="button"
                   aria-pressed={on}
                   onClick={() => setQuick((prev) => (on ? prev.filter((x) => x !== t) : [...prev, t]))}
-                  className={cn(
-                    "h-8 rounded-full border px-3 text-xs font-medium transition-colors",
-                    on ? "border-brand bg-brand-soft text-brand" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
-                  )}
+                  className={chip(on)}
                 >
                   {t}
                 </button>
               );
             })}
+            {filtersOn && (
+              <button type="button" className="h-8 px-2 text-xs font-semibold text-brand hover:underline" onClick={reset}>
+                Reset
+              </button>
+            )}
           </div>
-          {vendors && vendors.length > 0 && (
-            // On phones the canteen picker above already does this, so the long list stays out of the way.
-            <div className="hidden border-t border-border pt-4 text-xs lg:block">
-              <p className="mb-2 font-semibold text-muted">Live queues</p>
-              <ul className="space-y-0.5">
-                {vendors.map((v) => (
-                  <li key={v.id}>
-                    <button
-                      type="button"
-                      onClick={() => choose(v.id)}
-                      aria-pressed={v.id === canteenId}
-                      className={cn(
-                        "flex w-full justify-between gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-surface-2",
-                        v.id === canteenId && "bg-surface-2 font-semibold",
-                      )}
-                    >
-                      <span className="truncate">{v.name}</span>
-                      <span className={cn("num shrink-0 font-medium", !v.openNow ? "text-subtle" : v.queue > 10 ? "text-warn" : "text-brand")}>
-                        {v.openNow ? `${v.queue} waiting` : "closed"}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </aside>
-        <div className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted" aria-live="polite">
-              {loading
-                ? "Loading meals…"
-                : canteen
-                  ? `${items.length} of ${scoped.length} meals at ${canteen.name}`
-                  : `${items.length} meals near your campus · ${openCount} of ${vendors?.length ?? 0} canteens open`}
-            </p>
-            <label className="flex items-center gap-2 text-sm text-muted">
-              Sort
+          <div className="flex items-center gap-2">
+            <GridSizeToggle cols={cols} onChange={chooseCols} />
+            <label className="flex items-center gap-1.5 text-sm text-muted">
+              <span className="sr-only sm:not-sr-only">Sort</span>
               <select
-                className="field !min-h-9 !w-auto !py-1.5 text-sm"
+                className="field !min-h-8 !w-auto !py-1 text-[13px]"
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
               >
@@ -366,8 +338,11 @@ export function ExploreFood({
               </select>
             </label>
           </div>
+        </div>
+
+        <div ref={listRef} className="relative p-3 sm:p-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">
           {canteen && !canteen.openNow && (
-            <p className="mb-4 rounded-xl border border-border bg-surface-2 px-4 py-2.5 text-sm text-muted">
+            <p className="mb-3 rounded-xl border border-border bg-surface-2 px-4 py-2 text-sm text-muted">
               {canteen.name} is closed right now{canteen.opensAt ? ` and opens at ${canteen.opensAt}` : ""}. You can still browse its menu.
             </p>
           )}
@@ -380,7 +355,7 @@ export function ExploreFood({
               </Button>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={cn("grid gap-3", GRID[cols])}>
               {items.map((m) => (
                 <FoodCard
                   key={m.id}
@@ -388,9 +363,10 @@ export function ExploreFood({
                   href={`${itemHrefBase}/${m.id}`}
                   vendorName={vendorById.get(m.vendorId)?.name}
                   onAdd={() => quickAdd(m)}
+                  compact={cols >= 4}
                 />
               ))}
-              {loading && Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-80 rounded-2xl" />)}
+              {loading && Array.from({ length: cols * 2 }).map((_, i) => <div key={i} className="skeleton h-64 rounded-2xl" />)}
             </div>
           )}
           {!loading && !menuApi.error && items.length === 0 && (
@@ -420,8 +396,8 @@ export function ExploreFood({
               )}
             </div>
           )}
-          {favourite && (
-            <Card tone="muted" className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          {favourite && !loading && (
+            <Card tone="muted" className="mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
               <p className="text-sm">
                 {canteen
                   ? `Not sure what to order at ${canteen.name}? Try the ${favourite.name}.`
@@ -433,7 +409,7 @@ export function ExploreFood({
             </Card>
           )}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
