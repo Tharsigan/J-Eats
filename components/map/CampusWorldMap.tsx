@@ -2,7 +2,7 @@
 
 import { CATEGORY_COLOR, MAP_HEIGHT, MAP_IMAGE, MAP_WIDTH, type CampusPlace } from "@/lib/campus-map/places";
 import { cn } from "@/lib/utils";
-import { Building2, Home, Maximize2, Minus, Plus, Utensils } from "lucide-react";
+import { Building2, Home, Maximize2, Minus, Plus, Tag, Tags, Utensils } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -59,6 +59,7 @@ export function CampusWorldMap({
   const [view, setView] = useState<View>(FIT);
   const [animate, setAnimate] = useState(false);
   const [hoverId, setHoverId] = useState<string>();
+  const [namesHidden, setNamesHidden] = useState(false);
   const started = useRef(false);
   const viewRef = useRef(view);
   const sizeRef = useRef(size);
@@ -226,7 +227,7 @@ export function CampusWorldMap({
     const priority = (p: CampusPlace) => (p.id === selectedId ? 0 : p.category === "canteen" ? 1 : p.category === "hostel" ? 2 : 3);
     const hit = (b: { x0: number; y0: number; x1: number; y1: number }) => boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
     for (const p of [...places].sort((a, b) => priority(a) - priority(b))) {
-      if (p.category === "building" && !showBuildingLabels && p.id !== selectedId) {
+      if (namesHidden || (p.category === "building" && !showBuildingLabels && p.id !== selectedId)) {
         placement.set(p.id, "hidden");
         continue;
       }
@@ -298,6 +299,7 @@ export function CampusWorldMap({
               active={p.id === selectedId}
               hovered={p.id === hoverId}
               labelAt={placement.get(p.id) ?? "hidden"}
+              bare={namesHidden}
               onHover={setHoverId}
               onSelect={() => {
                 if (suppressClick.current) return;
@@ -311,6 +313,9 @@ export function CampusWorldMap({
       <Legend />
 
       <div className="absolute bottom-3 right-3 z-20 flex flex-col overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-[var(--shadow-raised)] backdrop-blur" onPointerDown={(e) => e.stopPropagation()}>
+        <MapButton label={namesHidden ? "Show place names" : "Hide place names"} onClick={() => setNamesHidden((v) => !v)} pressed={namesHidden}>
+          {namesHidden ? <Tag className="h-4 w-4" /> : <Tags className="h-4 w-4" />}
+        </MapButton>
         <MapButton label="Zoom in" onClick={() => zoomAt(1.6)} disabled={view.zoom >= MAX_ZOOM}>
           <Plus className="h-4 w-4" />
         </MapButton>
@@ -340,6 +345,7 @@ function Marker({
   active,
   hovered,
   labelAt,
+  bare = false,
   onHover,
   onSelect,
 }: {
@@ -351,6 +357,8 @@ function Marker({
   active: boolean;
   hovered: boolean;
   labelAt: "below" | "above" | "hidden";
+  /** Names switched off: no labels or dots, only the click area (hover still names the place). */
+  bare?: boolean;
   onHover: (id?: string) => void;
   onSelect: () => void;
 }) {
@@ -433,7 +441,7 @@ function Marker({
         >
           {label}
         </span>
-        {!showLabel && !lifted && (
+        {!showLabel && !lifted && !bare && (
           <span
             className={cn(
               "absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white text-white",
@@ -467,7 +475,19 @@ function Legend() {
   );
 }
 
-function MapButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+function MapButton({
+  label,
+  onClick,
+  disabled,
+  pressed,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -475,7 +495,11 @@ function MapButton({ label, onClick, disabled, children }: { label: string; onCl
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="grid h-10 w-10 place-items-center border-b border-border text-text transition-colors last:border-b-0 hover:bg-surface-2 disabled:opacity-35"
+      aria-pressed={pressed}
+      className={cn(
+        "grid h-10 w-10 place-items-center border-b border-border text-text transition-colors last:border-b-0 hover:bg-surface-2 disabled:opacity-35",
+        pressed && "bg-brand-soft text-brand",
+      )}
     >
       {children}
     </button>
