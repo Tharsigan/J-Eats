@@ -6,6 +6,13 @@ const ROLES: Role[] = ["customer", "courier", "cafeteria", "admin"];
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // The old customer dashboard was removed: "/" is the one Home page for customers.
+  if (pathname === "/customer" || pathname === "/customer/") {
+    const url = req.nextUrl.clone();
+    url.pathname = "/";
+    return NextResponse.redirect(url);
+  }
   const roleCookie = req.cookies.get(AUTH_COOKIE)?.value as Role | undefined;
   const role = ROLES.includes(roleCookie as Role) ? (roleCookie as Role) : null;
   const verified = (req.cookies.get(VERIFIED_COOKIE)?.value || "approved") as VerificationStatus | "";

@@ -1,6 +1,5 @@
 "use client";
 
-import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -20,6 +19,9 @@ export default function EarningsPage() {
   const txns = wallet?.txns ?? [];
   const pending = stats?.pendingPayout ?? 0;
   const available = Math.max(0, (wallet?.balance ?? 0) - pending);
+  // Fees customers paid in cash go straight to the rider, so they never reach the J Eats wallet.
+  const cashJobs = (stats?.history ?? []).filter((j) => j.status === "delivered" && j.cashFee);
+  const cashTotal = cashJobs.reduce((n, j) => n + (j.payout ?? 0), 0);
 
   return (
     <div className="space-y-6">
@@ -30,7 +32,7 @@ export default function EarningsPage() {
         <StatCard
           label="Available to withdraw"
           value={formatRs(available)}
-          hint={pending ? `${formatRs(pending)} waiting for approval` : "Weekly settlement · demo"}
+          hint={pending ? `${formatRs(pending)} waiting for approval` : anyLive() ? "Paid to your bank after admin approval" : "Simulated payout in the demo"}
         />
       </div>
       {perf && (
@@ -80,7 +82,22 @@ export default function EarningsPage() {
         {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
         {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       </div>
-      {txns.length === 0 && <Card className="text-sm text-muted">No earnings yet. Complete a delivery to get paid.</Card>}
+      {cashJobs.length > 0 && (
+        <Card className="text-sm">
+          <p className="font-semibold">
+            {formatRs(cashTotal)} collected in cash · {cashJobs.length} recent deliver{cashJobs.length > 1 ? "ies" : "y"}
+          </p>
+          <p className="mt-1 text-muted">
+            Customers pay these delivery fees to you in cash at the handover, so they count in your earnings above but are not in your J Eats wallet and
+            can&apos;t be withdrawn here. If a customer didn&apos;t pay, report it from Delivery Jobs → Completed within 24 hours.
+          </p>
+        </Card>
+      )}
+      {txns.length === 0 && (
+        <Card className="text-sm text-muted">
+          {cashJobs.length ? "No payments into your J Eats wallet yet." : "No earnings yet. Complete a delivery to get paid."}
+        </Card>
+      )}
       {txns.map((t) => (
         <Card key={t.id} className="flex flex-wrap justify-between gap-2 py-3">
           <span>
@@ -92,7 +109,6 @@ export default function EarningsPage() {
           </span>
         </Card>
       ))}
-      <NotificationPreferencesCard />
     </div>
   );
 }

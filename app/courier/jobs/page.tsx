@@ -8,6 +8,8 @@ import { acceptJob, declineJob, getOnline, listJobs, reportUnpaidFee } from "@/l
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
 import { formatRs, timeAgo } from "@/lib/utils";
+import { isLive } from "@/lib/api/client";
+import { jobDistanceText } from "@/lib/api/tracking";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -67,13 +69,19 @@ export default function JobsPage() {
         <Card key={j.id} className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Badge tone={j.status === "open" ? "soft" : j.status === "delivered" ? "brand" : j.status === "cancelled" ? "danger" : "warn"}>
-              {j.status === "picked" ? "out for delivery" : j.status}
+              {j.status === "picked"
+                ? "out for delivery"
+                : j.status === "open"
+                  ? j.order?.status === "ready"
+                    ? "ready for pickup"
+                    : "being prepared"
+                  : j.status}
             </Badge>
             <p className="mt-2 font-semibold">
               {j.orderId ?? j.id} · {j.from} → {j.to}
             </p>
             <p className="text-sm text-muted">
-              {j.distanceM} m · {j.items} item(s) · {timeAgo(j.completedAt ?? j.createdAt)}
+              {jobDistanceText(j.distanceM, isLive("courier"))} · {j.items} item(s) · {timeAgo(j.completedAt ?? j.createdAt)}
             </p>
           </div>
           <div className="text-right">

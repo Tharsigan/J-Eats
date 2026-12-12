@@ -8,8 +8,10 @@ import {
   ClipboardCheck,
   ClipboardList,
   HandCoins,
+  House,
   TriangleAlert,
   LayoutGrid,
+  Map as MapIcon,
   MapPin,
   RotateCcw,
   ScrollText,
@@ -38,7 +40,7 @@ export type NavItem = {
 
 export const NAV: Record<Role, NavItem[]> = {
   customer: [
-    { href: "/customer", label: "Dashboard", icon: LayoutGrid, tab: true },
+    { href: "/", label: "Home", icon: House, tab: true },
     { href: "/customer/explore", label: "Explore Food", icon: UtensilsCrossed, tab: true, short: "Explore" },
     { href: "/customer/orders", label: "My Orders", icon: ClipboardList, tab: true, short: "Orders" },
     { href: "/customer/pre-orders", label: "Pre-Orders", icon: ShoppingBag },
@@ -51,7 +53,9 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/courier", label: "Dashboard", icon: LayoutGrid, tab: true, short: "Today" },
     { href: "/courier/jobs", label: "Delivery Jobs", icon: Bike, tab: true, short: "Jobs" },
     { href: "/courier/navigate", label: "Active Delivery", icon: MapPin, tab: true, short: "Active" },
-    { href: "/courier/earnings", label: "Earnings", icon: Wallet, tab: true },
+    { href: "/courier/map", label: "Campus Map", icon: MapIcon, tab: true, short: "Map" },
+    { href: "/courier/earnings", label: "Earnings", icon: Wallet },
+    { href: "/courier/profile", label: "Profile", icon: UserRound },
   ],
   cafeteria: [
     { href: "/cafeteria", label: "Dashboard", icon: LayoutGrid, group: "Service" },

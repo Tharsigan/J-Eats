@@ -38,8 +38,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
   const mounted = useMounted();
   const count = mounted ? cartCount(lines) : 0;
   const layout = role === "customer" || role === "courier" ? "top" : "sidebar";
-  // The customer logo goes to the public Home page ("/"), like every other J Eats logo;
-  // the customer dashboard stays one tap away under "Dashboard".
+  // The customer logo goes to the public Home page ("/"), like every other J Eats logo.
   const logoHref = role === "customer" ? "/" : `/${role}`;
   const logoLabel = role === "customer" ? "J Eats home" : `J Eats ${meta.crumb} home`;
 
@@ -93,7 +92,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
         initials={initials}
         name={name}
         account={meta.account}
-        profileHref={role === "customer" || role === "cafeteria" ? `/${role}/profile` : undefined}
+        profileHref={role === "customer" || role === "courier" || role === "cafeteria" ? `/${role}/profile` : undefined}
         onSignOut={() => void signOut()}
       />
     </div>

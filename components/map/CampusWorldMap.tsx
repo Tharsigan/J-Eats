@@ -17,6 +17,9 @@ const FIT: View = { zoom: 1, cx: 0.5, cy: 0.5 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 /** The campus on the artwork (px). */
+/** Zoom used when the map moves to a selected place (`focusSelected`). */
+const FOCUS_ZOOM = 2.2;
+
 const CAMPUS = { x0: 60, y0: 120, x1: 3640, y1: 2240 };
 
 /** On portrait screens the campus is too wide to fit legibly: start on the canteen-dense east side. */
@@ -60,6 +63,7 @@ export function CampusWorldMap({
   selectedId,
   onSelect,
   preview = false,
+  focusSelected = false,
   children,
 }: {
   places: CampusPlace[];
@@ -70,6 +74,8 @@ export function CampusWorldMap({
    * page scrolls over it. The caller puts its own link on top.
    */
   preview?: boolean;
+  /** Move to (and zoom in on) the selected place whenever it changes, e.g. a rider's pickup. */
+  focusSelected?: boolean;
   /** Overlays inside the map frame (the info panel). */
   children?: React.ReactNode;
 }) {
@@ -125,6 +131,26 @@ export function CampusWorldMap({
     ro.observe(el);
     return () => ro.disconnect();
   }, [clampView, preview]);
+
+  // Centre the selected place once the frame has a size, and again whenever the selection changes
+  // (adjusting state while rendering, as React recommends, rather than in an effect).
+  const focusTarget = focusSelected && size.w > 0 && size.h > 0 ? places.find((p) => p.id === selectedId) : undefined;
+  const [focusedId, setFocusedId] = useState<string>();
+  if (focusTarget && focusTarget.id !== focusedId) {
+    setFocusedId(focusTarget.id);
+    const f = Math.min(size.w / MAP_WIDTH, size.h / MAP_HEIGHT) || 1;
+    const zoom = clamp(Math.max(view.zoom, FOCUS_ZOOM), MIN_ZOOM, MAX_ZOOM);
+    const halfW = size.w / (2 * MAP_WIDTH * f * zoom);
+    const halfH = size.h / (2 * MAP_HEIGHT * f * zoom);
+    setAnimate(true);
+    setView({
+      zoom,
+      cx: halfW >= 0.5 ? 0.5 : clamp(focusTarget.x, halfW, 1 - halfW),
+      cy: halfH >= 0.5 ? 0.5 : clamp(focusTarget.y, halfH, 1 - halfH),
+    });
+  } else if (!focusTarget && focusedId && focusSelected && !selectedId) {
+    setFocusedId(undefined);
+  }
 
   /** Zoom by `factor` keeping the map point under (px, py) (frame coordinates) still. */
   const zoomAt = useCallback(

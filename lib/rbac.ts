@@ -1,7 +1,8 @@
 import type { Role, VerificationStatus } from "./types";
 
 export const ROLE_HOME: Record<Role, string> = {
-  customer: "/customer",
+  // Customers start on the public Home page; the old /customer dashboard was removed.
+  customer: "/",
   courier: "/courier",
   cafeteria: "/cafeteria",
   admin: "/admin",

@@ -30,6 +30,24 @@ proposal is documented. Those changes are listed under
   foods without their own photo get a close bundled one (bun, kottu, rice) instead of a salad bowl.
 - `GET /api/cafeteria/menu` also returns `lowStockThreshold`, `dailyOpeningStock` and `autoHidden`.
 
+### Added (rider account, 12 Dec 2026)
+- **Rider campus map** (`/courier/map`, "Map" in the rider tab bar): the same illustrated map and ten canteens
+  customers see, with each canteen's hours, queue and how many open jobs it has, and "Show pickup" /
+  "Show drop-off" for the active delivery. A canteen list under the map.
+- **Campus map on the active delivery**, opened on the pickup canteen and moving to the drop-off after pickup.
+  Works with or without live GPS; the old schematic route is gone.
+- **Rider profile** (`/courier/profile`, also from the account menu): name, delivery mobile, password,
+  notifications, delivery rating.
+- Rider dashboard shows a campus map preview and how many canteens are open.
+
+### Fixed (rider account)
+- Earnings explains fees customers paid in cash (counted in earnings, not in the wallet) instead of
+  "No earnings yet" next to a non-zero total.
+- Delivery Jobs shows real distances ("Distance not known yet" instead of "0 m") and whether an open job is
+  being prepared or ready.
+- Out-of-date copy: "Live GPS matching is not connected", made-up walking directions, "Weekly settlement · demo"
+  on the real server.
+
 ### Added (live delivery tracking, Phases 2–6, 12 Dec 2026)
 - **Live rider location on campus.** Riders can share their GPS while a delivery is theirs (optional,
   with a consent notice, pause and stop). Customers see the rider on a live map with the route along

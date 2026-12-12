@@ -71,7 +71,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               )}
             </Link>
             {user ? (
-              <Link href={ROLE_HOME[user.role]} className={buttonClass({ size: "sm" })}>
+              <Link href={user.role === "customer" ? "/customer/orders" : ROLE_HOME[user.role]} className={buttonClass({ size: "sm" })}>
                 <BriefcaseBusiness aria-hidden className="h-4 w-4" />
                 Workspace
               </Link>
