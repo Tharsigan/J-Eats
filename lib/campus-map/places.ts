@@ -130,6 +130,11 @@ export const CAMPUS_PLACES: CampusPlace[] = [
   hostel("darmapala-hostel", "Darmapala Girls Hostel", 1190, 1126),
 ];
 
+/** The real photo of a canteen, by J-Eats vendor id (undefined when Drive has none). */
+export function canteenPhoto(vendorId: string): string | undefined {
+  return CAMPUS_PLACES.find((p) => p.category === "canteen" && p.vendorId === vendorId)?.photo;
+}
+
 export const CATEGORY_COLOR: Record<PlaceCategory, string> = {
   canteen: "#F59E0B",
   building: "#3B82F6",

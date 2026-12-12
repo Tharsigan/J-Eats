@@ -1,5 +1,6 @@
 "use client";
 
+import { canteenPhoto } from "@/lib/campus-map/places";
 import { MarketingShell } from "@/components/layout/MarketingShell";
 import { FoodCard } from "@/components/food/FoodCard";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -69,10 +70,12 @@ export default function Home() {
     });
     toast("Added to cart", `1 × ${m.name}`);
   };
-  // A real dish from each cafeteria's own menu stands in for its photo. Several canteens share
-  // a menu, so each tile takes the first of its dishes whose photo no earlier tile used.
+  // Each canteen tile shows the real photo of that canteen (the same Drive photos as the campus map).
+  // A canteen with no photo yet falls back to a dish from its own menu.
   const usedPhotos = new Set<string>();
   const vendorPhoto = (vendorId: string) => {
+    const real = canteenPhoto(vendorId);
+    if (real) return real;
     const own = menu.filter((m) => m.vendorId === vendorId);
     const pick =
       own.find((m) => m.available && m.image.startsWith("/") && !usedPhotos.has(m.image)) ??
