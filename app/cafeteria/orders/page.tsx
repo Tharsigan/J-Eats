@@ -15,13 +15,15 @@ import {
 } from "@/lib/api/cafeteria";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
+import { slotLabel } from "@/lib/api/menu";
 import { formatRs, formatWhen, timeAgo } from "@/lib/utils";
 import { useState } from "react";
 
-const TABS: { id: string; label: string; statuses: OrderStatus[] }[] = [
+const TABS: { id: string; label: string; statuses: OrderStatus[]; preOrder?: boolean }[] = [
   { id: "new", label: "New", statuses: ["placed"] },
   { id: "kitchen", label: "In kitchen", statuses: ["accepted", "preparing"] },
   { id: "ready", label: "Ready / out", statuses: ["ready", "out_for_delivery"] },
+  { id: "later", label: "Pre-orders", statuses: ["placed", "accepted", "preparing", "ready"], preOrder: true },
   { id: "done", label: "Completed", statuses: ["delivered"] },
   { id: "cancelled", label: "Cancelled", statuses: ["cancelled"] },
   { id: "all", label: "All", statuses: [] },
@@ -34,6 +36,31 @@ function prepWaitLabel(o: Order): string | null {
   if (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()) return null;
   const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   return `${time}, ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+}
+
+/** "12:30" → "12:30 PM"; anything else (e.g. "ASAP") as it is. */
+function slotText(slot?: string | null) {
+  return slot && /^\d{1,2}:\d{2}$/.test(slot) ? slotLabel(slot) : (slot ?? "ASAP");
+}
+
+/** Spice and notes the kitchen must act on: medium is the default, so it isn't repeated on every line. */
+function lineNotes(o: Order) {
+  return (o.lines ?? [])
+    .filter((l) => (l.spice && l.spice !== "medium") || l.notes)
+    .map((l) => `${l.name}: ${[l.spice && l.spice !== "medium" ? `${l.spice} spice` : "", l.notes ? `“${l.notes}”` : ""].filter(Boolean).join(" · ")}`);
+}
+
+function inTab(o: Order, t: (typeof TABS)[number]) {
+  if (t.preOrder) return Boolean(o.preOrder) && t.statuses.includes(o.status);
+  return !t.statuses.length || t.statuses.includes(o.status);
+}
+
+function matches(o: Order, needle: string) {
+  if (!needle) return true;
+  const hay = [o.id, o.customerName, o.pickupToken ? `#${o.pickupToken}` : "", String(o.pickupToken ?? ""), ...o.items.map((i) => i.name)]
+    .join(" ")
+    .toLowerCase();
+  return hay.includes(needle);
 }
 
 function primaryAction(o: Order): string | null {
@@ -89,11 +116,13 @@ export default function CafeteriaOrdersPage() {
   const [tab, setTab] = useState("new");
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState("Item sold out");
+  const [q, setQ] = useState("");
   const { busy, error, message, run } = useAction();
 
   const orders = data ?? [];
   const current = TABS.find((t) => t.id === tab)!;
-  const rows = current.statuses.length ? orders.filter((o) => current.statuses.includes(o.status)) : orders;
+  const needle = q.trim().toLowerCase();
+  const rows = orders.filter((o) => inTab(o, current) && matches(o, needle));
 
   return (
     <div className="space-y-4">
@@ -103,9 +132,17 @@ export default function CafeteriaOrdersPage() {
         subtitle="Accept, prepare and hand over orders. Customers and riders are notified at each step."
       />
       <RidersArriving />
+      <input
+        className="field max-w-sm"
+        type="search"
+        placeholder="Find an order: number, pickup #, customer or food"
+        aria-label="Find an order"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
       <div className="flex flex-wrap gap-2">
         {TABS.map((t) => {
-          const n = t.statuses.length ? orders.filter((o) => t.statuses.includes(o.status)).length : orders.length;
+          const n = orders.filter((o) => inTab(o, t)).length;
           return (
             <Button key={t.id} size="sm" variant={tab === t.id ? "soft" : "outline"} onClick={() => setTab(t.id)}>
               {t.label} · {n}
@@ -116,7 +153,9 @@ export default function CafeteriaOrdersPage() {
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
       {loading && !data && <Card className="text-sm text-muted">Loading tickets…</Card>}
-      {!loading && rows.length === 0 && <Card className="text-sm text-muted">No orders in this lane.</Card>}
+      {!loading && rows.length === 0 && (
+        <Card className="text-sm text-muted">{needle ? "No orders match your search in this lane." : "No orders in this lane."}</Card>
+      )}
       {rows.map((o) => {
         const action = primaryAction(o);
         const waitUntil = prepWaitLabel(o);
@@ -137,16 +176,12 @@ export default function CafeteriaOrdersPage() {
                       ? ""
                       : o.paymentStatus === "pending" ? " (collect cash)" : ""}
                 </p>
-                <p className="text-xs text-muted capitalize">
-                  {o.fulfillment}
-                  {o.fulfillment === "delivery" ? ` → ${o.destination}` : ""} · {o.preOrder ? `for ${o.scheduledFor} ` : ""}
-                  slot {o.slot ?? "ASAP"} · placed {formatWhen(o.createdAt, o.placedAt)} ({timeAgo(o.createdAt)})
+                <p className="text-xs text-muted">
+                  {o.fulfillment === "delivery" ? `Delivery → ${o.destination}` : "Pickup at your counter"} ·{" "}
+                  {o.preOrder ? `pre-order for ${o.scheduledFor}, ` : ""}
+                  slot {slotText(o.slot)} · placed {formatWhen(o.createdAt, o.placedAt)} ({timeAgo(o.createdAt).toLowerCase()})
                 </p>
-                {o.lines?.some((l) => l.spice || l.notes) && (
-                  <p className="text-xs text-muted">
-                    {o.lines.map((l) => `${l.name}: ${l.spice ?? "medium"} spice${l.notes ? ` · “${l.notes}”` : ""}`).join(" | ")}
-                  </p>
-                )}
+                {lineNotes(o).length > 0 && <p className="text-xs font-semibold text-warn">{lineNotes(o).join(" | ")}</p>}
                 {o.notes && <p className="text-xs font-semibold">Note: {o.notes}</p>}
                 {o.cancelReason && <p className="text-xs text-danger">Cancelled: {o.cancelReason}</p>}
                 {(o.settlement?.cafeteriaKept ?? 0) > 0 && (
@@ -183,6 +218,11 @@ export default function CafeteriaOrdersPage() {
                 </Button>
               )}
               {waitUntil && <span className="text-sm text-muted">Pre-order · start preparing from {waitUntil}</span>}
+              {o.status === "ready" && o.fulfillment === "pickup" && (
+                <span className="text-sm text-muted">
+                  {o.pickupToken ? `Hand it over when the customer shows pickup number #${o.pickupToken}.` : "Hand it over at the counter."}
+                </span>
+              )}
               {o.status === "ready" && o.fulfillment === "delivery" && (
                 <span className="text-sm text-muted">{o.courierName ? `Rider ${o.courierName} is on the way` : "Waiting for a rider to accept…"}</span>
               )}
@@ -190,7 +230,12 @@ export default function CafeteriaOrdersPage() {
               {["placed", "accepted", "preparing"].includes(o.status) &&
                 (rejecting === o.id ? (
                   <span className="flex flex-wrap items-center gap-2">
-                    <input className="field h-9 w-56" value={reason} onChange={(e) => setReason(e.target.value)} />
+                    <input
+                      className="field h-9 w-56"
+                      value={reason}
+                      aria-label={`Reason for rejecting ${o.id}`}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
                     <Button
                       size="sm"
                       variant="danger"

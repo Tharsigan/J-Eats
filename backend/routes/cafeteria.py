@@ -113,7 +113,9 @@ def my_menu():
         return _no_vendor()
     fee = settings()["delivery_fee"]
     rows = diet.attach(query, query("SELECT * FROM menu_items WHERE vendor_id = %s ORDER BY name", (vid,)))
-    return jsonify([menu_item_json(r, fee) for r in rows])
+    # The kitchen also sees its own stock settings (customers never do).
+    return jsonify([{**menu_item_json(r, fee), "lowStockThreshold": r["low_stock_threshold"],
+                     "dailyOpeningStock": r["daily_opening_stock"], "autoHidden": bool(r["auto_hidden"])} for r in rows])
 
 
 @bp.get("/cafeteria/inventory")

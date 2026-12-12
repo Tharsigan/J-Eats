@@ -19,6 +19,26 @@ proposal is documented. Those changes are listed under
   customer position, so live rider tracking still needs the J Eats server. The schematic `CampusRoute`
   component is removed; the illustrated campus map is unchanged.
 
+### Fixed and added (cafeteria account, 12 Dec 2026)
+- **Menu Management:** "Edit details" for name, category, description, price, max per order, prep time,
+  allergens, low-stock alert level and morning opening stock (the API already accepted these; the page
+  didn't offer them). "Stock history" per item (sales, restocks, waste, cancellations). Filters for low
+  stock, sold out and hidden; items hidden automatically while sold out say so. The stock buttons stay
+  together on phones.
+- **Orders:** search by order number, pickup number, customer or food; a Pre-orders lane; spice is only
+  shown when it isn't the default medium; 12-hour slot times; ready pickups say which pickup number to
+  check before handing over.
+- **New Profile page** (counter location, operator name and contact number, password, notification
+  settings) and **Reviews page** (every review of the cafeteria's food, filters, per-item averages), in the
+  sidebar and the account menu.
+- **Dashboard:** stock alerts list only items at or below their own alert level (not just the four lowest);
+  link to all reviews. Notification settings moved to Profile.
+- **Analytics:** "Queue cleared" now broadcasts 0 (it only moved the slider); no "busiest hour 08:00"
+  without orders; the peak-hour charts cover 6 AM to 8 PM (a cafeteria's whole possible day), not 8 AM to 5 PM.
+- **`demo_canteens.py`** no longer crashes after setup ("Working outside of application context"), and
+  foods without their own photo get a close bundled one (bun, kottu, rice) instead of a salad bowl.
+- `GET /api/cafeteria/menu` also returns `lowStockThreshold`, `dailyOpeningStock` and `autoHidden`.
+
 ### Added (rider account, 12 Dec 2026)
 - **Rider campus map** (`/courier/map`, "Map" in the rider tab bar): the same illustrated map and ten canteens
   customers see, with each canteen's hours, queue and how many open jobs it has, and "Show pickup" /

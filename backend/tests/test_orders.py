@@ -240,7 +240,21 @@ def test_vendor_stats(client, customer_headers, caf):
     place(client, customer_headers, [line("m_kottu")])
     s = client.get("/api/cafeteria/stats?range=today", headers=caf).get_json()
     assert s["total"] == 1 and s["sales"] == 1100 and s["active"] == 3
-    assert s["bestsellers"][0]["itemId"] == "m_kottu" and len(s["byHour"]) == 10 and len(s["byDay"]) == 7
+    assert s["bestsellers"][0]["itemId"] == "m_kottu" and len(s["byDay"]) == 7
+    # A cafeteria's chart covers its whole possible day, 6:00 AM to 8:00 PM (the admin charts stay 08-17).
+    assert [h["hour"] for h in s["byHour"]] == [f"{h:02d}" for h in range(6, 20)]
     assert sum(d["v"] for d in s["byDay"]) == 1100
     month = client.get("/api/cafeteria/stats?range=month", headers=caf).get_json()
     assert month["total"] >= 1
+
+
+def test_cafeteria_menu_includes_stock_settings(client, caf):
+    """Menu Management edits the low-stock alert and morning opening stock, so it needs to read them."""
+    item = client.get("/api/cafeteria/menu", headers=caf).get_json()[0]
+    assert {"lowStockThreshold", "dailyOpeningStock", "autoHidden"} <= set(item)
+    res = client.patch(f"/api/cafeteria/inventory/{item['id']}", headers=caf,
+                       json={"lowStockThreshold": 7, "dailyOpeningStock": 25, "description": "New words", "maxPerOrder": 3})
+    assert res.status_code == 200, res.get_json()
+    again = next(m for m in client.get("/api/cafeteria/menu", headers=caf).get_json() if m["id"] == item["id"])
+    assert again["lowStockThreshold"] == 7 and again["dailyOpeningStock"] == 25
+    assert again["description"] == "New words" and again["maxPerOrder"] == 3

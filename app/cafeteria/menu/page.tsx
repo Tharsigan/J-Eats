@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { checkImageFile, IMAGE_ACCEPT, imageFileToDataUrl } from "@/lib/image";
-import { createMenuItem, deleteMenuItem, listMyMenu, patchInventory, type NewMenuItem } from "@/lib/api/cafeteria";
+import { createMenuItem, deleteMenuItem, listMyMenu, listStockHistory, lowStockAt, patchInventory, type NewMenuItem } from "@/lib/api/cafeteria";
+import { isLive } from "@/lib/api/client";
 import { listDietaryTags } from "@/lib/api/customer";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { DietaryTag, MenuItem } from "@/lib/types";
-import { formatRs } from "@/lib/utils";
+import { formatRs, timeAgo } from "@/lib/utils";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
@@ -52,13 +53,179 @@ function DietTagPicker({ options, value, onChange }: { options: DietaryTag[]; va
   );
 }
 
+const REASON_LABEL: Record<string, string> = {
+  sale: "Sold",
+  cancel: "Order cancelled, back in stock",
+  restock: "Restocked",
+  adjustment: "Adjusted by hand",
+  opening: "Morning opening stock",
+  waste: "Thrown away (waste)",
+};
+
+/** The last stock changes of one item: sales, restocks, waste and cancellations. */
+function StockHistory({ itemId }: { itemId: string }) {
+  const { data, loading, error } = useApi(() => listStockHistory(itemId, 15), [itemId]);
+  if (!isLive("cafeteria")) return <p className="text-sm text-muted">Stock history needs the J Eats server (the browser demo keeps none).</p>;
+  if (loading && !data) return <p className="text-sm text-muted">Loading stock history…</p>;
+  if (error) return <p className="text-sm text-danger">{error}</p>;
+  if (!data?.length) return <p className="text-sm text-muted">No stock changes yet.</p>;
+  return (
+    <ul className="space-y-1 text-sm">
+      {data.map((m) => (
+        <li key={m.id} className="flex flex-wrap justify-between gap-2">
+          <span>
+            <span className={m.change < 0 ? "font-semibold text-danger" : "font-semibold text-brand"}>
+              {m.change > 0 ? "+" : ""}
+              {m.change}
+            </span>{" "}
+            · {REASON_LABEL[m.reason] ?? m.reason.replaceAll("_", " ")}
+            {m.orderId ? ` · ${m.orderId}` : ""}
+            {m.actorName ? ` · ${m.actorName}` : ""}
+          </span>
+          <span className="text-muted">
+            {m.stockAfter} left · {timeAgo(m.at)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Draft = {
+  name: string;
+  category: string;
+  description: string;
+  price: string;
+  maxPerOrder: string;
+  prepMin: string;
+  prepMax: string;
+  allergens: string;
+  lowStockThreshold: string;
+  dailyOpeningStock: string;
+};
+
+function draftOf(item: MenuItem): Draft {
+  return {
+    name: item.name,
+    category: item.category,
+    description: item.description ?? "",
+    price: String(item.price),
+    maxPerOrder: String(item.maxPerOrder ?? 5),
+    prepMin: String(item.prepMinutes?.[0] ?? 10),
+    prepMax: String(item.prepMinutes?.[1] ?? 15),
+    allergens: item.allergens ?? "",
+    lowStockThreshold: String(lowStockAt(item)),
+    dailyOpeningStock: item.dailyOpeningStock == null ? "" : String(item.dailyOpeningStock),
+  };
+}
+
+/** Everything about a menu item that customers see on its card, plus the kitchen's stock settings. */
+function EditDetails({ item, onDone }: { item: MenuItem; onDone: () => void }) {
+  const [d, setD] = useState<Draft>(() => draftOf(item));
+  const { busy, error, run } = useAction();
+  const f = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setD((x) => ({ ...x, [k]: e.target.value }));
+  const categories = CATEGORIES.includes(item.category) ? CATEGORIES : [item.category, ...CATEGORIES];
+
+  async function save() {
+    const prepMin = Number(d.prepMin);
+    const prepMax = Math.max(prepMin, Number(d.prepMax));
+    const patch: Partial<MenuItem> = {
+      name: d.name.trim(),
+      category: d.category,
+      description: d.description.trim(),
+      price: Number(d.price),
+      maxPerOrder: Number(d.maxPerOrder),
+      prepMinutes: [prepMin, prepMax],
+      allergens: d.allergens.trim(),
+      lowStockThreshold: Number(d.lowStockThreshold),
+      dailyOpeningStock: d.dailyOpeningStock.trim() === "" ? null : Number(d.dailyOpeningStock),
+    };
+    if (!patch.name) throw new Error("Give the item a name.");
+    if (!(Number(patch.price) > 0)) throw new Error("Price must be greater than zero.");
+    if (!(prepMin >= 1)) throw new Error("Prep time must be at least 1 minute.");
+    return patchInventory(item.id, patch);
+  }
+
+  return (
+    <form
+      className="grid w-full gap-3 border-t border-border pt-3 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run("save", save).then((r) => r && onDone());
+      }}
+    >
+      <p className="text-sm font-semibold sm:col-span-2">Edit {item.name}</p>
+      <label className="text-sm font-semibold">
+        Name
+        <input className="field mt-1" required maxLength={120} value={d.name} onChange={f("name")} />
+      </label>
+      <label className="text-sm font-semibold">
+        Category
+        <select className="field mt-1" value={d.category} onChange={f("category")}>
+          {categories.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm font-semibold sm:col-span-2">
+        Description
+        <textarea className="field mt-1 min-h-20" value={d.description} onChange={f("description")} />
+      </label>
+      <label className="text-sm font-semibold">
+        Price (Rs.)
+        <input className="field mt-1" type="number" min={1} required value={d.price} onChange={f("price")} />
+      </label>
+      <label className="text-sm font-semibold">
+        Max per order
+        <input className="field mt-1" type="number" min={1} required value={d.maxPerOrder} onChange={f("maxPerOrder")} />
+      </label>
+      <label className="text-sm font-semibold">
+        Prep time (min–max minutes)
+        <span className="mt-1 flex gap-2">
+          <input className="field" type="number" min={1} required aria-label="Shortest prep time" value={d.prepMin} onChange={f("prepMin")} />
+          <input className="field" type="number" min={1} required aria-label="Longest prep time" value={d.prepMax} onChange={f("prepMax")} />
+        </span>
+      </label>
+      <label className="text-sm font-semibold">
+        Allergens
+        <input className="field mt-1" maxLength={255} placeholder="e.g. Contains egg and gluten" value={d.allergens} onChange={f("allergens")} />
+      </label>
+      <label className="text-sm font-semibold">
+        Low-stock alert at
+        <input className="field mt-1" type="number" min={0} required value={d.lowStockThreshold} onChange={f("lowStockThreshold")} />
+        <span className="mt-1 block text-xs font-normal text-muted">You&apos;re warned when stock falls to this many portions.</span>
+      </label>
+      <label className="text-sm font-semibold">
+        Morning opening stock
+        <input className="field mt-1" type="number" min={0} placeholder="None" value={d.dailyOpeningStock} onChange={f("dailyOpeningStock")} />
+        <span className="mt-1 block text-xs font-normal text-muted">Stock resets to this every morning, from tomorrow. Leave empty to restock by hand.</span>
+      </label>
+      {error && <p className="note-danger rounded-xl px-3 py-2 text-sm sm:col-span-2">{error}</p>}
+      <div className="flex gap-2 sm:col-span-2">
+        <Button size="sm" type="submit" disabled={busy === "save"}>
+          {busy === "save" ? "Saving…" : "Save changes"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+type Panel = "edit" | "diet" | "history" | null;
+
 function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: DietaryTag[]; onError: (msg: string) => void }) {
-  const [price, setPrice] = useState(String(item.price));
+  const [priceDraft, setPriceDraft] = useState<string | null>(null);
+  const price = priceDraft ?? String(item.price);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [dietDraft, setDietDraft] = useState<string[] | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [dietDraft, setDietDraft] = useState<string[]>([]);
   const labels = (item.dietTags ?? []).map((id) => dietOptions.find((o) => o.id === id)?.label ?? id);
   const photo = useRef<HTMLInputElement>(null);
   const { busy, run, error, setError } = useAction();
+  const low = lowStockAt(item);
 
   async function changePhoto(file: File | undefined) {
     if (photo.current) photo.current.value = "";
@@ -74,55 +241,89 @@ function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: Diet
     if (error) onError(error);
   }, [error, onError]);
 
-  const set = (patch: Partial<MenuItem> & { stockReason?: "waste" }, key: string) => void run(key, () => patchInventory(item.id, patch));
+  const set = (patch: Partial<MenuItem> & { stockReason?: "waste" }, key: string) => run(key, () => patchInventory(item.id, patch));
+  const toggle = (p: Exclude<Panel, null>) => {
+    if (p === "diet" && panel !== "diet") setDietDraft(item.dietTags ?? []);
+    setPanel(panel === p ? null : p);
+  };
+
+  function savePrice() {
+    const n = Number(price);
+    if (priceDraft === null || n === item.price) return setPriceDraft(null);
+    if (!(n > 0)) {
+      setError("Price must be greater than zero.");
+      return setPriceDraft(null);
+    }
+    void set({ price: n }, "price").then(() => setPriceDraft(null));
+  }
 
   return (
-    <Card className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl">
-          <Image src={item.image} alt="" fill className="object-cover" />
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+            <Image src={item.image} alt="" fill sizes="56px" className="object-cover" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-semibold">{item.name}</p>
+            <p className="text-sm text-muted">
+              {item.category} · {formatRs(item.price)} · {item.available ? "on the menu" : item.autoHidden ? "hidden while sold out" : "hidden"}
+              {" · "}
+              {item.prepMinutes?.[0]}–{item.prepMinutes?.[1]} min · max {item.maxPerOrder} per order
+            </p>
+            <p className="mt-1 flex flex-wrap gap-1.5">
+              {item.stock === 0 && <Badge tone="danger">Sold out</Badge>}
+              {item.stock > 0 && item.stock <= low && <Badge tone="warn">Low stock</Badge>}
+              {item.dailyOpeningStock != null && <Badge tone="muted">Resets to {item.dailyOpeningStock} each morning</Badge>}
+              <span className="text-xs text-muted">{labels.length ? labels.join(" · ") : "No dietary labels yet"}</span>
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="font-semibold">{item.name}</p>
-          <p className="text-sm text-muted">
-            {item.category} · {formatRs(item.price)} · {item.available ? "on menu" : "hidden"}
-            {item.stock === 0 && <Badge tone="danger" className="ml-2">Sold out</Badge>}
-            {item.stock > 0 && item.stock <= 5 && <Badge tone="warn" className="ml-2">Low stock</Badge>}
-          </p>
-          <p className="text-xs text-muted">{labels.length ? labels.join(" · ") : "No dietary labels yet"}</p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-1 text-xs text-muted">
-          Rs.
+        <label className="flex items-center gap-2 whitespace-nowrap text-xs text-muted">
+          Price Rs.
           <input
-            className="field h-9 w-24"
+            className="field h-9"
+            style={{ width: "6.5rem" }}
             type="number"
             min={1}
             value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            onBlur={() => Number(price) !== item.price && set({ price: Number(price) }, "price")}
+            aria-label={`Price of ${item.name}`}
+            onChange={(e) => setPriceDraft(e.target.value)}
+            onBlur={savePrice}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           />
         </label>
-        <Button variant="outline" size="sm" disabled={!!busy || item.stock === 0} onClick={() => set({ stock: item.stock - 1 }, "stock")}>
-          −
-        </Button>
-        <span className="min-w-10 text-center font-semibold">{item.stock}</span>
-        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => set({ stock: item.stock + 1 }, "stock")}>
-          +
-        </Button>
-        <Button variant="outline" size="sm" disabled={!!busy} onClick={() => set({ stock: item.stock + 10 }, "stock")}>
-          +10
-        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 rounded-full border border-border p-0.5" role="group" aria-label={`Stock of ${item.name}`}>
+          <Button variant="ghost" size="sm" aria-label="One less in stock" disabled={!!busy || item.stock === 0} onClick={() => void set({ stock: item.stock - 1 }, "stock")}>
+            −
+          </Button>
+          <span className="min-w-12 text-center text-sm font-semibold" title="Portions in stock">
+            {item.stock}
+          </span>
+          <Button variant="ghost" size="sm" aria-label="One more in stock" disabled={!!busy} onClick={() => void set({ stock: item.stock + 1 }, "stock")}>
+            +
+          </Button>
+          <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => void set({ stock: item.stock + 10 }, "stock")}>
+            +10
+          </Button>
+        </span>
         <Button
           variant="outline"
           size="sm"
           disabled={!!busy || item.stock === 0}
           title="One portion thrown away (counted as waste in your analytics)"
-          onClick={() => set({ stock: item.stock - 1, stockReason: "waste" }, "stock")}
+          onClick={() => void set({ stock: item.stock - 1, stockReason: "waste" }, "stock")}
         >
           Waste 1
+        </Button>
+        <Button size="sm" variant={item.available ? "soft" : "primary"} disabled={!!busy} onClick={() => void set({ available: !item.available }, "avail")}>
+          {item.available ? "Hide from menu" : "Show on menu"}
+        </Button>
+        <span className="hidden flex-1 sm:block" />
+        <Button size="sm" variant={panel === "edit" ? "soft" : "outline"} onClick={() => toggle("edit")}>
+          Edit details
         </Button>
         <input
           ref={photo}
@@ -133,45 +334,54 @@ function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: Diet
           onChange={(e) => void changePhoto(e.target.files?.[0])}
         />
         <Button size="sm" variant="outline" disabled={!!busy} onClick={() => photo.current?.click()}>
-          {busy === "photo" ? "Uploading…" : "Change photo"}
+          {busy === "photo" ? "Uploading…" : "Photo"}
         </Button>
-        <Button size="sm" variant="outline" disabled={!!busy} title="Dietary labels" onClick={() => setDietDraft(dietDraft ? null : (item.dietTags ?? []))}>
-          {dietDraft ? "Close diet" : "Diet"}
+        <Button size="sm" variant={panel === "diet" ? "soft" : "outline"} title="Dietary labels" onClick={() => toggle("diet")}>
+          Diet labels
         </Button>
-        <Button size="sm" variant={item.available ? "soft" : "primary"} disabled={!!busy} onClick={() => set({ available: !item.available }, "avail")}>
-          {item.available ? "Hide" : "Show"}
+        <Button size="sm" variant={panel === "history" ? "soft" : "outline"} onClick={() => toggle("history")}>
+          Stock history
         </Button>
         {confirmDelete ? (
           <>
-            <Button size="sm" variant="danger" onClick={() => void run("del", () => deleteMenuItem(item.id))}>
-              Delete
+            <Button size="sm" variant="danger" disabled={busy === "del"} onClick={() => void run("del", () => deleteMenuItem(item.id))}>
+              Delete for good
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
-              Cancel
+              Keep
             </Button>
           </>
         ) : (
-          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+          <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmDelete(true)}>
             Remove
           </Button>
         )}
       </div>
-      {dietDraft && (
+      {panel === "edit" && <EditDetails item={item} onDone={() => setPanel(null)} />}
+      {panel === "diet" && (
         <div className="w-full space-y-2 border-t border-border pt-3">
           <p className="text-sm font-semibold">Dietary labels for {item.name}</p>
           <DietTagPicker options={dietOptions} value={dietDraft} onChange={setDietDraft} />
           <Button
             size="sm"
             disabled={busy === "diet"}
-            onClick={() => void run("diet", () => patchInventory(item.id, { dietTags: dietDraft })).then((r) => r && setDietDraft(null))}
+            onClick={() => void run("diet", () => patchInventory(item.id, { dietTags: dietDraft })).then((r) => r && setPanel(null))}
           >
             {busy === "diet" ? "Saving…" : "Save labels"}
           </Button>
         </div>
       )}
+      {panel === "history" && (
+        <div className="w-full space-y-2 border-t border-border pt-3">
+          <p className="text-sm font-semibold">Recent stock changes</p>
+          <StockHistory itemId={item.id} />
+        </div>
+      )}
     </Card>
   );
 }
+
+type Filter = "all" | "low" | "out" | "hidden";
 
 export default function MenuOpsPage() {
   const { data: rows, loading } = useApi(listMyMenu);
@@ -179,9 +389,21 @@ export default function MenuOpsPage() {
   const [form, setForm] = useState<NewMenuItem>(EMPTY);
   const [showForm, setShowForm] = useState(false);
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const { busy, error, message, run, setError } = useAction();
 
-  const list = (rows ?? []).filter((r) => r.name.toLowerCase().includes(q.toLowerCase()));
+  const all = rows ?? [];
+  const isLow = (r: MenuItem) => r.stock > 0 && r.stock <= lowStockAt(r);
+  const FILTERS: { id: Filter; label: string; test: (r: MenuItem) => boolean }[] = [
+    { id: "all", label: "All", test: () => true },
+    { id: "low", label: "Low stock", test: isLow },
+    { id: "out", label: "Sold out", test: (r) => r.stock === 0 },
+    { id: "hidden", label: "Hidden", test: (r) => !r.available },
+  ];
+  const needle = q.trim().toLowerCase();
+  const list = all
+    .filter(FILTERS.find((f) => f.id === filter)!.test)
+    .filter((r) => !needle || r.name.toLowerCase().includes(needle) || r.category.toLowerCase().includes(needle));
   const field = <K extends keyof NewMenuItem>(k: K, v: NewMenuItem[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   async function create() {
@@ -203,8 +425,15 @@ export default function MenuOpsPage() {
         <input className="field max-w-xs" placeholder="Search your menu" value={q} onChange={(e) => setQ(e.target.value)} />
         <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "+ Add menu item"}</Button>
         <span className="text-sm text-muted">
-          {rows?.length ?? 0} items · {(rows ?? []).reduce((n, r) => n + r.stock, 0)} portions in stock
+          {all.length} items · {all.reduce((n, r) => n + r.stock, 0)} portions in stock
         </span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {FILTERS.map((f) => (
+          <Button key={f.id} size="sm" variant={filter === f.id ? "soft" : "outline"} onClick={() => setFilter(f.id)}>
+            {f.label} · {all.filter(f.test).length}
+          </Button>
+        ))}
       </div>
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
@@ -277,6 +506,7 @@ export default function MenuOpsPage() {
         <Row key={r.id} item={r} dietOptions={dietOptions ?? []} onError={setError} />
       ))}
       {rows && rows.length === 0 && <Card className="text-sm text-muted">Your menu is empty. Add your first item above.</Card>}
+      {rows && rows.length > 0 && list.length === 0 && <Card className="text-sm text-muted">No items match.</Card>}
     </div>
   );
 }

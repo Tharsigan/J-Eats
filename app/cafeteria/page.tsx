@@ -1,6 +1,5 @@
 "use client";
 
-import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { anyLive } from "@/lib/api/client";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
@@ -8,7 +7,7 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
 import { getCafeteriaAnalytics, mins, pct } from "@/lib/api/analytics";
-import { getMyVendor, getVendorStats, incomingOrders, listMyMenu, updateMyVendor, type StatsRange } from "@/lib/api/cafeteria";
+import { getMyVendor, getVendorStats, incomingOrders, listMyMenu, lowStockAt, updateMyVendor, type StatsRange } from "@/lib/api/cafeteria";
 import { listReviews } from "@/lib/api/menu";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { closesAtMinutes, hoursText, LATEST_CLOSE, opensAtMinutes, to24h, toMinutes } from "@/lib/hours";
@@ -93,7 +92,8 @@ export default function CafeteriaHome() {
   const itemIds = new Set((menu ?? []).map((m) => m.id));
   const myReviews = (reviews ?? []).filter((r) => itemIds.has(r.itemId));
   const live = (orders ?? []).filter((o) => ["placed", "accepted", "preparing", "ready", "out_for_delivery"].includes(o.status));
-  const lowStock = [...(menu ?? [])].sort((a, b) => a.stock - b.stock).slice(0, 4);
+  // Items at or below their own low-stock alert (sold out first), or hidden while sold out.
+  const lowStock = [...(menu ?? [])].filter((m) => m.stock <= lowStockAt(m)).sort((a, b) => a.stock - b.stock);
   const rangeLabel = RANGES.find((r) => r.id === range)?.label.toLowerCase();
 
   return (
@@ -159,7 +159,7 @@ export default function CafeteriaHome() {
             {(stats?.bestsellers ?? []).map((m) => (
               <div key={m.itemId} className="flex gap-3">
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl">
-                  <Image src={m.image} alt="" fill className="object-cover" />
+                  <Image src={m.image} alt="" fill sizes="56px" className="object-cover" />
                 </div>
                 <div>
                   <p className="font-semibold">{m.name}</p>
@@ -183,18 +183,27 @@ export default function CafeteriaHome() {
               </tr>
             </thead>
             <tbody>
-              {lowStock.map((i) => (
+              {menu && lowStock.length === 0 && (
+                <tr className="border-t border-border">
+                  <td colSpan={3} className="py-2 text-muted">
+                    Every item is above its low-stock alert.
+                  </td>
+                </tr>
+              )}
+              {lowStock.slice(0, 6).map((i) => (
                 <tr key={i.id} className="border-t border-border">
                   <td className="py-2">{i.name}</td>
-                  <td className={i.stock === 0 ? "font-semibold text-danger" : i.stock <= 5 ? "font-semibold text-warn" : ""}>{i.stock}</td>
-                  <td>{!i.available ? "Hidden" : i.stock === 0 ? "Sold out" : "Available"}</td>
+                  <td className={i.stock === 0 ? "font-semibold text-danger" : "font-semibold text-warn"}>{i.stock}</td>
+                  <td>{i.stock === 0 ? (i.available ? "Sold out" : "Sold out · hidden") : !i.available ? "Low · hidden" : "Low"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           </div>
-          {lowStock.some((i) => i.stock <= 5) && (
-            <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">Some items are low. Restock before the lunch rush.</p>
+          {lowStock.length > 0 && (
+            <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">
+              {lowStock.length} item{lowStock.length === 1 ? " is" : "s are"} low or sold out. Restock before the lunch rush.
+            </p>
           )}
           <Link href="/cafeteria/menu" className={buttonClass({ variant: "soft", size: "sm", className: "mt-3" })}>Menu Management & Inventory</Link>
         </Card>
@@ -274,9 +283,9 @@ export default function CafeteriaHome() {
               “{r.body}” — {r.author}, {r.rating}★
             </p>
           ))}
+          <Link href="/cafeteria/reviews" className={buttonClass({ variant: "soft", size: "sm", className: "mt-4" })}>All reviews</Link>
         </Card>
       </div>
-      <NotificationPreferencesCard />
     </div>
   );
 }

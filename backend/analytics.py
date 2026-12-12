@@ -101,13 +101,17 @@ def trend(q, p: Period, vendor_id: str | None = None) -> list[dict]:
     return out
 
 
-def by_hour(q, p: Period, vendor_id: str | None = None) -> list[dict]:
-    """Orders per campus hour, 08 to 17 (the chart shape used since Phase 0)."""
+# A cafeteria's own chart covers its whole possible day: it may open from 6:00 AM and must close by 8:00 PM.
+CAFETERIA_HOURS = [f"{h:02d}" for h in range(6, 20)]
+
+
+def by_hour(q, p: Period, vendor_id: str | None = None, hours: list[str] | None = None) -> list[dict]:
+    """Orders per campus hour, 08 to 17 by default (the chart shape used since Phase 0)."""
     where, params = _orders_where(p, vendor_id=vendor_id)
     rows = q(f"""SELECT HOUR({local_sql('o.created_at')}) AS h, COUNT(*) AS n FROM orders o WHERE {where} GROUP BY h""",
              (tz_offset(), *params))
     counts = {f"{int(r['h']):02d}": int(r["n"]) for r in rows}
-    return [{"hour": h, "value": counts.get(h, 0)} for h in HOURS]
+    return [{"hour": h, "value": counts.get(h, 0)} for h in (hours or HOURS)]
 
 
 def busiest(q, p: Period, vendor_id: str | None = None) -> dict:
