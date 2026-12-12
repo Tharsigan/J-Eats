@@ -12,12 +12,15 @@ from .analytics import bp as analytics_bp
 from .assistant import bp as assistant_bp
 from .auth import bp as auth_bp
 from .cafeteria import bp as cafeteria_bp
+from .chat import bp as chat_bp
 from .courier import bp as courier_bp
 from .customer import bp as customer_bp
 from .events import bp as events_bp
 from .finance import bp as finance_bp
 from .health import bp as health_bp
 from .stalls_admin import bp as stalls_admin_bp
+from .tracking import bp as tracking_bp
+from .live import bp as live_bp
 from .locations import bp as locations_bp
 from .menu import bp as menu_bp
 from .notifications import bp as notifications_bp
@@ -44,3 +47,6 @@ def register_routes(app: Flask) -> None:
     app.register_blueprint(analytics_bp, url_prefix="/api")
     app.register_blueprint(assistant_bp, url_prefix="/api")
     app.register_blueprint(admin_ai_bp, url_prefix="/api")
+    app.register_blueprint(tracking_bp, url_prefix="/api")
+    app.register_blueprint(chat_bp, url_prefix="/api")
+    app.register_blueprint(live_bp, url_prefix="/api")

@@ -5,8 +5,14 @@ Every minute (BACKGROUND_POLL_SECONDS):
 * auto-cancel   orders still `placed` after accept_timeout_minutes (20) are
                 cancelled and refunded. Pre-orders get until their slot time.
 * reopen jobs   a rider who accepted a job but didn't collect it within
-                job_abandon_minutes (15) loses it; the job goes back to the
-                other riders.
+                job_abandon_minutes (15) of the food being ready (or of
+                accepting, whichever is later) loses it; the job goes back to
+                the other riders. Never while the kitchen is still preparing,
+                nor while the rider's tracking shows them at the counter.
+* no rider      a ready delivery order still without a rider after
+                no_rider_alert_minutes (10): the canteen and admins hear once.
+* retention     raw GPS points older than location_retention_days (7) are
+                deleted; chat bodies older than chat_retention_days (30) wiped.
 * reminders     preorder_reminder_minutes (30) before a pre-order's slot,
                 the customer and the cafeteria get a reminder.
 * opening stock items with a daily opening stock are reset to it once a day
@@ -34,6 +40,7 @@ from datetime import datetime, time, timedelta, timezone
 from common import local_now, log_event, notify, notify_vendor, rs, settings, utcnow
 from db import get_db, query, query_one, transaction
 from inventory import move_stock
+import dispatch
 import heartbeat
 import settlement
 from order_flow import DEFAULT_SLOT, SYSTEM, FlowError, change_status, due_at  # noqa: F401 (due_at is used by tests too)
@@ -100,6 +107,7 @@ def cancel_unaccepted(now: datetime) -> list[str]:
 
 
 def reopen_abandoned_jobs(now: datetime) -> list[str]:
+    """Accepted jobs not collected job_abandon_minutes after the food could be collected (dispatch.py)."""
     limit = int(settings()["job_abandon_minutes"])
     rows = query(
         "SELECT id FROM courier_jobs WHERE status = 'accepted' AND accepted_at IS NOT NULL AND accepted_at <= %s",
@@ -112,29 +120,44 @@ def reopen_abandoned_jobs(now: datetime) -> list[str]:
             peek = tx.query_one("SELECT order_id FROM courier_jobs WHERE id = %s", (row["id"],))
             order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (peek["order_id"],)) if peek else None
             job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s FOR UPDATE", (row["id"],))
-            if not job or job["status"] != "accepted" or job["accepted_at"] > now - timedelta(minutes=limit):
+            if not job or job["status"] != "accepted" or not order:
                 continue
-            rider_id = job["courier_id"]
-            tx.execute("UPDATE courier_jobs SET status = 'open', courier_id = NULL, accepted_at = NULL WHERE id = %s", (job["id"],))
-            # The rider who let it go is not offered the same job again.
-            tx.execute("INSERT IGNORE INTO job_declines (job_id, courier_id) VALUES (%s, %s)", (job["id"], rider_id))
-            if rider_id:
-                tx.execute("INSERT INTO job_offers (job_id, courier_id, response, created_at) VALUES (%s, %s, 'released', %s)",
-                           (job["id"], rider_id, now))
-            if order:
-                tx.execute("UPDATE orders SET courier_id = NULL WHERE id = %s", (order["id"],))
-                notify(tx, user_id=order["customer_id"], title=f"Finding a new rider · {order['id']}",
-                       body="Your rider couldn't collect the order, so it's been offered to other riders.",
-                       href=f"/customer/track?id={order['id']}", type="finding_rider")
-            if rider_id:
-                notify(tx, user_id=rider_id, title=f"Job released · {job['order_id']}",
-                       body=f"You didn't collect it within {limit} minutes, so it went back to other riders.",
-                       href="/courier/jobs", type="job_released")
-            notify(tx, role="courier", title="Delivery job available again",
-                   body=f"{job['pickup_from']} → {job['drop_to']} · earn {rs(job['payout'])}", href="/courier/jobs", type="job_available")
-            log_event(tx, "warn", f"Job {job['id']} ({job['order_id']}) reopened: not collected within {limit} minutes")
+            deadline = dispatch.pickup_deadline(tx, order, job, limit)
+            if not deadline or deadline > now:
+                continue
+            dispatch.release(tx, order, job, now, by_rider=False, minutes=limit)
         reopened.append(row["id"])
     return reopened
+
+
+def no_rider_alerts(now: datetime) -> list[str]:
+    cfg = settings()
+    return dispatch.no_rider_alerts(transaction, now, int(cfg.get("no_rider_alert_minutes") or 10))
+
+
+def tracking_retention(now: datetime) -> dict:
+    """Delete raw GPS points after location_retention_days and wipe chat bodies after chat_retention_days.
+
+    Also ends customer location shares that ran out. Small batches so a big backlog never holds long locks.
+    """
+    from common import has_column
+    if not has_column("tracking_points", "session_id"):
+        return {}
+    cfg = settings()
+    out = {"points": 0, "messages": 0}
+    keep_pts = int(cfg.get("location_retention_days") or 7)
+    keep_chat = int(cfg.get("chat_retention_days") or 30)
+    with transaction() as tx:
+        with tx.conn.cursor() as cur:
+            out["points"] = cur.execute("DELETE FROM tracking_points WHERE received_at < %s LIMIT 5000",
+                                        (now - timedelta(days=keep_pts),))
+            out["messages"] = cur.execute("""UPDATE order_messages SET body = NULL, purged_at = %s
+                                             WHERE purged_at IS NULL AND created_at < %s LIMIT 5000""",
+                                          (now, now - timedelta(days=keep_chat)))
+            cur.execute("""UPDATE tracking_sessions SET cust_lat = NULL, cust_lng = NULL, cust_accuracy_m = NULL,
+                                  cust_received_at = NULL, cust_shared_until = NULL
+                           WHERE cust_shared_until IS NOT NULL AND cust_shared_until < %s""", (now,))
+    return out
 
 
 def preorder_reminders(now: datetime) -> list[str]:
@@ -205,6 +228,8 @@ def run_once(now: datetime | None = None, today=None) -> dict:
         for name, job in (("cancelled", lambda: cancel_unaccepted(now)),
                           ("reopened", lambda: reopen_abandoned_jobs(now)),
                           ("reminded", lambda: preorder_reminders(now)),
+                          ("noRider", lambda: no_rider_alerts(now)),
+                          ("trackingRetention", lambda: tracking_retention(now)),
                           ("openingStock", lambda: apply_opening_stock(today)),
                           *((n, (lambda f=f: f(now))) for n, f in list(EXTRA_JOBS.items()))):
             try:

@@ -12,7 +12,6 @@ what has to stay consistent in the database.
 
 Actors are dicts with id, role and name. `SYSTEM` is the background jobs.
 """
-import random
 import secrets
 from datetime import datetime, time, timedelta, timezone
 
@@ -159,8 +158,11 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
                 notify(tx, user_id=job["courier_id"], title=f"Delivery cancelled · {order['id']}",
                        body=f"{order['id']} was cancelled: {cancel_reason}. You don't need to collect or deliver it.",
                        href="/courier/jobs", type="job_cancelled")
-    elif target == "ready" and order["fulfillment"] == "delivery" and not job:
-        _open_job(tx, order, now)
+    elif target in ("preparing", "ready") and order["fulfillment"] == "delivery" and not job:
+        # Early dispatch: riders see the job while the food is being prepared (job_open_status
+        # 'preparing', the default) so one is on the way when it's ready. 'ready' keeps the old timing.
+        if target == "ready" or settings(tx).get("job_open_status", "ready") == "preparing":
+            _open_job(tx, order, now)
     elif target == "out_for_delivery":
         tx.execute("UPDATE courier_jobs SET status = 'picked', picked_at = %s WHERE id = %s", (now, job["id"]))
     elif target == "delivered":
@@ -192,7 +194,28 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
            VALUES (%s, %s, %s, %s, %s, %s)""",
         (order["id"], target, (note or None) and note[:255], actor["id"], actor["role"], now),
     )
-    return tx.query_one("SELECT * FROM orders WHERE id = %s", (order["id"],))
+    updated = tx.query_one("SELECT * FROM orders WHERE id = %s", (order["id"],))
+    if order["fulfillment"] == "delivery":
+        import tracking  # late import: tracking imports this module's neighbours
+        tracking.on_order_status(tx, updated, target)  # ends or re-routes live tracking; never touches money
+    return updated
+
+
+def route_distance_m(tx, order: dict) -> int | None:
+    """Metres along campus paths from the canteen's entrance to the order's drop-off point.
+
+    None when either end has no verified coordinates (never a made-up number).
+    """
+    import campus_geo
+    try:
+        start = campus_geo.point_of(campus_geo.vendor_location(tx.query_one, order["vendor_id"]))
+        end = campus_geo.order_dropoff(order)
+        if not start or not end:
+            return None
+        r = campus_geo.campus().route(start, end, "walk")
+        return int(round(r["distanceM"])) if r else None
+    except Exception:  # noqa: BLE001 - a missing table or map file must never block an order
+        return None
 
 
 def _release(tx, order: dict, actor: dict, job: dict | None = None, fault: str = "system") -> str:
@@ -219,11 +242,15 @@ def _open_job(tx, order: dict, now) -> None:
     v2 = finance.is_v2(order)
     payout = order["delivery_fee"] if v2 else cfg["rider_payout"]
     earn = f"collect {rs(payout)} cash from the customer" if v2 else f"earn {rs(payout)}"
+    # distance_m: the real path length when both ends have verified coordinates, else 0 ("not known").
+    distance = route_distance_m(tx, order)
     tx.execute(
         """INSERT INTO courier_jobs (id, order_id, pickup_from, drop_to, payout, distance_m, items, status, created_at)
            VALUES (%s, %s, %s, %s, %s, %s, %s, 'open', %s)""",
-        (new_id("job"), order["id"], vendor["name"], drop, payout, random.randint(350, 1049), int(items), now),
+        (new_id("job"), order["id"], vendor["name"], drop, payout, distance or 0, int(items), now),
     )
+    if distance and has_column("courier_jobs", "route_distance_m"):
+        tx.execute("UPDATE courier_jobs SET route_distance_m = %s WHERE order_id = %s", (distance, order["id"]))
     notify(tx, role="courier", title="New delivery job",
            body=f"{vendor['name']} → {drop} · {earn}", href="/courier/jobs", type="job_new")
 

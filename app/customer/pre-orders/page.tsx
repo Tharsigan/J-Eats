@@ -11,6 +11,7 @@ import { dietClashes, getPreferences, listAddresses } from "@/lib/api/customer";
 import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listMenu, listSlots, listVendors } from "@/lib/api/menu";
 import { checkPromo, placeOrder } from "@/lib/api/orders";
+import { listDropoffs, trackingAvailable } from "@/lib/api/tracking";
 import { getPaymentConfig, getWallet } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { cartTotal, useCartStore } from "@/lib/stores/cart";
@@ -63,6 +64,9 @@ export default function CheckoutPage() {
   const [slot, setSlot] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("wallet");
   const [destinationDraft, setDestination] = useState<string | null>(null);
+  const [dropId, setDropId] = useState("");
+  const [dropNote, setDropNote] = useState("");
+  const { data: dropoffs } = useApi(() => (trackingAvailable() ? listDropoffs() : Promise.resolve([])), [], 300_000);
   // null: use the default saved address (if any); "": typed by hand.
   const [addressChoice, setAddressChoice] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -233,6 +237,8 @@ export default function CheckoutPage() {
         scheduledFor: isoDay(effectiveDay),
         promoCode: promo?.code,
         addressId: mode === "delivery" && savedAddress && destinationDraft === null ? savedAddress.id : undefined,
+        dropLocationId: mode === "delivery" && dropId ? dropId : undefined,
+        dropNote: mode === "delivery" && dropId && dropNote.trim() ? dropNote.trim() : undefined,
         // The fee shown here: if an admin changed the rates or the rain switch meanwhile, the order is refused.
         expectedFee: mode === "delivery" && settings?.myRiderFee !== undefined ? fee : undefined,
       }),
@@ -380,6 +386,27 @@ export default function CheckoutPage() {
                   <option value="">Type a destination instead</option>
                 </select>
               </label>
+            )}
+            {mode === "delivery" && (dropoffs ?? []).length > 0 && (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <label className="block text-sm font-semibold">
+                  Map drop-off point <span className="font-normal text-muted">(for live tracking)</span>
+                  <select className="field mt-1" value={dropId} onChange={(e) => setDropId(e.target.value)}>
+                    <option value="">None: just the destination below</option>
+                    {(dropoffs ?? []).map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {dropId && (
+                  <label className="block text-sm font-semibold">
+                    Note for the rider
+                    <input className="field mt-1" maxLength={120} placeholder="e.g. by the main steps" value={dropNote} onChange={(e) => setDropNote(e.target.value)} />
+                  </label>
+                )}
+              </div>
             )}
             {mode === "delivery" ? (
               <label className="mt-4 block text-sm font-semibold">

@@ -71,15 +71,19 @@ TYPES: dict[str, str] = {
     "rider_assigned": "orders", "order_on_the_way": "orders", "order_delivered": "orders",
     "delivery_problem": "orders",  # the rider can't complete the delivery (customer side of a report)
     "finding_rider": "orders", "preorder_reminder": "orders",
+    "rider_arrived": "orders", "chat_message": "orders",  # live tracking: rider at the drop-off, new chat message
     # customer money
     "payment_pending": "payments", "payment_received": "payments", "payment_failed": "payments",
     "topup": "payments", "topup_failed": "payments", "receipt": "payments", "refund": "payments",
     # riders
     "job_new": "deliveries", "job_available": "deliveries", "job_released": "deliveries", "job_cancelled": "deliveries",
+    "chat_message_rider": "deliveries",  # the customer wrote in the order chat
+    "job_updated": "deliveries",  # the customer changed the drop-off before pickup
     # cafeterias
     "kitchen_order": "kitchen", "kitchen_order_cancelled": "kitchen", "kitchen_order_updated": "kitchen",
     "kitchen_rider": "kitchen", "kitchen_delivered": "kitchen", "kitchen_preorder_due": "kitchen",
     "low_stock": "kitchen", "sold_out": "kitchen",
+    "kitchen_rider_arrived": "kitchen", "kitchen_no_rider": "kitchen",  # rider at the counter; no rider yet
     # feedback
     "review_new": "reviews", "cleanliness_rated": "reviews", "delivery_rated": "reviews",
     # earnings
@@ -91,6 +95,7 @@ TYPES: dict[str, str] = {
     # admins
     "application_new": "admin", "payout_request": "admin", "refund_to_send": "admin", "handover_locked": "admin",
     "assistant_alert": "admin",
+    "no_rider_alert": "admin",  # a ready order has waited too long for a rider
     "delivery_problem_report": "admin",  # a rider reported a delivery problem
     "delivery_problem_resolved": "deliveries",  # the admin's answer to the rider
     "event_submitted": "admin",

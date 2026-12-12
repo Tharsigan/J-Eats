@@ -93,6 +93,10 @@ def fresh_db():
     """Same order as a real install: schema.sql, seed.sql, then python migrate.py."""
     _run_script(f"DROP DATABASE IF EXISTS `{TEST_DB}`;" + SCHEMA + SEED)
     _apply_migrations()
+    # Riders must have a mobile number before accepting jobs (require_rider_phone). The seed
+    # leaves phones empty (real riders add their own), so the test riders get test numbers here.
+    _run_script(f"USE `{TEST_DB}`; UPDATE users SET phone = '+94770000001' WHERE id = 'u_cou';"
+                "UPDATE users SET phone = '+94770000002' WHERE id = 'u_cou_2';")
 
 
 @pytest.fixture()
@@ -115,6 +119,7 @@ def app(fresh_db, tmp_path):
         AI_ENABLED = True
         # Tests may simulate card payments (marked provider='simulated'); the app refuses this mode elsewhere.
         PAYMENT_GATEWAY = "simulated"
+        LIVE_HUB_ENABLED = False  # no polling thread against a database each test drops; poke() still wakes streams
 
     return create_app(TestConfig)
 

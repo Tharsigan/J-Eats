@@ -199,6 +199,7 @@ export async function registerWithDocuments(formData: FormData): Promise<{ statu
         password,
         role,
         campusId: idNumber || userId,
+        phone: String(formData.get("phone") || "").trim() || undefined,
         customerSubRole,
         faculty: faculty || undefined,
         idNumber,

@@ -172,6 +172,8 @@ export type Order = {
   /** The delivery fee's parts, saved at checkout and never recalculated (migration 017). Absent on older orders. */
   feeBreakdown?: FeeBreakdown;
   destination?: string;
+  /** Live tracking: the verified campus drop-off point chosen at checkout (real API only). */
+  dropoff?: { locationId: string; lat: number; lng: number; note?: string | null } | null;
   /** Scheduled pickup / delivery time, e.g. "12:30". */
   slot?: string;
   /** ISO date (yyyy-mm-dd) when the order is scheduled for a later day. */

@@ -27,6 +27,9 @@ export type PlaceOrderPayload = {
   promoCode?: string;
   /** A saved address (live API): the server fills the delivery destination from it. */
   addressId?: string;
+  /** Live tracking (real API only): a verified campus drop-off point, and a short note for the rider. */
+  dropLocationId?: string;
+  dropNote?: string;
   /** The delivery fee checkout showed. If the rates or the rain switch changed since, the order is refused (409). */
   expectedFee?: number;
 };

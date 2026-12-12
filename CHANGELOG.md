@@ -10,6 +10,41 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (live delivery tracking, Phases 2–6, 12 Dec 2026)
+- **Live rider location on campus.** Riders can share their GPS while a delivery is theirs (optional,
+  with a consent notice, pause and stop). Customers see the rider on a live map with the route along
+  campus paths and an ETA; positions are shown only on campus and only while fresh ("delayed" and
+  "signal lost" states instead of a stale marker). Raw points are deleted after 7 days.
+- **The map needs no tile server.** `components/tracking/TrackingMap.tsx` (MapLibre GL 5) draws the campus
+  from J Eats' own OpenStreetMap-derived data (`GET /api/campus/geo`), in light and dark. An optional
+  basemap style can be set with `NEXT_PUBLIC_MAP_STYLE_URL`. The illustrated campus map is unchanged.
+- **Drop-off points.** Checkout offers verified campus drop-off points (optional; the typed destination
+  stays). The customer can change it until the rider collects the food. Coordinates come only from
+  verified OpenStreetMap features or an admin (`/api/admin/campus/...`); nothing is estimated.
+- **Call and chat.** The customer can call the current rider (number shown only to that customer, each
+  view logged) and chat with them. Chat refuses handover codes, card numbers and passwords, opens when
+  a rider accepts, and turns read-only 30 minutes after delivery. Bodies are wiped after 30 days.
+- **One live stream per page.** `GET /api/live` (Server-Sent Events, single-use 60 s ticket) carries
+  tracking, chat and notification updates. One small poll per API process (`live_hub.py`) wakes the
+  streams; no stream holds a database connection, and no Redis or WebSockets are needed.
+- **Cafeteria "Riders arriving" strip.** Shows riders heading to the counter and their ETA, never where
+  the food goes afterwards.
+- **Early dispatch.** Delivery jobs open while the kitchen is preparing (`platform_settings.job_open_status`,
+  default `preparing`; `ready` restores the old timing). Pickup still waits for "ready". The 15-minute
+  "not collected" timer starts when the food is ready, never while the rider waits at the counter.
+- **No rider alert.** A ready order without a rider after 10 minutes tells the canteen and the admins once.
+- **Riders can release a job before pickup** ("Can't do this job"); it goes back to the other riders.
+
+### Changed (live tracking)
+- Riders need a Sri Lankan mobile number (`require_rider_phone`): asked at sign-up, editable on the rider
+  dashboard, and required before accepting a job (409 `phone_required`). Stored as `+94...`.
+- Open jobs on the job board no longer show who ordered or their notes; the rider sees them after accepting.
+- Job distances are real path lengths when both ends have verified coordinates, otherwise 0 and shown as
+  "not known yet". The random demo distance is gone.
+- **GPS never decides payment or delivery.** Arrival (by geofence or button) only informs; only the
+  handover code completes a delivery. No order status, transition or money table changed.
+- Migrations 021–024 (campus coordinates, tracking sessions and points, rider contact settings, chat).
+
 ### Changed (production safety, live tracking Phase 0, 12 Dec 2026)
 - **Debug is off by default.** `FLASK_DEBUG` must be set to `true` for development (it already is in
   `backend/.env.example`). With debug off the API refuses to start without a 32+ character `JWT_SECRET`,

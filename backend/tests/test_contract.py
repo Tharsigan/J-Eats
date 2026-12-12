@@ -346,6 +346,29 @@ PROTECTED = [
     ("POST", "/api/ai/messages/x/feedback", None),
     ("GET", "/api/admin/ai/usage", {"admin"}),
     ("PATCH", "/api/admin/ai/settings", {"admin"}),
+    # Live tracking, campus drop-offs, chat and the live stream ticket
+    ("GET", "/api/campus/dropoffs", None),
+    ("POST", "/api/campus/dropoff/resolve", {"customer"}),
+    ("PUT", "/api/admin/campus/locations/x/geo", {"admin"}),
+    ("POST", "/api/admin/campus/locations", {"admin"}),
+    ("POST", "/api/admin/campus/load", {"admin"}),
+    ("GET", "/api/courier/jobs/x/tracking", {"courier"}),
+    ("POST", "/api/courier/jobs/x/tracking/start", {"courier"}),
+    ("PATCH", "/api/courier/jobs/x/tracking", {"courier"}),
+    ("POST", "/api/courier/jobs/x/tracking/locations", {"courier"}),
+    ("POST", "/api/courier/jobs/x/tracking/arrived", {"courier"}),
+    ("POST", "/api/courier/jobs/x/release", {"courier"}),
+    ("GET", "/api/orders/x/tracking", {"customer"}),
+    ("PUT", "/api/orders/x/dropoff", {"customer"}),
+    ("GET", "/api/orders/x/rider-contact", {"customer"}),
+    ("PUT", "/api/orders/x/my-location", {"customer"}),
+    ("DELETE", "/api/orders/x/my-location", {"customer"}),
+    ("GET", "/api/cafeteria/riders/approaching", {"cafeteria"}),
+    ("GET", "/api/orders/x/messages", {"customer", "courier"}),
+    ("POST", "/api/orders/x/messages", {"customer", "courier"}),
+    ("POST", "/api/orders/x/messages/read", {"customer", "courier"}),
+    ("POST", "/api/orders/x/messages/1/report", {"customer", "courier"}),
+    ("POST", "/api/live/ticket", None),
 ]
 
 
@@ -370,7 +393,7 @@ def test_protected_routes_need_sign_in_and_the_right_role(client, tokens, method
 
 def test_every_protected_route_is_in_the_matrix(app):
     """A new protected route must be added to PROTECTED above, so its roles are tested."""
-    covered = {(m, re.sub(r"/x(?=/|$)|/1$", "/<p>", p.removeprefix("/api"))) for m, p, _ in PROTECTED}
+    covered = {(m, re.sub(r"/x(?=/|$)|/1(?=/|$)", "/<p>", p.removeprefix("/api"))) for m, p, _ in PROTECTED}
     public = {
         ("GET", "/health"), ("GET", "/health/db"), ("GET", "/health/live"), ("GET", "/locations"), ("GET", "/menu"),
         ("GET", "/menu/<p>"), ("GET", "/menu/<p>/related"), ("GET", "/menu/<p>/reviews"), ("GET", "/reviews"),
@@ -380,6 +403,8 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),
         ("POST", "/payments/payhere/notify"),  # PayHere's server calls it; checked by its md5sig
         ("GET", "/notifications/stream"),  # signed in by a short-lived ticket in the URL (tested in test_notifications)
+        ("GET", "/live"),  # same: a single-use ticket in the URL (tested in test_live_tracking)
+        ("GET", "/campus/geo"),  # the campus outline, verified places and drop-off points (no personal data)
         ("GET", "/static/<p>"),  # Flask's built-in static folder (unused)
         ("GET", "/events"), ("GET", "/events/rules"),  # approved campus events only
         ("GET", "/events/<p>/image"),  # public once approved; otherwise the owner's or an admin's token is checked

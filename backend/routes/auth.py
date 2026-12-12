@@ -25,6 +25,7 @@ from flask import Blueprint, current_app, jsonify, request
 import email_templates
 import mailer
 import security
+import phone as phones
 import uploads
 from auth import (
     _bearer_token,
@@ -175,6 +176,13 @@ def update_me():
         phone = str(body.get("phone") or "").strip() or None
         if phone and len(phone) > 20:
             return _error(400, "Phone number must be 20 characters or fewer.")
+        if user["role"] == "courier":
+            # Riders are called by customers and J Eats during a delivery: a real mobile number, kept.
+            if not phone:
+                return _error(400, "Riders need a mobile number. Enter a new one instead of removing it.")
+            phone = phones.normalize(phone)
+            if not phone:
+                return _error(400, "Enter a Sri Lankan mobile number, like 077 123 4567.")
     with transaction() as tx:
         tx.execute("UPDATE users SET name = %s, phone = %s WHERE id = %s", (name, phone, user["id"]))
         updated = tx.query_one("SELECT * FROM users WHERE id = %s", (user["id"],))
@@ -438,7 +446,8 @@ STUDENT_DOC_KIND = "University Student ID Card"
 def register():
     """Create a pending account + verification application from the registration forms.
 
-    Form fields: role, name, email, password, idNumber (customer & rider),
+    Form fields: role, name, email, password, idNumber (customer & rider), phone (required for riders:
+    a Sri Lankan mobile, stored as +94...),
     customerSubRole (customer), faculty (customer students only, a code from faculties.py),
     extra, verificationDoc + verificationDocKind,
     verificationDoc2 + verificationDocKind2.
@@ -452,6 +461,8 @@ def register():
     sub_role = form.get("customerSubRole") or None
     extra = form.get("extra", "").strip() or None
     faculty = (form.get("faculty") or "").strip() or None
+    phone_raw = (form.get("phone") or "").strip()
+    phone = phones.normalize(phone_raw) if phone_raw else None
 
     if role not in REGISTER_ROLES:
         return _error(400, "Choose customer, rider or cafeteria.")
@@ -463,6 +474,11 @@ def register():
         return _error(400, f"Passwords need {MIN_PASSWORD} to {MAX_PASSWORD} characters.")
     if role in ("customer", "courier") and not id_number:
         return _error(400, "Enter your ID number.")
+    if role == "courier" and not phone:
+        return _error(400, "Enter your mobile number (a Sri Lankan mobile, like 077 123 4567). Customers and "
+                           "J Eats use it to reach you during a delivery.")
+    if phone_raw and not phone and role != "courier":
+        phone = phone_raw[:20]
     if id_number and len(id_number) > 40:
         return _error(400, "ID number must be 40 characters or fewer.")
     if role == "customer":
@@ -530,17 +546,17 @@ def register():
                 tx.execute(
                     """UPDATE users SET name = %s, email = %s, password_hash = %s, role = %s,
                               customer_sub_role = %s, faculty = %s, campus_id = %s, id_number = %s,
-                              verification_status = 'pending'
+                              phone = COALESCE(%s, phone), verification_status = 'pending'
                        WHERE id = %s""",
-                    (name, email, password_hash, role, sub_role, faculty, id_number, id_number, user_id),
+                    (name, email, password_hash, role, sub_role, faculty, id_number, id_number, phone, user_id),
                 )
             else:
                 user_id = new_id("u")
                 tx.execute(
                     """INSERT INTO users (id, name, email, password_hash, role, customer_sub_role, faculty, campus_id,
-                                          id_number, verification_status, status, created_at)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', 'active', %s)""",
-                    (user_id, name, email, password_hash, role, sub_role, faculty, id_number, id_number, now),
+                                          id_number, phone, verification_status, status, created_at)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending', 'active', %s)""",
+                    (user_id, name, email, password_hash, role, sub_role, faculty, id_number, id_number, phone, now),
                 )
             tx.execute(
                 """INSERT INTO verification_applications (id, user_id, role, extra, verification_status, submitted_at)

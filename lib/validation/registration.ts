@@ -38,6 +38,28 @@ export function checkIdNumber(value: string, label: string): string | undefined 
   if (v.length > 40) return "Keep this to 40 characters or fewer.";
 }
 
+/**
+ * A Sri Lankan mobile number in E.164 (+94771234567), or null. Mirrors backend/phone.py:
+ * accepts 0771234567, 771234567, 94771234567, +94 77 123 4567, (077) 123-4567.
+ */
+export function normalizeMobile(raw: string): string | null {
+  let s = raw.trim().replace(/[\s\-().]/g, "");
+  if (!s) return null;
+  if (s.startsWith("00")) s = `+${s.slice(2)}`;
+  let candidate: string;
+  if (s.startsWith("+")) candidate = s;
+  else if (s.startsWith("94") && s.length === 11) candidate = `+${s}`;
+  else if (s.startsWith("0") && s.length === 10) candidate = `+94${s.slice(1)}`;
+  else if (s.startsWith("7") && s.length === 9) candidate = `+94${s}`;
+  else return null;
+  return /^\+947[0-8]\d{7}$/.test(candidate) ? candidate : null;
+}
+
+export function checkMobile(value: string): string | undefined {
+  if (!value.trim()) return "Enter your mobile number.";
+  if (!normalizeMobile(value)) return "Enter a Sri Lankan mobile number, like 077 123 4567.";
+}
+
 export function checkRequired(value: string, label: string): string | undefined {
   const v = value.trim();
   if (!v) return `Enter your ${label}.`;
