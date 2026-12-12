@@ -84,8 +84,8 @@ export const CANTEEN_VENDORS: Vendor[] = [
     location: "StartupHub · University campus",
     distanceKm: 0.6,
     openNow: true,
-    opensAt: "6:00 AM",
-    closesAt: "8:00 PM",
+    opensAt: "3:00 PM",
+    closesAt: "7:00 PM",
   },
   {
     id: "v_hela",

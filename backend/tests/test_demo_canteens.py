@@ -120,6 +120,12 @@ def test_grind_cafe_is_suziko_light_and_ten_rupees_less(setup, sql):
     assert {"Plain Bun", "Milk Tea", "Black Coffee", "Milk Coffee", "Iced Coffee"} <= set(grind)
 
 
+def test_grind_cafe_opens_3pm_to_7pm_by_default(setup, sql):
+    hours = {r["id"]: (r["opens_at"], r["closes_at"]) for r in sql("SELECT id, opens_at, closes_at FROM vendors")}
+    assert hours["v_grind"] == ("3:00 PM", "7:00 PM")
+    assert hours["v_open"] == hours["v_hela"] == ("6:00 AM", "8:00 PM")
+
+
 def test_hela_bojuna_is_open_canteen_plus_twenty(setup, sql):
     hela, open_ = _menu(sql, "v_hela"), _menu(sql, "v_open")
     assert hela == {name: price + 20 for name, price in open_.items()}

@@ -13,7 +13,7 @@ proposal is documented. Those changes are listed under
 ### Added (two more demo canteens, 12 Dec 2026)
 - `demo_canteens.py` adds StartupHub Grind Cafe (`grindcafe`) and Hela Bojuna Canteen
   (`helabojuna`), password `demo123`. Grind Cafe has Suziko's buns, sandwiches, ice cream, rolls and
-  teas at Rs. 10 less, without the South Indian dishes, plus a plain bun, milk tea and coffee. Hela
+  teas at Rs. 10 less, without the South Indian dishes, plus a plain bun, milk tea and coffee; it opens 3 PM to 7 PM by default. Hela
   Bojuna has Open Canteen's menu at Rs. 20 more per item. 127 menu items in all. Run
   `python demo_canteens.py` again to add them; existing canteens are left as they are.
 

@@ -54,6 +54,8 @@ class Canteen:
     username: str
     location: str
     distance_km: float
+    opens_at: str = "6:00 AM"   # default opening hours (a canteen can change them)
+    closes_at: str = "8:00 PM"
 
 
 CANTEENS = (
@@ -65,7 +67,7 @@ CANTEENS = (
     Canteen("v_walla", "Walla Canteen", "wallacanteen", "Walla canteen", 0.7),
     Canteen("v_suziko", "Suziko", "suziko", "University campus", 0.3),
     Canteen("v_green", "Green Cafe Canteen", "greencafe", "University campus", 0.5),
-    Canteen("v_grind", "StartupHub Grind Cafe", "grindcafe", "StartupHub · University campus", 0.6),
+    Canteen("v_grind", "StartupHub Grind Cafe", "grindcafe", "StartupHub · University campus", 0.6, "3:00 PM", "7:00 PM"),
     Canteen("v_hela", "Hela Bojuna Canteen", "helabojuna", "University campus", 0.5),
 )
 CANTEEN_IDS = tuple(c.id for c in CANTEENS)
@@ -394,8 +396,8 @@ def apply(tx, *, reset_passwords: bool = False, log=print) -> dict:
         else:
             tx.execute(
                 """INSERT INTO vendors (id, name, location, distance_km, open_now, opens_at, closes_at, queue_length)
-                   VALUES (%s, %s, %s, %s, TRUE, '6:00 AM', '8:00 PM', 0)""",
-                (c.id, c.name, c.location, c.distance_km),
+                   VALUES (%s, %s, %s, %s, TRUE, %s, %s, 0)""",
+                (c.id, c.name, c.location, c.distance_km, c.opens_at, c.closes_at),
             )
             report["vendors_added"].append(c.name)
 
