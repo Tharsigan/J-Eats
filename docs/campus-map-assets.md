@@ -105,8 +105,8 @@ original map, so both buildings are drawn as hostels. Drive has no hostel sticke
 | New Rahula Canteen Sticker.png, new-rahula-canteen-800x487.jpg, Rahula Canteen_2/_3.jpg | The map has one Rahula Canteen; the exterior sticker matches Rahula Canteen_1.jpg. |
 | Applied Sticker.jpg, Applied_1/_2/_3.jpg | The sticker is the same octagonal building as the Botany sticker; Applied_3.jpg is the same photo as the Botany photo. No separate "Applied" place on the map. |
 | Dental Sticker.jpg, Dental Welfare Sticker.png | "Student Welfare Branch" / dental buildings are not named on the campus map. |
-| university ground.jpg | Sri Jayewardenepura Campus Ground has a photo but no sticker. |
 | Extra angles (…_2.jpg, …_3.jpg) | One photo per place keeps the panels consistent. |
 
-Places on the map with no assets in Drive (left as printed on the map): Gymnasium, Faculty of
-Computing, Inner Park, Sri Jayewardenepura Campus Ground.
+Sri Jayewardenepura Campus Ground: clickable, panel photo `university ground.jpg`; no sticker in Drive,
+so it stays the drawn oval. Faculty of Computing and Gymnasium have no photo or sticker in Drive: their
+names are shown, but they open no panel. Inner Park is left off on request. Hela Bojuna also has no sticker.

@@ -35,8 +35,11 @@ test("each demo canteen is on the map once and opens its own store", () => {
 });
 
 test("buildings open a panel with a photo; hostels are landmarks only", () => {
+  // Named on the campus map but with no photo in Drive: shown by name only.
+  const nameOnly = new Set(["faculty-of-computing", "gymnasium"]);
   for (const p of CAMPUS_PLACES.filter((x) => x.category === "building")) {
-    assert.ok(p.interactive && p.photo, p.id);
+    if (nameOnly.has(p.id)) assert.equal(p.interactive, false, p.id);
+    else assert.ok(p.interactive && p.photo, p.id);
     assert.equal(p.vendorId, undefined);
   }
   const hostels = CAMPUS_PLACES.filter((x) => x.category === "hostel");

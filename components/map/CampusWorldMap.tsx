@@ -444,7 +444,8 @@ function Marker({
         {!showLabel && !lifted && !bare && (
           <span
             className={cn(
-              "absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white text-white",
+              // pointer-events-none: the dot vanishes on focus, and a press that starts on it would lose its click.
+              "pointer-events-none absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white text-white",
               canteen ? "h-5 w-5" : "h-2.5 w-2.5",
             )}
             style={{ background: color, boxShadow: `0 0 0 2px ${color}33, 0 2px 4px rgba(0,0,0,.25)` }}
