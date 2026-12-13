@@ -1,6 +1,5 @@
 "use client";
 
-import { StallsAdmin } from "@/components/admin/StallsAdmin";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { DashboardHero, HeroToggle } from "@/components/ui/DashboardHero";
 import { Panel } from "@/components/ui/Panel";
@@ -262,9 +261,6 @@ export default function AdminHome() {
             <Link href="/admin/users" className={buttonClass({ variant: "outline", size: "sm", className: "mt-4" })}>Manage users</Link>
           </Panel>
         </div>
-      </div>
-      <div className="mt-6">
-        <StallsAdmin />
       </div>
     </div>
   );
