@@ -150,7 +150,7 @@ export default function OrdersPage() {
                       </button>
                     );
                   }
-                  return isLive("customer") && o.status !== "placed" && !canCancel(o, "customer") ? (
+                  return isLive("orders") && o.status !== "placed" && !canCancel(o, "customer") ? (
                     <button type="button" className="mt-1 block text-xs font-semibold text-muted hover:text-text hover:underline" onClick={() => setReporting(o)}>
                       Report a problem
                     </button>

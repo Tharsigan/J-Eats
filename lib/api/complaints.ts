@@ -61,7 +61,7 @@ export type Complaint = {
 const LIVE_ONLY = "Complaints need the live backend.";
 
 export async function listMyComplaints(): Promise<Complaint[]> {
-  if (!isLive("customer")) return [];
+  if (!isLive("orders")) return [];
   return apiFetch("/complaints/mine");
 }
 
@@ -73,7 +73,7 @@ export async function openComplaint(
   orderId: string,
   body: { category: ComplaintCategory; description: string; requestedAmount?: number },
 ): Promise<Complaint> {
-  if (!isLive("customer")) throw new ApiError(409, LIVE_ONLY);
+  if (!isLive("orders")) throw new ApiError(409, LIVE_ONLY);
   return apiFetch(`/orders/${orderId}/complaints`, { method: "POST", body: JSON.stringify(body) });
 }
 
