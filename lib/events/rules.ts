@@ -191,12 +191,12 @@ export function isThreeByFour(width: number, height: number) {
  * area that fits) and a focus point (0..1 on each axis). Always 3:4, always inside the image, so the
  * result is never stretched.
  */
-export function cropRect(imgW: number, imgH: number, zoom: number, focusX: number, focusY: number) {
+export function cropRect(imgW: number, imgH: number, zoom: number, focusX: number, focusY: number, ratio = IMAGE_RATIO) {
   let w = imgW;
-  let h = w / IMAGE_RATIO;
+  let h = w / ratio;
   if (h > imgH) {
     h = imgH;
-    w = h * IMAGE_RATIO;
+    w = h * ratio;
   }
   const z = Math.max(1, zoom);
   w /= z;

@@ -4,6 +4,7 @@ import { CanteenStrip } from "./CanteenStrip";
 import { FoodCard } from "./FoodCard";
 import { GRID, GridSizeToggle, useGridCols } from "./GridSize";
 import { useQuickAdd } from "./useQuickAdd";
+import { FeaturedFoods } from "@/components/promotions/Carousels";
 import { Button } from "@/components/ui/Button";
 import { listMenu, listVendors } from "@/lib/api/menu";
 import { canteenPhoto } from "@/lib/campus-map/places";
@@ -145,6 +146,8 @@ export function CanteenStore({
           {canteen.name} is closed right now{canteen.opensAt ? ` and opens at ${canteen.opensAt}` : ""}. You can still browse the menu.
         </p>
       )}
+
+      <FeaturedFoods vendorId={vendorId} canteen={canteen} itemHref={(m) => `${itemHrefBase}/${m.id}`} onAdd={quickAdd} />
 
       {/* Category buttons and search stay in view while the menu scrolls */}
       <div className="sticky top-[var(--explore-top,6.5rem)] z-20 -mx-4 border-y border-border bg-bg/90 px-4 py-2.5 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border sm:px-3">

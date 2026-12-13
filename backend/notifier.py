@@ -85,6 +85,7 @@ TYPES: dict[str, str] = {
     "kitchen_rider": "kitchen", "kitchen_delivered": "kitchen", "kitchen_preorder_due": "kitchen",
     "low_stock": "kitchen", "sold_out": "kitchen",
     "kitchen_rider_arrived": "kitchen", "kitchen_no_rider": "kitchen",  # rider at the counter; no rider yet
+    "ad_approved": "kitchen", "ad_rejected": "kitchen",  # the admin's answer to an Explore Foods ad request
     # feedback
     "review_new": "reviews", "cleanliness_rated": "reviews", "delivery_rated": "reviews",
     # earnings
@@ -102,6 +103,7 @@ TYPES: dict[str, str] = {
     "delivery_problem_report": "admin",  # a rider reported a delivery problem
     "delivery_problem_resolved": "deliveries",  # the admin's answer to the rider
     "event_submitted": "admin",
+    "ad_request": "admin",  # a cafeteria asked for an Explore Foods ad
     # campus events (stall and movie registrations)
     "event_received": "events", "event_approved": "events", "event_rejected": "events",
     "event_cancelled": "events", "event_cancel_requested": "admin",  # Joe: usage cap reached, many Gemini failures
