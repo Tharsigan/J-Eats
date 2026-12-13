@@ -426,3 +426,40 @@ def test_static_campus_map_for_the_demo_is_up_to_date():
     assert all(loc["verified"] and loc["entrance"] for loc in data["locations"])
     names = {loc["name"] for loc in data["locations"]}
     assert not names & set(data["unverifiedPlaces"])
+
+
+# ------------------------------------------------------------------ the map everyone sees
+def test_every_campus_map_place_has_a_label_including_torch_and_hostels(client):
+    labels = {l["name"]: l for l in client.get("/api/campus/geo").get_json()["labels"]}
+    for name in ("Torch", "Piyarathana Hostel", "Soratha Girls Hostel", "Darmapala Girls Hostel", "Open Canteen", "Main Library"):
+        assert name in labels, name
+    assert labels["Main Library"]["approximate"] is False   # verified OSM point
+    assert labels["Torch"]["approximate"] is True           # georeferenced spot on the campus map
+    assert labels["Open Canteen"]["vendorId"] == "v_open"
+    assert len(labels) == 41
+
+
+def test_unverified_canteen_still_gets_an_approximate_pin_but_no_geofence():
+    import tracking
+
+    t = tracking.targets(lambda *a, **k: None, {"vendor_id": "v_open", "drop_lat": CHEMISTRY[0], "drop_lng": CHEMISTRY[1]})
+    assert t["pickupPoint"] is None              # geofences and the 150 m check never use an estimate
+    assert t["pickupApprox"] is True and t["pickupShown"] == pytest.approx((6.853385, 79.904241))
+    leg = tracking.next_leg(t, "walk")
+    assert leg and leg["approximate"] is True and leg["distanceM"] > 100
+
+
+def test_before_pickup_customer_and_rider_see_the_whole_trip(client, rider, customer_headers, caf, sql, accepted):
+    jid, oid = accepted["jobId"], accepted["id"]
+    cust = client.get(f"/api/orders/{oid}/tracking", headers=customer_headers).get_json()
+    assert cust["pickup"]["lat"] == pytest.approx(LIBRARY[0]) and cust["pickup"]["approximate"] is False
+    assert cust["nextRoute"] and cust["nextRoute"]["coordinates"][-1] == pytest.approx([CHEMISTRY[1], CHEMISTRY[0]], abs=1e-5)
+    mine = client.get(f"/api/courier/jobs/{jid}/tracking", headers=rider).get_json()
+    assert mine["nextRoute"] and mine["pickup"]["name"]
+    # The canteen sees the rider coming while they head to its counter.
+    client.post(f"/api/courier/jobs/{jid}/tracking/start", json={"consentVersion": consent(sql)}, headers=rider)
+    client.post(f"/api/courier/jobs/{jid}/tracking/locations", json={"fixes": [fix(*CHEMISTRY)]}, headers=rider)
+    arriving = client.get("/api/cafeteria/riders/approaching", headers=caf).get_json()
+    me = next(v for v in arriving if v["orderId"] == oid)
+    assert me["riderPosition"]["lat"] == pytest.approx(CHEMISTRY[0]) and me["pickup"]["lat"] == pytest.approx(LIBRARY[0])
+    assert "nextRoute" not in me and "route" not in me

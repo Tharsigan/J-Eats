@@ -10,6 +10,17 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Changed (live tracking map, 13 Dec 2026)
+- **The live tracking map is a real street map now:** building outlines and water around campus
+  (`public/campus-basemap.json`, OpenStreetMap via Overture), roads by class, and Uber-style light and dark
+  themes. The green campus fill and the dashed green outline are gone.
+- **Every place on the university map is named** on the live map (all 41: canteens, Torch, the hostels,
+  FMSC, courts...), thinned out by importance so names never overlap.
+- **The trip for each role:** the rider sees the canteen first and then the drop-off; the customer sees the
+  rider heading to the canteen and then to them, with trip steps; the canteen's "Riders arriving" has a
+  live map. Canteens without a surveyed point get a pin from the campus map (marked ≈), never used for
+  auto-arrival. Plan and review: `docs/live-tracking/LIVE_MAP_REBUILD_PLAN.md`.
+
 ### Added (order alerts, ETA bar, cart bar and canteen rules, 13 Dec 2026)
 - **Phone notifications (Web Push):** every in-app notification a user has switched on is also pushed to
   the phones and browsers where they tapped "Turn on" (customers and riders get a one-tap card under the

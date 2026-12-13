@@ -37,7 +37,8 @@ export type CampusGeo = {
   restricted: Geometry[];
   gates: ({ name?: string } & LatLng)[];
   locations: CampusGeoPlace[];
-  labels: ({ id: string; name: string; category: string } & LatLng)[];
+  /** Every place on the university's campus map; approximate = drawn at its campus-map spot (not verified). */
+  labels: ({ id: string; name: string; category: string; vendorId?: string | null; approximate?: boolean } & LatLng)[];
   areas: { id: string; name: string; geometry: Geometry }[];
   dropoffs: CampusGeoPlace[];
   paths: FeatureCollection;
@@ -59,10 +60,12 @@ export type TrackingView = {
   rider: { name: string; initials: string; vehicleMode?: string | null } | null;
   riderPosition: (LatLng & { accuracyM?: number | null; heading?: number | null; receivedAt?: string | null }) | null;
   lastSeenNear?: string | null;
-  pickup: { name: string; lat: number | null; lng: number | null } | null;
+  pickup: { name: string; lat: number | null; lng: number | null; approximate?: boolean } | null;
   dropoff?: { name: string | null; lat: number | null; lng: number | null; note?: string | null };
   route?: { version: number; coordinates: [number, number][]; distanceM: number; approximate: boolean } | null;
   routeAvailable?: boolean;
+  /** Before pickup: the canteen-to-customer leg, drawn faint so the whole trip shows. */
+  nextRoute?: { coordinates: [number, number][]; distanceM: number; approximate: boolean } | null;
   remainingM?: number | null;
   etaAt?: string | null;
   etaMinutes?: number;
@@ -115,6 +118,27 @@ export const getCampusGeo = async (): Promise<CampusGeo> => {
   if (!res.ok) throw new Error("The campus map could not load.");
   return (await res.json()) as CampusGeo;
 };
+
+/**
+ * Building outlines and water around campus (OpenStreetMap via Overture), drawn under the roads so the
+ * live map reads like a street map. A static file built by tools/campus-geo/build_basemap.py: no tile
+ * server, and nothing about riders or customers. Fetched once per page load.
+ */
+let basemap: Promise<FeatureCollection> | null = null;
+export function getCampusBasemap(): Promise<FeatureCollection> {
+  basemap ??= fetch("/campus-basemap.json")
+    .then((r) => (r.ok ? (r.json() as Promise<FeatureCollection>) : { type: "FeatureCollection" as const, features: [] }))
+    .catch(() => ({ type: "FeatureCollection" as const, features: [] }));
+  return basemap;
+}
+
+/** The canteen's spot on the campus map: verified when it can be, else its campus-map position (approximate). */
+export function vendorMapPoint(geo: CampusGeo | undefined, vendorId: string | undefined) {
+  const verified = vendorPickupPoint(geo, vendorId);
+  if (verified) return { ...verified, approximate: false };
+  const l = geo?.labels.find((x) => x.category === "canteen" && x.vendorId && x.vendorId === vendorId);
+  return l ? { lat: l.lat, lng: l.lng, name: l.name, approximate: true } : null;
+}
 
 /** The canteen's verified pickup point on the campus map, or null when it has none yet. */
 export function vendorPickupPoint(geo: CampusGeo | undefined, vendorId: string | undefined) {

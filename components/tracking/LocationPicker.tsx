@@ -105,7 +105,7 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
       if (!l.isDropoff && l.entrance) out.push({ key: `l-${l.id}`, name: l.name, hint: l.kind === "cafeteria" ? "Canteen" : "Place", lat: l.entrance.lat, lng: l.entrance.lng });
     }
     for (const l of geo.labels) {
-      if (!out.some((o) => o.name.toLowerCase() === l.name.toLowerCase())) out.push({ key: `p-${l.id}`, name: l.name, hint: "Building", lat: l.lat, lng: l.lng });
+      if (!out.some((o) => o.name.toLowerCase() === l.name.toLowerCase())) out.push({ key: `p-${l.id}`, name: l.name, hint: l.category === "canteen" ? "Canteen" : l.category === "hostel" ? "Hostel" : "Building", lat: l.lat, lng: l.lng });
     }
     return out;
   }, [geo]);
@@ -170,9 +170,6 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
             ))}
             {!matches.length && <li className="px-3 py-2 text-muted">No campus place by that name. Set the spot on the map instead.</li>}
           </ul>
-          {!!geo?.unverifiedPlaces.length && (
-            <p className="mt-1 text-[11px] text-muted">Places without a verified map position (most canteens for now) aren&apos;t listed.</p>
-          )}
         </div>
       )}
 

@@ -272,6 +272,33 @@ def vendor_location(q, vendor_id: str) -> dict | None:
                 ORDER BY (lat IS NULL), sort_order LIMIT 1""", (vendor_id,))
 
 
+def map_point(place: dict) -> tuple[float, float, bool] | None:
+    """Where a campus_places feature is drawn: (lat, lng, approximate).
+
+    Verified places use their OpenStreetMap point. Others use the georeferenced estimate of their
+    spot on the university's campus map (typically within 15 m, at worst about 60 m): good enough
+    to draw a label or a pin, so it is marked approximate and never used for geofences.
+    """
+    g = place.get("geometry")
+    if g and g.get("type") == "Point":
+        return g["coordinates"][1], g["coordinates"][0], False
+    est = (place.get("properties") or {}).get("georeferenced_estimate")
+    if est and est.get("lat") is not None and est.get("lng") is not None:
+        return float(est["lat"]), float(est["lng"]), True
+    return None
+
+
+def vendor_map_point(vendor_id: str | None, c: "Campus | None" = None) -> tuple[float, float, bool] | None:
+    """The canteen's spot on the campus map (verified or estimated), by vendor id."""
+    if not vendor_id:
+        return None
+    for f in (c or campus()).places:
+        p = f.get("properties") or {}
+        if p.get("category") == "canteen" and p.get("vendorId") == vendor_id:
+            return map_point(f)
+    return None
+
+
 def order_dropoff(order: dict) -> tuple[float, float] | None:
     if order.get("drop_lat") is not None and order.get("drop_lng") is not None:
         return float(order["drop_lat"]), float(order["drop_lng"])
@@ -317,7 +344,9 @@ def load_verified_places(tx, folder: str | Path | None = None, actor_id: str | N
 
 def public_geo(c: "Campus") -> dict:
     """The parts of /api/campus/geo that need no database: outline, restricted areas, gates,
-    paths, named areas and labels for VERIFIED places only. Shared by the API route and the
+    paths, and a label for EVERY place on the university's campus map: verified places at their
+    OpenStreetMap point, the rest at their georeferenced estimate with approximate=True (drawn only;
+    routing, geofences and drop-offs still use verified places alone). Shared by the API route and the
     static copy the browser demo uses (frontend public/campus-geo.json)."""
     props = lambda f: f.get("properties") or {}  # noqa: E731
     return {
@@ -325,8 +354,8 @@ def public_geo(c: "Campus") -> dict:
         "gates": [{"name": props(g).get("name"), "lng": g["geometry"]["coordinates"][0], "lat": g["geometry"]["coordinates"][1]}
                   for g in c.gates if g["geometry"]["type"] == "Point"],
         "labels": [{"id": props(f)["id"], "name": props(f)["name"], "category": props(f)["category"],
-                    "lng": f["geometry"]["coordinates"][0], "lat": f["geometry"]["coordinates"][1]}
-                   for f in c.places if f.get("geometry") and f["geometry"]["type"] == "Point"],
+                    "vendorId": props(f).get("vendorId"), "lat": pt[0], "lng": pt[1], "approximate": pt[2]}
+                   for f in c.places if props(f).get("category") != "area" and (pt := map_point(f))],
         "areas": [{"id": props(f)["id"], "name": props(f)["name"], "geometry": f["geometry"],
                    "labelPoint": props(f).get("label_point")}
                   for f in c.places if props(f).get("category") == "area" and f.get("geometry")],

@@ -137,7 +137,7 @@ export default function NavigatePage() {
       {picked && <ProblemReport jobId={job.id} problem={job.problem ?? null} onDone={() => void reload()} />}
       {trackingAvailable() && job.orderId ? (
         <Panel title="Live tracking" icon={Radio}>
-          <RiderLiveSharing jobId={job.id} orderId={job.orderId} picked={picked} onReleased={() => router.push("/courier/jobs")} />
+          <RiderLiveSharing jobId={job.id} orderId={job.orderId} picked={picked} vendorId={order?.vendorId} onReleased={() => router.push("/courier/jobs")} />
         </Panel>
       ) : (
         <Card className="note-warn text-sm">
