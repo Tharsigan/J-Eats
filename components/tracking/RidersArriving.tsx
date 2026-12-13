@@ -40,7 +40,7 @@ export function RidersArriving() {
           className="mt-3 h-64 sm:h-72"
           geo={geo}
           riders={riders}
-          pickup={counter?.lat != null && counter.lng != null ? { lat: counter.lat, lng: counter.lng, name: counter.name, approximate: counter.approximate } : null}
+          pickup={counter?.lat != null && counter.lng != null ? { lat: counter.lat, lng: counter.lng, name: counter.name } : null}
           follow={riders.length ? "all" : "pickup"}
         />
       )}

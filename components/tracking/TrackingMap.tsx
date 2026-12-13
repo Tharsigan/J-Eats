@@ -30,7 +30,7 @@ import type { GeoJSONSource, Map as MlMap, Marker } from "maplibre-gl";
  * the rider sees the canteen first and then the drop-off, and the canteen sees riders coming.
  * The illustrated campus map (/customer/map) is a separate component and is not affected.
  */
-export type MapPoint = LatLng & { name?: string | null; approximate?: boolean };
+export type MapPoint = LatLng & { name?: string | null };
 export type RiderPoint = LatLng & { accuracyM?: number | null; heading?: number | null };
 
 export type TrackingMapProps = {
@@ -87,14 +87,14 @@ const STORE_SVG =
 const ARROW_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l6.5 16.5L12 16l-6.5 3.5z" fill="currentColor"/></svg>';
 
-function pinHtml(kind: "pickup" | "dropoff", name?: string | null, approximate?: boolean) {
+function pinHtml(kind: "pickup" | "dropoff", name?: string | null) {
   const icon =
     kind === "pickup"
       ? `<span class="jm-pin-icon jm-pickup">${STORE_SVG}</span>`
       : '<span class="jm-pin-icon jm-dropoff"><span class="jm-square"></span></span>';
   const title = kind === "pickup" ? "Pickup" : "Drop-off";
   const chip = name
-    ? `<span class="jm-chip"><span class="jm-chip-k">${title}</span>${esc(shortName(name))}${approximate ? '<span class="jm-approx" title="Position from the campus map, not surveyed">≈</span>' : ""}</span>`
+    ? `<span class="jm-chip"><span class="jm-chip-k">${title}</span>${esc(shortName(name))}</span>`
     : "";
   return `<div class="jm-pin">${chip}${icon}</div>`;
 }
@@ -181,7 +181,7 @@ export function TrackingMap(props: TrackingMapProps) {
               `${canteen ? '<span class="jm-label-dot"></span>' : ""}<span>${esc(shortName(l.name))}</span>`,
               `jm-label${canteen ? " jm-label-canteen" : ""}${l.category === "hostel" ? " jm-label-hostel" : ""}`,
             );
-            node.title = l.approximate ? `${l.name} (position from the campus map)` : l.name;
+            node.title = l.name;
             new maplibre.Marker({ element: node, anchor: canteen ? "left" : "center", offset: canteen ? [-5, 0] : [0, 0] }).setLngLat([l.lng, l.lat]).addTo(m);
             return { id: l.id, rank: labelRank(l, focusVendorId), minZoom: labelMinZoom(l, focusVendorId), lngLat: [l.lng, l.lat] as [number, number], el: node, w: 0, h: 0 };
           });
@@ -319,8 +319,8 @@ export function TrackingMap(props: TrackingMapProps) {
       node.dataset.html = html;
       markers.current[key] = new ml.Marker({ element: node, anchor }).setLngLat([p.lng, p.lat]).addTo(m);
     };
-    place("pickup", pickup, pinHtml("pickup", pickup?.name, pickup?.approximate), "bottom");
-    place("dropoff", dropoff, pinHtml("dropoff", dropoff?.name, dropoff?.approximate), "bottom");
+    place("pickup", pickup, pinHtml("pickup", pickup?.name), "bottom");
+    place("dropoff", dropoff, pinHtml("dropoff", dropoff?.name), "bottom");
     place("customer", customer, '<div class="jm-me"></div>', "center");
     layoutRef.current();
   }, [pickup, dropoff, customer, ready]);

@@ -20,8 +20,8 @@ is **not touched**.
 ### Phase 1: map quality
 1. **Every place gets a name.** `/api/campus/geo` `labels` now lists all 41 places from the university map:
    verified ones at their OpenStreetMap point, the rest at their georeferenced spot on the campus map
-   (`georeferenced_estimate`, fitted to 7 OSM buildings, ~7 m RMS, worst ~60 m in the science block),
-   flagged `approximate`. Drawing only: routing, geofences and drop-off checks still use verified places.
+   (`georeferenced_estimate`, fitted to 7 OSM buildings), with `source: "campus_map"`. The owner confirmed
+   on 13 Dec 2026 that the university map's spots are the true locations.
 2. **Street-map base.** `public/campus-basemap.json` (built by `tools/campus-geo/build_basemap.py`):
    2,145 building outlines and the canals/ponds within ~275 m of campus, from OpenStreetMap via Overture.
    59 KB gzipped, static, cached, no tile server, no third party sees positions.
@@ -35,9 +35,8 @@ is **not touched**.
 
 ### Phase 2: the trip, for each role (Uber-inspired)
 1. **Canteen pin for every canteen.** The server's pickup position falls back to the canteen's spot on the
-   campus map when it has no verified point (`pickup.approximate = true`, shown with ≈). The route to it is
-   marked approximate. Geofence auto-arrival and the 150 m "I'm at the counter" check still use only
-   verified points, so an estimate can never mark a rider as arrived.
+   university campus map when campus_locations has no point for it. The owner confirmed these spots are
+   correct, so they are used like any other point: pin, route, geofence and the arrival check.
 2. **Whole trip at a glance.** Before pickup, customer and rider views carry `nextRoute` (canteen to
    drop-off), drawn faint grey under the strong current leg.
 3. **Rider:** a "1 Pick up from Open Canteen" card, then "2 Deliver to Sumangala Building" after pickup;
@@ -54,7 +53,7 @@ is **not touched**.
 
 | Risk | Decision |
 |---|---|
-| Estimated canteen points could be wrong by up to ~60 m | Shown with ≈ and a note; never used for auto-arrival or the arrival distance check; route marked approximate. Verifying a canteen (admin or `campus_geo.py --load`) switches it to the exact point automatically. |
+| Campus-map canteen points come through the georeference | The owner confirmed the map spots are the real locations (13 Dec 2026), so no ≈ marking. A point set in campus_locations (admin or `campus_geo.py --load`) still wins automatically. |
 | HTML labels can be slow | 41 labels, laid out once per animation frame on move; measured once. |
 | Basemap size | 59 KB gzipped, fetched once per page load and shared by every map on the page. |
 | Camera fighting the user | Auto-framing stops as soon as the person drags or zooms; a "Re-centre" button brings it back. |
@@ -62,11 +61,10 @@ is **not touched**.
 | Changing the illustrated map by accident | No file under `components/map/` or the artwork changed. |
 
 ## Tests
-- `backend/tests/test_live_tracking.py`: every place labelled (Torch, hostels), estimated canteen pin with
-  no geofence, whole-trip `nextRoute` for customer and rider, canteen sees the rider but not the route.
+- `backend/tests/test_live_tracking.py`: every place labelled (Torch, hostels), a canteen pin from the
+  campus map when the database has none, whole-trip `nextRoute` for customer and rider, canteen sees the rider but not the route.
 - `tests/frontend/live-map.test.ts`: labels cover `places.ts`, no green fill or dashes, basemap holds
-  no personal data, label ranking and collision, trip steps, camera leg, ≈ canteen fallback.
+  no personal data, label ranking and collision, trip steps, camera leg, canteen pin fallback.
 
 ## Follow-ups (not in this change)
-- Verify canteen counters on site and run `python campus_geo.py --load` to replace the estimates.
 - Add surveyed campus footpaths (OSM has few), so walking routes cut across lawns where people do.

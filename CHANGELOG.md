@@ -18,8 +18,8 @@ proposal is documented. Those changes are listed under
   FMSC, courts...), thinned out by importance so names never overlap.
 - **The trip for each role:** the rider sees the canteen first and then the drop-off; the customer sees the
   rider heading to the canteen and then to them, with trip steps; the canteen's "Riders arriving" has a
-  live map. Canteens without a surveyed point get a pin from the campus map (marked ≈), never used for
-  auto-arrival. Plan and review: `docs/live-tracking/LIVE_MAP_REBUILD_PLAN.md`.
+  live map. Every canteen's pin comes from its spot on the university campus map unless an admin has set
+  a point. Plan and review: `docs/live-tracking/LIVE_MAP_REBUILD_PLAN.md`.
 
 ### Added (order alerts, ETA bar, cart bar and canteen rules, 13 Dec 2026)
 - **Phone notifications (Web Push):** every in-app notification a user has switched on is also pushed to

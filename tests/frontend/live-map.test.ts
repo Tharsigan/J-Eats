@@ -72,9 +72,9 @@ test("the camera frames the canteen first, then the drop-off", () => {
   assert.equal(boundsOf([null, undefined]), null);
 });
 
-test("an unverified canteen still gets a pin, marked approximate", async () => {
+test("every canteen gets a pin at its spot on the campus map", async () => {
   const { vendorMapPoint } = await import("../../lib/api/tracking");
   const p = vendorMapPoint(geo, "v_open");
-  assert.ok(p && p.approximate === true && p.name === "Open Canteen");
+  assert.ok(p && p.name === "Open Canteen" && p.lat > 6.85);
   assert.equal(vendorMapPoint(geo, "v_nowhere"), null);
 });

@@ -64,7 +64,7 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
   const [newDrop, setNewDrop] = useState<PickedLocation | null>(null);
   const pickedUp = !!v?.pickedUpAt || order.status === "out_for_delivery" || order.status === "delivered";
   const leg = legTarget(v?.stage, pickedUp);
-  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name, approximate: v.pickup.approximate } : null;
+  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : null;
   const dropoff = v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng, name: v.dropoff.name ?? order.destination } : null;
 
   async function call() {
@@ -108,9 +108,6 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
         follow={v?.riderPosition ? leg : "all"}
         focusVendorId={order.vendorId}
       />
-      {pickup?.approximate && !pickedUp && (
-        <p className="text-[11px] text-muted">The canteen pin is placed from the campus map (≈), so it may be a few metres off.</p>
-      )}
       {v && !v.dropoff?.lat && order.status !== "delivered" && (
         <p className="text-xs text-muted">
           Your drop-off &ldquo;{order.destination}&rdquo; has no verified map position yet, so the map shows the rider but no route.

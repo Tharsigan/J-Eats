@@ -273,11 +273,11 @@ def vendor_location(q, vendor_id: str) -> dict | None:
 
 
 def map_point(place: dict) -> tuple[float, float, bool] | None:
-    """Where a campus_places feature is drawn: (lat, lng, approximate).
+    """Where a campus_places feature is: (lat, lng, from_campus_map).
 
-    Verified places use their OpenStreetMap point. Others use the georeferenced estimate of their
-    spot on the university's campus map (typically within 15 m, at worst about 60 m): good enough
-    to draw a label or a pin, so it is marked approximate and never used for geofences.
+    Places matched to OpenStreetMap use that point. The others use their spot on the university's
+    own campus map, converted to coordinates by the georeference (owner-confirmed as the true
+    locations, 13 Dec 2026).
     """
     g = place.get("geometry")
     if g and g.get("type") == "Point":
@@ -344,9 +344,8 @@ def load_verified_places(tx, folder: str | Path | None = None, actor_id: str | N
 
 def public_geo(c: "Campus") -> dict:
     """The parts of /api/campus/geo that need no database: outline, restricted areas, gates,
-    paths, and a label for EVERY place on the university's campus map: verified places at their
-    OpenStreetMap point, the rest at their georeferenced estimate with approximate=True (drawn only;
-    routing, geofences and drop-offs still use verified places alone). Shared by the API route and the
+    paths, and a label for EVERY place on the university's campus map: OpenStreetMap-matched places
+    at that point (source "osm"), the rest at their spot on the campus map (source "campus_map"). Shared by the API route and the
     static copy the browser demo uses (frontend public/campus-geo.json)."""
     props = lambda f: f.get("properties") or {}  # noqa: E731
     return {
@@ -354,7 +353,7 @@ def public_geo(c: "Campus") -> dict:
         "gates": [{"name": props(g).get("name"), "lng": g["geometry"]["coordinates"][0], "lat": g["geometry"]["coordinates"][1]}
                   for g in c.gates if g["geometry"]["type"] == "Point"],
         "labels": [{"id": props(f)["id"], "name": props(f)["name"], "category": props(f)["category"],
-                    "vendorId": props(f).get("vendorId"), "lat": pt[0], "lng": pt[1], "approximate": pt[2]}
+                    "vendorId": props(f).get("vendorId"), "lat": pt[0], "lng": pt[1], "source": "campus_map" if pt[2] else "osm"}
                    for f in c.places if props(f).get("category") != "area" and (pt := map_point(f))],
         "areas": [{"id": props(f)["id"], "name": props(f)["name"], "geometry": f["geometry"],
                    "labelPoint": props(f).get("label_point")}

@@ -10,7 +10,7 @@ import Link from "next/link";
 /**
  * The campus map on the tracking page when there is no rider to follow: pickup orders, and
  * delivery orders in the browser demo. It is the same MapLibre campus map as live delivery
- * tracking. The canteen pin uses its verified point, else its spot on the campus map (marked ≈).
+ * tracking. The canteen pin is its point in the database, else its spot on the university campus map.
  */
 export function CampusOrderMap({ order }: { order: Order }) {
   const { data: geo, error } = useApi(getCampusGeo, [], 300_000);
@@ -28,7 +28,7 @@ export function CampusOrderMap({ order }: { order: Order }) {
       {geo && (
         <ul className="space-y-1 text-xs text-muted">
           {pickup ? (
-            <li>{order.vendorName} counter{pickup.approximate ? " (≈ placed from the campus map)" : ""}</li>
+            <li>{order.vendorName} counter</li>
           ) : (
             !delivery && <li>{order.vendorName}&apos;s spot on the map isn&apos;t verified yet, so it has no pin.</li>
           )}

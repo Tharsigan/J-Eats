@@ -81,7 +81,7 @@ export function RiderLiveSharing({
   const stage = v?.stage;
   // First the canteen, then the customer: the map only shows the stop you're heading to now.
   const leg = legTarget(stage, picked);
-  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name, approximate: v.pickup.approximate } : null;
+  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : null;
   const dropoff = v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng, name: v.dropoff.name } : null;
   const stop = leg === "pickup" ? v?.pickup?.name : v?.dropoff?.name;
 
@@ -176,9 +176,6 @@ export function RiderLiveSharing({
               ? "Your route appears after your first GPS fix on campus."
               : "Share your location to get a route from where you are."}
         </p>
-      )}
-      {pickup?.approximate && !picked && (
-        <p className="text-[11px] text-muted">The canteen pin comes from the campus map (≈): look for the counter when you get close.</p>
       )}
       {v?.dropoff?.note && <p className="text-sm">Customer&apos;s note for the drop-off: <span className="font-semibold">{v.dropoff.note}</span></p>}
       {v?.customerShared && <p className="text-xs text-muted">The customer is sharing their location with you (blue dot).</p>}

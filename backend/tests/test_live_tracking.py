@@ -433,26 +433,26 @@ def test_every_campus_map_place_has_a_label_including_torch_and_hostels(client):
     labels = {l["name"]: l for l in client.get("/api/campus/geo").get_json()["labels"]}
     for name in ("Torch", "Piyarathana Hostel", "Soratha Girls Hostel", "Darmapala Girls Hostel", "Open Canteen", "Main Library"):
         assert name in labels, name
-    assert labels["Main Library"]["approximate"] is False   # verified OSM point
-    assert labels["Torch"]["approximate"] is True           # georeferenced spot on the campus map
+    assert labels["Main Library"]["source"] == "osm"
+    assert labels["Torch"]["source"] == "campus_map"        # its spot on the university's campus map
     assert labels["Open Canteen"]["vendorId"] == "v_open"
     assert len(labels) == 41
 
 
-def test_unverified_canteen_still_gets_an_approximate_pin_but_no_geofence():
+def test_a_canteen_without_a_database_point_uses_its_campus_map_spot():
     import tracking
 
     t = tracking.targets(lambda *a, **k: None, {"vendor_id": "v_open", "drop_lat": CHEMISTRY[0], "drop_lng": CHEMISTRY[1]})
-    assert t["pickupPoint"] is None              # geofences and the 150 m check never use an estimate
-    assert t["pickupApprox"] is True and t["pickupShown"] == pytest.approx((6.853385, 79.904241))
+    assert t["pickupFromMap"] is True
+    assert t["pickupPoint"] == t["pickupShown"] == pytest.approx((6.853385, 79.904241))
     leg = tracking.next_leg(t, "walk")
-    assert leg and leg["approximate"] is True and leg["distanceM"] > 100
+    assert leg and leg["distanceM"] > 100
 
 
 def test_before_pickup_customer_and_rider_see_the_whole_trip(client, rider, customer_headers, caf, sql, accepted):
     jid, oid = accepted["jobId"], accepted["id"]
     cust = client.get(f"/api/orders/{oid}/tracking", headers=customer_headers).get_json()
-    assert cust["pickup"]["lat"] == pytest.approx(LIBRARY[0]) and cust["pickup"]["approximate"] is False
+    assert cust["pickup"]["lat"] == pytest.approx(LIBRARY[0])
     assert cust["nextRoute"] and cust["nextRoute"]["coordinates"][-1] == pytest.approx([CHEMISTRY[1], CHEMISTRY[0]], abs=1e-5)
     mine = client.get(f"/api/courier/jobs/{jid}/tracking", headers=rider).get_json()
     assert mine["nextRoute"] and mine["pickup"]["name"]

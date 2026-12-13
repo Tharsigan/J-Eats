@@ -191,23 +191,20 @@ def set_state(tx, session: dict, rider: dict, state: str) -> dict:
 
 # ------------------------------------------------------------------ targets, routes, ETA
 def targets(q, order: dict) -> dict:
-    """{'pickup': row|None, 'pickupPoint': (lat,lng)|None, 'pickupShown': (lat,lng)|None, 'pickupApprox': bool,
+    """{'pickup': row|None, 'pickupPoint': (lat,lng)|None, 'pickupShown': (lat,lng)|None, 'pickupFromMap': bool,
     'dropoff': (lat,lng)|None, 'dropRow': row|None}.
 
-    pickupPoint is the canteen's VERIFIED point (geofences and the 150 m arrival check use only this).
-    pickupShown is where the map draws the canteen and where the route to it ends: the verified point,
-    else the canteen's spot on the university campus map (approximate), so a rider always sees where
-    to go first.
+    The canteen's point is the one set in campus_locations, else its spot on the university's campus
+    map (the owner confirmed those spots are the real locations). pickupShown is kept as an alias.
     """
     pick = campus_geo.vendor_location(q, order["vendor_id"])
     drop_row = q("SELECT * FROM campus_locations WHERE id = %s", (order["drop_location_id"],)) if order.get("drop_location_id") else None
-    verified = campus_geo.point_of(pick)
-    shown, approx = verified, False
-    if shown is None:
-        est = campus_geo.vendor_map_point(order.get("vendor_id"))
-        if est:
-            shown, approx = (est[0], est[1]), True
-    return {"pickup": pick, "pickupPoint": verified, "pickupShown": shown, "pickupApprox": approx, "dropRow": drop_row,
+    point, from_map = campus_geo.point_of(pick), False
+    if point is None:
+        spot = campus_geo.vendor_map_point(order.get("vendor_id"))
+        if spot:
+            point, from_map = (spot[0], spot[1]), True
+    return {"pickup": pick, "pickupPoint": point, "pickupShown": point, "pickupFromMap": from_map, "dropRow": drop_row,
             "dropoff": campus_geo.order_dropoff(order)}
 
 
@@ -225,7 +222,7 @@ def next_leg(t: dict, mode: str | None) -> dict | None:
     if not r:
         return None
     return {"coordinates": r["coordinates"], "distanceM": r["distanceM"],
-            "approximate": bool(r.get("approximate") or t.get("pickupApprox"))}
+            "approximate": bool(r.get("approximate"))}
 
 
 def recompute_route(session_id: str, from_point: tuple[float, float] | None = None) -> None:
@@ -245,8 +242,6 @@ def recompute_route(session_id: str, from_point: tuple[float, float] | None = No
         if start is None and s["stage"] in ("to_dropoff", "at_dropoff"):
             start = t["pickupShown"]
         route = campus_geo.campus().route(start, leg_end, mode) if (start and leg_end) else None
-        if route and (t["pickupApprox"] and (to_pickup or start == t["pickupShown"])):
-            route["approximate"] = True
         tx.execute("""UPDATE tracking_sessions SET route_geojson = %s, route_distance_m = %s, route_version = route_version + 1,
                              rerouted_at = %s, off_route_count = 0, remaining_m = %s, seq = seq + 1 WHERE id = %s""",
                    (json.dumps(route) if route else None, route["distanceM"] if route else None,
@@ -579,12 +574,11 @@ def _nearest_place_name(lat, lng) -> str | None:
     return best[1] if best and best[0] < 250 else None
 
 
-def _place(row: dict | None, point, name_fallback: str | None, approximate: bool = False) -> dict | None:
+def _place(row: dict | None, point, name_fallback: str | None) -> dict | None:
     if not row and not point and not name_fallback:
         return None
     return {"name": (row or {}).get("name") or name_fallback, "lat": point[0] if point else None,
-            "lng": point[1] if point else None, "geofenceM": int((row or {}).get("geofence_m") or 40),
-            "approximate": bool(point and approximate)}
+            "lng": point[1] if point else None, "geofenceM": int((row or {}).get("geofence_m") or 40)}
 
 
 def view(q, order: dict, role: str, session: dict | None = None, job: dict | None = None) -> dict:
@@ -613,7 +607,7 @@ def view(q, order: dict, role: str, session: dict | None = None, job: dict | Non
                    "vehicleMode": rider_row.get("vehicle_mode")} if rider_row else None),
         "riderPosition": position,
         "lastSeenNear": (_nearest_place_name(s["anchor_lat"], s["anchor_lng"]) if s and state == "lost" and s.get("anchor_lat") is not None else None),
-        "pickup": _place(t["pickup"], t["pickupShown"], job["pickup_from"] if job else None, t["pickupApprox"]),
+        "pickup": _place(t["pickup"], t["pickupShown"], job["pickup_from"] if job else None),
         "remainingM": s.get("remaining_m") if s else None,
         "etaAt": _iso(s.get("eta_at")) if s and state in ("live", "delayed", "approaching_campus") else None,
         "serverTime": _iso(now),

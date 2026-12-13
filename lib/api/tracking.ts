@@ -37,8 +37,8 @@ export type CampusGeo = {
   restricted: Geometry[];
   gates: ({ name?: string } & LatLng)[];
   locations: CampusGeoPlace[];
-  /** Every place on the university's campus map; approximate = drawn at its campus-map spot (not verified). */
-  labels: ({ id: string; name: string; category: string; vendorId?: string | null; approximate?: boolean } & LatLng)[];
+  /** Every place on the university's campus map (source: matched in OpenStreetMap, or its spot on the campus map). */
+  labels: ({ id: string; name: string; category: string; vendorId?: string | null; source?: "osm" | "campus_map" } & LatLng)[];
   areas: { id: string; name: string; geometry: Geometry }[];
   dropoffs: CampusGeoPlace[];
   paths: FeatureCollection;
@@ -60,7 +60,7 @@ export type TrackingView = {
   rider: { name: string; initials: string; vehicleMode?: string | null } | null;
   riderPosition: (LatLng & { accuracyM?: number | null; heading?: number | null; receivedAt?: string | null }) | null;
   lastSeenNear?: string | null;
-  pickup: { name: string; lat: number | null; lng: number | null; approximate?: boolean } | null;
+  pickup: { name: string; lat: number | null; lng: number | null } | null;
   dropoff?: { name: string | null; lat: number | null; lng: number | null; note?: string | null };
   route?: { version: number; coordinates: [number, number][]; distanceM: number; approximate: boolean } | null;
   routeAvailable?: boolean;
@@ -132,12 +132,12 @@ export function getCampusBasemap(): Promise<FeatureCollection> {
   return basemap;
 }
 
-/** The canteen's spot on the campus map: verified when it can be, else its campus-map position (approximate). */
+/** The canteen's point: the one set in the database, else its spot on the university's campus map. */
 export function vendorMapPoint(geo: CampusGeo | undefined, vendorId: string | undefined) {
   const verified = vendorPickupPoint(geo, vendorId);
-  if (verified) return { ...verified, approximate: false };
+  if (verified) return verified;
   const l = geo?.labels.find((x) => x.category === "canteen" && x.vendorId && x.vendorId === vendorId);
-  return l ? { lat: l.lat, lng: l.lng, name: l.name, approximate: true } : null;
+  return l ? { lat: l.lat, lng: l.lng, name: l.name } : null;
 }
 
 /** The canteen's verified pickup point on the campus map, or null when it has none yet. */
