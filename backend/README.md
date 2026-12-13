@@ -245,7 +245,7 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | GET | `/api/admin/delivery-problems?status=` and POST `/<id>/retry {note}` | admin | riders' delivery-problem reports; retry tells the rider to try again (no money moves). To give up, `POST /api/admin/orders/<id>/cancel {reason, fault}` closes the report and settles by fault |
 | GET | `/api/admin/refunds` and POST `/<id>/sent`, `/<id>/failed` | admin | refund records; card refunds stay pending until marked sent (or failed) |
 | GET | `/api/cafeteria/direct-payments` | cafeteria | cash delivery orders waiting for the food payment at my counter |
-| POST | `/api/cafeteria/orders/<id>/direct-payment {receipt, amount}`, `/direct-payment/reject {reason}` | cafeteria | confirm the counter payment (the amount must equal the food total exactly; receipt unique per cafeteria; at least an hour before the slot) or reject it (the order is cancelled) |
+| POST | `/api/cafeteria/orders/<id>/direct-payment {receipt, amount}`, `/direct-payment/reject {reason}` | cafeteria | confirm the counter payment (the amount must equal the food total exactly; receipt unique per cafeteria; at least 30 minutes before the slot) or reject it (the order is cancelled) |
 | POST | `/api/cafeteria/refunds/<id>/returned {note?}` | cafeteria | record handing a counter-paid refund back in cash |
 | POST | `/api/courier/jobs/<id>/fee-claim {note?}`, `/problem {reason, note?}` | courier | report an unpaid cash fee (within 24 h of delivery), or a delivery that can't be completed (`no_answer`, `address`, `refused`, `other`) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
@@ -335,7 +335,7 @@ the same as the demo did.
 and refunds every order that is still `placed` and older than the timeout,
 including old demo orders such as the seeded pre-order `JE-1043`. A cash
 delivery order waiting for its counter payment is not on that timeout: it is
-cancelled when the payment is still unconfirmed an hour before its slot.
+cancelled when the payment is still unconfirmed 30 minutes before its slot (config.DIRECT_PAY_LEAD_MINUTES).
 
 ### Money (Phase 3)
 

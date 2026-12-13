@@ -6,6 +6,7 @@ module never imports from routes/ or assistant/ (tests/test_import_layers.py).
 from datetime import datetime, time
 
 from common import local_now, money
+from config import SAME_DAY_SLOT_LEAD_MINUTES, SLOT_LEAD_MINUTES
 
 
 DEFAULT_IMAGE = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80"
@@ -116,20 +117,33 @@ def slot_outside_hours(row: dict, slot: str) -> bool:
     return not (opens_at(row) <= time(h, m) < closes_at(row))
 
 
-# Orders must be placed at least this long before their pickup or delivery slot,
-# so the kitchen has time to prepare (owner's decision, 10 Dec 2026).
-SLOT_LEAD_MINUTES = 30
+# Orders must be placed at least this long before their pickup or delivery slot, so the kitchen has time
+# to prepare (owner's decision, 10 Dec 2026). Pre-orders and pay-at-the-cafeteria delivery need the
+# longer lead, so the customer can still pay at the counter before the verification deadline
+# (12 Dec 2026). Both numbers live in config.py.
 
 
-def slot_too_soon(slot: str, day, now: datetime | None = None) -> bool:
-    """True when `slot` ("HH:MM") on `day` starts less than SLOT_LEAD_MINUTES from now.
+def slot_lead_minutes(pre_order: bool = False, counter_paid: bool = False) -> int:
+    """How far ahead an order with these terms must be placed."""
+    return SLOT_LEAD_MINUTES if (pre_order or counter_paid) else SAME_DAY_SLOT_LEAD_MINUTES
+
+
+def slot_too_soon(slot: str, day, now: datetime | None = None, lead: int | None = None) -> bool:
+    """True when `slot` ("HH:MM") on `day` starts less than `lead` minutes from now
+    (default SAME_DAY_SLOT_LEAD_MINUTES). Exactly `lead` minutes ahead is allowed.
 
     Slots on later days are never too soon. A day in the past always is."""
     now = now or local_now()
+    lead = SAME_DAY_SLOT_LEAD_MINUTES if lead is None else lead
     if day is None or day == now.date():
         h, m = (int(x) for x in slot.split(":"))
-        return (h * 60 + m) - (now.hour * 60 + now.minute) < SLOT_LEAD_MINUTES
-    return day < now.date()
+        return (h * 60 + m) - (now.hour * 60 + now.minute) < lead
+    if day < now.date():
+        return True
+    # A later day: only too soon when the lead reaches back past midnight (e.g. a 00:30 slot).
+    h, m = (int(x) for x in slot.split(":"))
+    days = (day - now.date()).days
+    return days * 24 * 60 + (h * 60 + m) - (now.hour * 60 + now.minute) < lead
 
 
 def is_open(row: dict, now: datetime | None = None) -> bool:

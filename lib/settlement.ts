@@ -9,12 +9,13 @@
  * cafeteria (cafeteria at fault).
  *
  * Cash delivery: the rider never carries food money. The food is paid in full at the cafeteria
- * counter and verified by its staff at least an hour before the delivery slot, or the order is
- * cancelled. The rider collects only the delivery fee.
+ * counter and verified by its staff at least DIRECT_PAY_LEAD_MINUTES (30) before the delivery slot, or
+ * the order is cancelled. The kitchen can't start it before that. The rider collects only the delivery fee.
  */
+import { DIRECT_PAY_LEAD_MINUTES } from "./orderTiming";
 import type { CancelQuote, Order } from "./types";
 
-export const DIRECT_PAY_LEAD_MINUTES = 60;
+export { DIRECT_PAY_LEAD_MINUTES };
 
 export const half = (n: number) => Math.round(n * 50) / 100;
 

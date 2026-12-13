@@ -302,7 +302,7 @@ Placing an order (`POST /api/orders`):
    proposal's "cash only if paid before 11 am" rule. **Cash delivery** has its
    own rule instead: one cafeteria, a slot more than an hour away, and the food
    paid at that cafeteria's counter, where staff confirm the exact amount and a
-   receipt number at least an hour before the slot (`payments` provider
+   receipt number at least 30 minutes before the slot (`payments` provider
    `cafeteria`). The rider collects only the delivery fee. The customer's wallet
    must keep that fee free as a guarantee until 24 hours after delivery. Cash
    delivery is refused while wallet top-ups are unavailable.
