@@ -463,3 +463,23 @@ def test_before_pickup_customer_and_rider_see_the_whole_trip(client, rider, cust
     me = next(v for v in arriving if v["orderId"] == oid)
     assert me["riderPosition"]["lat"] == pytest.approx(CHEMISTRY[0]) and me["pickup"]["lat"] == pytest.approx(LIBRARY[0])
     assert "nextRoute" not in me and "route" not in me
+
+
+def test_eta_uses_the_riders_live_position_and_milestones(client, rider, customer_headers, sql, accepted):
+    """Phase 6: once the assigned rider shares a fresh position on the way to the canteen, the
+    customer's ETA uses it (rider travels while the kitchen cooks) and lists each milestone."""
+    jid, oid = accepted["jobId"], accepted["id"]
+    before = [o for o in client.get("/api/orders/live", headers=customer_headers).get_json()["orders"] if o["orderId"] == oid][0]
+    assert before["eta"]["riderAssigned"] is True and before["eta"]["readyAt"] and before["eta"]["pickupAt"]
+    assert client.post(f"/api/courier/jobs/{jid}/tracking/start", json={"consentVersion": consent(sql)},
+                       headers=rider).status_code == 200
+    res = client.post(f"/api/courier/jobs/{jid}/tracking/locations", json={"fixes": [fix(*CHEMISTRY)]}, headers=rider)
+    assert res.status_code == 200, res.get_json()
+    s = sql("SELECT stage, remaining_m FROM tracking_sessions WHERE order_id=%s", (oid,))[0]
+    eta = [o for o in client.get("/api/orders/live", headers=customer_headers).get_json()["orders"] if o["orderId"] == oid][0]["eta"]
+    assert eta["arriveAt"] >= eta["pickupAt"] >= eta["readyAt"]
+    if s["stage"] == "to_pickup" and s["remaining_m"]:
+        # The pickup can't be earlier than the rider's own trip to the counter.
+        from datetime import datetime
+        pick = datetime.fromisoformat(eta["pickupAt"].rstrip("Z"))
+        assert (pick - datetime.utcnow()).total_seconds() >= (s["remaining_m"] / 78) * 60 - 90

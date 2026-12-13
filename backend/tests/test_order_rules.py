@@ -181,3 +181,21 @@ def test_live_orders_skips_later_day_pre_orders(client, customer_headers, sql):
 
 def test_live_orders_is_customer_only(client, admin_headers):
     assert client.get("/api/orders/live", headers=admin_headers).status_code == 403
+
+
+def test_rider_travels_while_the_kitchen_cooks():
+    """With the assigned rider's live position, pickup is the later of kitchen-done and rider-at-counter."""
+    cooking = order_eta.window(now=NOW, status="preparing", fulfillment="delivery", slot_at=None, prep_minutes=10,
+                               walk_minutes=6, rider_arrival_minutes=4)
+    assert cooking["basis"] == "kitchen"
+    assert cooking["readyAt"] == NOW + timedelta(minutes=10) and cooking["pickupAt"] == NOW + timedelta(minutes=10)
+    assert cooking["target"] == NOW + timedelta(minutes=16)  # not 10 + 4 + 6
+    far = order_eta.window(now=NOW, status="ready", fulfillment="delivery", slot_at=None, prep_minutes=0,
+                           walk_minutes=6, rider_arrival_minutes=9)
+    assert far["basis"] == "live" and far["pickupAt"] == NOW + timedelta(minutes=9)
+    assert far["target"] == NOW + timedelta(minutes=15)
+    # No rider position: the usual pickup allowance, and the window says when the route is a guess.
+    guess = order_eta.window(now=NOW, status="ready", fulfillment="delivery", slot_at=None, prep_minutes=0)
+    assert guess["pickupAt"] == NOW + timedelta(minutes=order_eta.RIDER_PICKUP_MINUTES) and guess["approximate"] is True
+    known = order_eta.window(now=NOW, status="ready", fulfillment="delivery", slot_at=None, prep_minutes=0, walk_minutes=6)
+    assert known["approximate"] is False

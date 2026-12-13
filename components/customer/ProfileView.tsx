@@ -76,7 +76,7 @@ export function ProfileView() {
   const [newPassword, setNewPassword] = useState("");
 
 
-  // Items the customer can review: from delivered orders (verified), else anything on the menu.
+  // Items the customer can review: only meals from their delivered orders.
   const options = useMemo(() => {
     const delivered = (orders ?? []).filter((o) => o.status === "delivered");
     const seen = new Set<string>();
@@ -88,11 +88,8 @@ export function ProfileView() {
         list.push({ key: `${o.id}:${l.itemId}`, itemId: l.itemId, orderId: o.id, label: `${l.name} · ${o.id}${o.reviewed ? " · reviewed" : ""}` });
       }),
     );
-    (menu ?? []).forEach((m) => {
-      if (!seen.has(m.id)) list.push({ key: `menu:${m.id}`, itemId: m.id, label: m.name });
-    });
     return list;
-  }, [orders, menu]);
+  }, [orders]);
 
   const fromOrder = params.get("order");
   const preferred = fromOrder ? options.find((o) => o.orderId === fromOrder) : undefined;
