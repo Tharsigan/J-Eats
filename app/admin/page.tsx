@@ -2,10 +2,11 @@
 
 import { StallsAdmin } from "@/components/admin/StallsAdmin";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
-import { PageIntro } from "@/components/layout/PageIntro";
+import { DashboardHero, HeroToggle } from "@/components/ui/DashboardHero";
+import { Panel } from "@/components/ui/Panel";
+import { Activity, ArrowRight, Banknote, BarChart3, Bike, ClipboardCheck, ScrollText, ShieldCheck, ShoppingBag, Store, Users } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Button, buttonClass } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { buttonClass } from "@/components/ui/Button";
 import { StatCard } from "@/components/ui/StatCard";
 import { anyLive, paymentMode } from "@/lib/api/client";
 import { awaitingEmail, canApprove } from "@/lib/admin/categories";
@@ -46,213 +47,225 @@ export default function AdminHome() {
   const label = RANGES.find((r) => r.id === range)!.label;
   const live = (orders ?? []).filter((o) => ["placed", "accepted", "preparing", "ready", "out_for_delivery"].includes(o.status));
 
+  const mode = paymentMode(settings);
+  const statusRows: { label: string; value: string; tone: "ok" | "warn" | "danger" | "off"; note?: string }[] = [
+    { label: "Ordering", value: settings?.orderingOpen === false ? "Paused" : "Open", tone: settings?.orderingOpen === false ? "danger" : "ok" },
+    {
+      label: "Rider fees",
+      value: `${settings?.weatherMode === "rainy" ? "Rainy" : "Normal"} rates`,
+      tone: settings?.weatherMode === "rainy" ? "warn" : "ok",
+      note: `Paid in cash · J Eats takes nothing · cash until ${settings?.cashCutoffHour ?? 11}:00`,
+    },
+    mode === "payhere"
+      ? { label: "Payments", value: "PayHere", tone: "ok" }
+      : mode === "unavailable"
+        ? { label: "Online payments", value: "Off", tone: "off", note: "Customers pay with their wallet or cash. Card payments and online top-ups are switched off." }
+        : mode === "demo"
+          ? { label: "Payments", value: "Browser demo", tone: "warn" }
+          : { label: "Payments", value: "Simulated", tone: "warn", note: "No money is charged yet. Set PAYMENT_GATEWAY=payhere in backend/.env to take real card payments." },
+    { label: "Maps & matching", value: "Schematic", tone: "warn", note: "Tracking is schematic; riders accept open jobs from the delivery job board." },
+  ];
+  const dot = { ok: "bg-brand", warn: "bg-warn", danger: "bg-danger", off: "bg-subtle" } as const;
+  const custRows = [
+    ["Student", s?.customers.student ?? 0],
+    ["Academic Staff", s?.customers.academic ?? 0],
+    ["Non-Academic Staff", s?.customers.nonAcademic ?? 0],
+  ] as const;
+
   return (
     <div>
-      <PageIntro
-        crumb="Admin / Overview"
+      <DashboardHero
+        eyebrow="Admin overview"
         title="A clear view of campus operations."
         subtitle={`Authorised administrator · ${anyLive() ? "Live platform overview" : "Live demo platform overview"}`}
+        actions={<HeroToggle label="Period" value={range} options={RANGES.map((r) => ({ value: r.id, label: r.label }))} onChange={setRange} />}
+        stats={[
+          { label: `Order volume · ${label}`, value: formatRs(s?.volume ?? 0), hint: mode === "simulated" ? "Simulated receipts" : `${s?.orders.total ?? 0} orders`, icon: Banknote },
+          { label: "Live orders", value: String(live.length), hint: `${s?.orders.active ?? 0} active now`, icon: Activity },
+          { label: "Active deliveries", value: String(s?.activeDeliveries ?? 0), hint: `${s?.riders.online ?? 0} riders online`, icon: Bike },
+          { label: "Pending approvals", value: applications ? String(ready.length) : "…", hint: waiting ? `${waiting} awaiting email` : "Ready to review", icon: ClipboardCheck },
+        ]}
       />
-      <div className="mb-6 flex flex-wrap gap-2">
-        {RANGES.map((r) => (
-          <Button key={r.id} size="sm" variant={range === r.id ? "primary" : "outline"} onClick={() => setRange(r.id)}>
-            {r.label}
-          </Button>
-        ))}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Pending approvals"
-          value={applications ? String(ready.length) : "…"}
-          hint={`${readyBy("customer")} customer · ${readyBy("courier")} rider · ${readyBy("cafeteria")} cafeteria${waiting ? ` · ${waiting} awaiting email` : ""}`}
-          href="/admin/approvals"
-        />
-        <StatCard
+          icon={Users}
+          tone="brand"
           href="/admin/users?role=customer"
           label="Customers"
           value={String(s?.customers.total ?? 0)}
           hint={`${s?.customers.student ?? 0} students · ${s?.customers.academic ?? 0} academic · ${s?.customers.nonAcademic ?? 0} non-academic`}
         />
-        <StatCard href="/admin/users?role=courier" label="Riders" value={String((s?.riders.approved ?? 0) + (s?.riders.pending ?? 0))} hint={`${s?.riders.approved ?? 0} approved · ${s?.riders.pending ?? 0} pending · ${s?.riders.online ?? 0} online`} />
+        <StatCard icon={Bike} tone="warn" href="/admin/users?role=courier" label="Riders" value={String((s?.riders.approved ?? 0) + (s?.riders.pending ?? 0))} hint={`${s?.riders.approved ?? 0} approved · ${s?.riders.pending ?? 0} pending · ${s?.riders.online ?? 0} online`} />
         <StatCard
+          icon={Store}
+          tone="info"
           href="/admin/users?role=cafeteria"
           label="Cafeterias"
           value={String((s?.cafeterias.approved ?? 0) + (s?.cafeterias.pending ?? 0))}
           hint={`${s?.cafeterias.approved ?? 0} approved · ${s?.cafeterias.pending ?? 0} pending`}
         />
         <StatCard
+          icon={ShoppingBag}
           href="/admin/analytics"
           label={`Orders · ${label}`}
           value={String(s?.orders.total ?? 0)}
           hint={`${s?.orders.completed ?? 0} completed · ${s?.orders.active ?? 0} active now · ${s?.orders.cancelled ?? 0} cancelled`}
         />
       </div>
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="font-bold">Orders by hour · {label}</h2>
-          <div className="mt-4 flex h-40 items-end gap-2">
-            {(s?.byHour ?? []).map((p) => (
-              <div key={p.hour} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${p.value} orders`}>
-                <div className="w-full rounded-t-lg bg-brand" style={{ height: `${Math.max(2, (p.value / max) * 100)}%` }} />
-                <span className="text-[10px] text-muted">{p.hour}h</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-        <Card>
-          <h2 className="font-bold">Operational snapshot</h2>
-          <p className="mt-3 text-3xl font-bold">{formatRs(s?.volume ?? 0)}</p>
-          <p className="text-sm text-muted">Order volume · {label}{paymentMode(settings) === "simulated" ? " · simulated receipts" : ""}</p>
-          <p className="mt-3 text-sm">
-            {s?.activeDeliveries ?? 0} active deliveries · {live.length} live orders
-          </p>
-          {!applications ? (
-            <p className="mt-4 text-sm text-muted">Checking applications…</p>
-          ) : ready.length > 0 ? (
-            <p className="note-warn mt-4 rounded-xl px-3 py-2 text-sm">
-              {readyBy("courier")} rider, {readyBy("cafeteria")} cafeteria and {readyBy("customer")} customer applications need review.
-              {waiting ? ` ${waiting} more ${waiting === 1 ? "is" : "are"} waiting for the applicant to confirm their email.` : ""}
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="min-w-0 space-y-6">
+          <Panel title={`Orders by hour · ${label}`} icon={BarChart3}>
+            <div className="flex h-44 items-end gap-1.5 sm:gap-2">
+              {(s?.byHour ?? []).map((p) => (
+                <div key={p.hour} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${p.value} orders`}>
+                  <span className="text-[10px] text-muted opacity-0 transition group-hover:opacity-100">{p.value}</span>
+                  <div className="w-full max-w-10 rounded-t-md bg-[linear-gradient(180deg,var(--brand),color-mix(in_srgb,var(--brand)_70%,var(--navy)))]" style={{ height: `${Math.max(2, (p.value / max) * 100)}%` }} />
+                  <span className="text-[10px] text-muted">{p.hour}h</span>
+                </div>
+              ))}
+            </div>
+          </Panel>
+          <Panel title="Live orders" description={`${live.length} in progress`} icon={Activity} flush>
+            <table className="table-flush w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Vendor</th>
+                  <th className="text-right">Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-muted">
+                      No live orders.
+                    </td>
+                  </tr>
+                )}
+                {live.slice(0, 8).map((o) => (
+                  <tr key={o.id}>
+                    <td className="font-semibold">
+                      {o.id} <span className="font-normal text-muted">· {formatWhen(o.createdAt)}</span>
+                    </td>
+                    <td>{o.customerName}</td>
+                    <td>{o.vendorName}</td>
+                    <td className="num text-right font-medium">{formatRs(o.total)}</td>
+                    <td>
+                      <OrderStatusBadge status={o.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+          <Panel
+            title="Recent activity"
+            icon={ScrollText}
+            flush
+            actions={
+              <Link href="/admin/logs" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
+                Full activity log <ArrowRight aria-hidden className="h-4 w-4" />
+              </Link>
+            }
+          >
+            <ul className="divide-y divide-border">
+              {(logs ?? []).length === 0 && <li className="px-5 py-4 text-sm text-muted">No activity yet.</li>}
+              {(logs ?? []).slice(0, 6).map((l) => (
+                <li key={l.id} className="flex items-center gap-3 px-5 py-3 text-sm">
+                  <span
+                    aria-hidden
+                    className={`h-2 w-2 shrink-0 rounded-full ${l.level === "warn" ? "bg-warn" : l.level === "error" ? "bg-danger" : l.level === "ok" ? "bg-brand" : "bg-blue"}`}
+                  />
+                  <span className="min-w-0 flex-1">{l.msg}</span>
+                  <Badge tone={l.level === "warn" ? "warn" : l.level === "error" ? "danger" : l.level === "ok" ? "soft" : "info"} className="uppercase">
+                    {l.level}
+                  </Badge>
+                  <span className="w-20 shrink-0 text-right text-xs text-muted">{timeAgo(l.createdAt ?? l.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+
+        <div className="min-w-0 space-y-6">
+          <Panel title="Approvals" icon={ClipboardCheck}>
+            <p className="flex items-baseline gap-2">
+              <span className="num font-display text-4xl font-extrabold text-navy dark:text-text">{applications ? ready.length : "…"}</span>
+              <span className="text-sm text-muted">ready to review</span>
             </p>
-          ) : (
-            <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
-              All applications are reviewed.{waiting ? ` ${waiting} ${waiting === 1 ? "is" : "are"} waiting for the applicant to confirm their email.` : ""}
-            </p>
-          )}
-          <Link href="/admin/approvals" className={buttonClass({ className: "mt-4" })}>Review pending approvals →</Link>
-        </Card>
-        <Card>
-          <h2 className="font-bold">Customer account breakdown</h2>
-          <div className="-mx-1 overflow-x-auto px-1">
-          <table className="mt-3 w-full text-left text-sm">
-            <thead className="text-muted">
-              <tr>
-                <th className="py-2 font-medium">Category</th>
-                <th className="font-medium">Accounts</th>
-                <th className="font-medium">Share</th>
-              </tr>
-            </thead>
-            <tbody>
+            <ul className="mt-3 grid grid-cols-3 gap-2 text-center">
               {(
                 [
-                  ["Student", s?.customers.student ?? 0],
-                  ["Academic Staff", s?.customers.academic ?? 0],
-                  ["Non-Academic Staff", s?.customers.nonAcademic ?? 0],
-                  ["Total customers", s?.customers.total ?? 0],
+                  ["Customers", readyBy("customer")],
+                  ["Riders", readyBy("courier")],
+                  ["Cafeterias", readyBy("cafeteria")],
                 ] as const
               ).map(([k, v]) => (
-                <tr key={k} className="border-t border-border">
-                  <td className="py-2">{k}</td>
-                  <td>{v}</td>
-                  <td>{pct(v, s?.customers.total ?? 0)}</td>
-                </tr>
+                <li key={k} className="rounded-xl bg-surface-2 px-2 py-2.5">
+                  <span className="num block font-display text-lg font-bold">{v}</span>
+                  <span className="block text-[11px] text-muted">{k}</span>
+                </li>
               ))}
-            </tbody>
-          </table>
-          </div>
-          <Link href="/admin/users" className={buttonClass({ variant: "soft", size: "sm", className: "mt-3" })}>Manage users</Link>
-        </Card>
-        <Card>
-          <h2 className="font-bold">Operational alerts</h2>
-          <Badge tone={settings?.orderingOpen === false ? "danger" : "soft"} className="mt-3">
-            Ordering · {settings?.orderingOpen === false ? "Paused" : "Open"}
-          </Badge>
-          <p className="mt-2 text-sm text-muted">
-            Rider fees on {settings?.weatherMode === "rainy" ? "rainy" : "normal"} rates, paid in cash · J Eats takes nothing · cash until{" "}
-            {settings?.cashCutoffHour ?? 11}:00
-          </p>
-          {paymentMode(settings) === "payhere" ? (
-            <Badge tone="soft" className="mt-3">
-              Payments · PayHere
-            </Badge>
-          ) : paymentMode(settings) === "unavailable" ? (
-            <>
-              <Badge tone="soft" className="mt-3">
-                Online payments · Off
-              </Badge>
-              <p className="mt-2 text-sm text-muted">Customers pay with their wallet or cash. Card payments and online top-ups are switched off.</p>
-            </>
-          ) : paymentMode(settings) === "demo" ? (
-            <Badge tone="warn" className="mt-3">
-              Payments · Browser demo
-            </Badge>
-          ) : (
-            <>
-              <Badge tone="warn" className="mt-3">
-                Payments · Simulated
-              </Badge>
-              <p className="mt-2 text-sm text-muted">
-                No money is charged yet. Set PAYMENT_GATEWAY=payhere in backend/.env to take real card payments.
+            </ul>
+            {!applications ? (
+              <p className="mt-4 text-sm text-muted">Checking applications…</p>
+            ) : ready.length > 0 ? (
+              <p className="note-warn mt-4 rounded-xl px-3 py-2 text-sm">
+                {readyBy("courier")} rider, {readyBy("cafeteria")} cafeteria and {readyBy("customer")} customer applications need review.
+                {waiting ? ` ${waiting} more ${waiting === 1 ? "is" : "are"} waiting for the applicant to confirm their email.` : ""}
               </p>
-            </>
-          )}
-          <Badge tone="warn" className="mt-3">
-            Maps & matching · Schematic
-          </Badge>
-          <p className="mt-2 text-sm text-muted">Tracking is schematic; riders accept open jobs from the delivery job board.</p>
-          <Link href="/admin/logs" className={buttonClass({ variant: "soft", size: "sm", className: "mt-4" })}>Open System Settings</Link>
-        </Card>
-      </div>
-      <Card className="mt-4 overflow-x-auto">
-        <h2 className="font-bold">Live orders</h2>
-        <table className="mt-3 w-full min-w-[640px] text-left text-sm">
-          <thead className="text-muted">
-            <tr>
-              <th className="py-2 font-medium">Order</th>
-              <th className="font-medium">Customer</th>
-              <th className="font-medium">Vendor</th>
-              <th className="font-medium">Total</th>
-              <th className="font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {live.length === 0 && (
-              <tr>
-                <td colSpan={5} className="py-2 text-muted">
-                  No live orders.
-                </td>
-              </tr>
+            ) : (
+              <p className="note-ok mt-4 rounded-xl px-3 py-2 text-sm">
+                All applications are reviewed.{waiting ? ` ${waiting} ${waiting === 1 ? "is" : "are"} waiting for the applicant to confirm their email.` : ""}
+              </p>
             )}
-            {live.slice(0, 8).map((o) => (
-              <tr key={o.id} className="border-t border-border">
-                <td className="py-2 font-semibold">
-                  {o.id} <span className="font-normal text-muted">· {formatWhen(o.createdAt)}</span>
-                </td>
-                <td>{o.customerName}</td>
-                <td>{o.vendorName}</td>
-                <td>{formatRs(o.total)}</td>
-                <td>
-                  <OrderStatusBadge status={o.status} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-      <Card className="mt-4 overflow-x-auto">
-        <h2 className="font-bold">Recent activity</h2>
-        <table className="mt-3 w-full text-left text-sm">
-          <thead className="text-muted">
-            <tr>
-              <th className="py-2 font-medium">Time</th>
-              <th className="font-medium">Event</th>
-              <th className="font-medium">Level</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(logs ?? []).slice(0, 6).map((l) => (
-              <tr key={l.id} className="border-t border-border">
-                <td className="py-2 text-muted">{timeAgo(l.createdAt ?? l.at)}</td>
-                <td>{l.msg}</td>
-                <td className="uppercase text-xs">{l.level}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Link href="/admin/logs" className="mt-3 inline-block text-sm font-semibold text-brand">
-          Full activity log →
-        </Link>
-      </Card>
-      <StallsAdmin />
+            <Link href="/admin/approvals" className={buttonClass({ className: "mt-4 w-full" })}>
+              Review pending approvals <ArrowRight aria-hidden className="h-4 w-4" />
+            </Link>
+          </Panel>
+          <Panel title="System status" icon={ShieldCheck}>
+            <ul className="-my-1 divide-y divide-border">
+              {statusRows.map((r) => (
+                <li key={r.label} className="py-3">
+                  <p className="flex items-center justify-between gap-3 text-sm">
+                    <span className="font-medium">{r.label}</span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <span aria-hidden className={`h-2 w-2 rounded-full ${dot[r.tone]}`} />
+                      {r.value}
+                    </span>
+                  </p>
+                  {r.note && <p className="mt-1 text-xs text-muted">{r.note}</p>}
+                </li>
+              ))}
+            </ul>
+            <Link href="/admin/logs" className={buttonClass({ variant: "outline", size: "sm", className: "mt-3" })}>Open System Settings</Link>
+          </Panel>
+          <Panel title="Customer accounts" description={`${s?.customers.total ?? 0} total customers`} icon={Users}>
+            <ul className="space-y-3">
+              {custRows.map(([k, v]) => (
+                <li key={k}>
+                  <p className="flex justify-between text-sm">
+                    <span>{k}</span>
+                    <span className="num font-semibold">
+                      {v} <span className="font-normal text-muted">· {pct(v, s?.customers.total ?? 0)}</span>
+                    </span>
+                  </p>
+                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2">
+                    <span className="block h-full rounded-full bg-brand" style={{ width: pct(v, s?.customers.total ?? 0) }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Link href="/admin/users" className={buttonClass({ variant: "outline", size: "sm", className: "mt-4" })}>Manage users</Link>
+          </Panel>
+        </div>
+      </div>
+      <div className="mt-6">
+        <StallsAdmin />
+      </div>
     </div>
   );
 }

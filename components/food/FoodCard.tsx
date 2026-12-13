@@ -3,7 +3,7 @@ import { cn, formatRs } from "@/lib/utils";
 import type { MenuItem } from "@/lib/types";
 import { ratingInfo } from "@/lib/rating";
 import { Clock, Plus, Star, UtensilsCrossed } from "lucide-react";
-import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
 
 /**
@@ -76,7 +76,7 @@ export function FoodCard({
         tabIndex={-1}
         aria-hidden
       >
-        <Image
+        <SafeImage
           src={item.image}
           alt=""
           fill

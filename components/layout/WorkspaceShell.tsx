@@ -61,6 +61,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
+  const currentLabel = items.find((i) => isActive(i.href))?.label;
   const name = mounted && user ? user.name : "";
   const initials =
     name
@@ -104,27 +105,30 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
 
   if (layout === "top") {
     const tabs = items.filter((i) => i.tab);
+    const customer = role === "customer";
     return (
-      <div className="min-h-screen bg-bg pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0">
+      <div data-role={role} className="ws min-h-screen bg-bg pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0">
         <header className="glass-header sticky top-0 z-40">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 lg:px-6">
-            <Link href={logoHref} className="flex min-w-0 items-center gap-3" aria-label={logoLabel}>
+            <Link href={logoHref} className="flex min-w-0 shrink-0 items-center gap-2.5" aria-label={logoLabel}>
               <Logo compact />
               <span className="hidden min-w-0 leading-tight sm:block">
-                <span className="block truncate font-display text-lg font-extrabold leading-tight text-navy dark:text-text">
+                <span className="flex items-center gap-2 font-display text-lg font-extrabold leading-tight text-navy dark:text-text">
                   J-Eats
-                  <span className="ml-2 font-sans text-xs font-medium text-muted">{meta.crumb}</span>
+                  <span className="rounded-full bg-[var(--role-soft)] px-2 py-0.5 font-sans text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--role)]">
+                    {meta.crumb}
+                  </span>
                 </span>
                 <span className="block truncate text-xs text-muted">University of Sri Jayewardenepura</span>
               </span>
             </Link>
             {actions}
           </div>
-          <nav aria-label={meta.workspace} className="mx-auto hidden max-w-7xl px-2 md:block lg:px-4">
-            <ul className="-mb-px flex gap-1 overflow-x-auto">
+          <nav aria-label={meta.workspace} className={cn("mx-auto hidden max-w-7xl overflow-x-auto md:block", customer ? "px-2 lg:px-4" : "px-4 pb-3 lg:px-6")}>
+            <ul className={cn("flex", customer ? "-mb-px gap-1" : "pill-tabs w-max flex-nowrap")}>
               {items.map((item) => (
                 <li key={item.href}>
-                  <TopLink item={item} active={isActive(item.href)} />
+                  <TopLink item={item} active={isActive(item.href)} variant={customer ? "underline" : "pill"} />
                 </li>
               ))}
             </ul>
@@ -153,7 +157,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
                     aria-label={item.label}
                     className={cn(
                       "flex h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
-                      active ? "text-brand" : "text-muted",
+                      active ? "font-semibold text-brand" : "text-muted",
                     )}
                   >
                     <span className={cn("grid h-7 w-12 place-items-center rounded-full transition-colors", active && "bg-brand-soft")}>
@@ -191,26 +195,32 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
     );
   }
 
-  // Sidebar layout (cafeteria, admin)
+  // Sidebar layout (cafeteria, admin). Admin runs on a deep navy rail, the cafeteria on warm paper.
+  const navy = role === "admin";
   const sidebar = (
-    <div className="flex h-full flex-col">
-      <Link href={`/${role}`} className="flex items-center gap-3 px-4 pb-5 pt-5" aria-label={`J Eats ${meta.crumb} home`}>
-        <Logo compact />
+    <div className={cn("flex h-full flex-col", navy && "bg-navy text-on-navy")}>
+      <Link href={`/${role}`} className="flex items-center gap-3 px-5 pb-5 pt-5" aria-label={`J Eats ${meta.crumb} home`}>
+        <Logo compact inverted={navy} />
         <span className="min-w-0 leading-tight">
-          <span className="block font-display text-lg font-extrabold text-navy dark:text-text">J-Eats</span>
-          <span className="block truncate text-xs text-muted">{meta.workspace}</span>
+          <span className={cn("block font-display text-lg font-extrabold", navy ? "text-white" : "text-navy dark:text-text")}>J-Eats</span>
+          <span className={cn("block truncate text-[11px] font-semibold uppercase tracking-[0.12em]", navy ? "text-[#8fe3a8]" : "text-[var(--role)]")}>
+            {meta.crumb} console
+          </span>
         </span>
       </Link>
       <div className="flex-1 overflow-y-auto px-3 pb-4">
-        <SideLinks items={items} isActive={isActive} tone="light" />
+        <SideLinks items={items} isActive={isActive} tone={navy ? "navy" : "light"} />
       </div>
-      <div className="border-t border-border px-4 py-4 text-xs text-muted">
-        <p className="leading-relaxed">{statusNote}</p>
-        <div className="mt-3 flex items-center gap-4">
-          <a href="mailto:hello@jeats.lk" className="inline-flex items-center gap-1.5 hover:text-text">
-            <CircleHelp className="h-3.5 w-3.5" /> Help & support
+      <div className={cn("mx-3 mb-3 rounded-xl border p-3 text-xs", navy ? "border-white/10 bg-white/[0.04] text-white/60" : "border-border bg-surface text-muted")}>
+        <p className="flex items-start gap-2 leading-relaxed">
+          <span aria-hidden className={cn("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", anyLive() ? "bg-[#45c46c]" : "bg-warn")} />
+          {statusNote}
+        </p>
+        <div className={cn("mt-3 flex items-center justify-between gap-3 border-t pt-3", navy ? "border-white/10" : "border-border")}>
+          <a href="mailto:hello@jeats.lk" className={cn("inline-flex items-center gap-1.5", navy ? "hover:text-white" : "hover:text-text")}>
+            <CircleHelp className="h-3.5 w-3.5" /> Help
           </a>
-          <button type="button" className="inline-flex items-center gap-1.5 hover:text-text" onClick={() => void signOut()}>
+          <button type="button" className={cn("inline-flex items-center gap-1.5", navy ? "hover:text-white" : "hover:text-text")} onClick={() => void signOut()}>
             <LogOut className="h-3.5 w-3.5" /> Sign out
           </button>
         </div>
@@ -219,8 +229,8 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
   );
 
   return (
-    <div className="min-h-screen bg-bg lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-      <aside className="hidden border-r border-border bg-bg-elevated lg:sticky lg:top-0 lg:block lg:h-screen">
+    <div data-role={role} className="ws min-h-screen bg-bg lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <aside className={cn("hidden lg:sticky lg:top-0 lg:block lg:h-screen", navy ? "bg-navy" : "border-r border-border bg-bg-elevated")}>
         {sidebar}
       </aside>
       <div className="min-w-0">
@@ -239,7 +249,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
                 <Logo compact />
               </Link>
               <span className="hidden min-w-0 leading-tight sm:block">
-                <span className="block truncate text-sm font-semibold">University of Sri Jayewardenepura</span>
+                <span className="block truncate text-sm font-semibold">{currentLabel ?? meta.workspace}</span>
                 <span className="block truncate text-xs text-muted">{meta.subtitle}</span>
               </span>
             </div>
@@ -251,7 +261,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
         </main>
       </div>
       {open && (
-        <Sheet onClose={() => setOpen(false)} title={meta.workspace} side="left">
+        <Sheet onClose={() => setOpen(false)} title={meta.workspace} side="left" navy={navy}>
           {sidebar}
         </Sheet>
       )}
@@ -260,8 +270,16 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
   );
 }
 
-function TopLink({ item, active }: { item: NavItem; active: boolean }) {
+function TopLink({ item, active, variant }: { item: NavItem; active: boolean; variant: "underline" | "pill" }) {
   const Icon = item.icon;
+  if (variant === "pill") {
+    return (
+      <Link href={item.href} aria-current={active ? "page" : undefined} className="pill-tab">
+        <Icon aria-hidden className={cn("h-4 w-4", active ? "text-[var(--role)]" : "text-subtle")} />
+        {item.label}
+      </Link>
+    );
+  }
   return (
     <Link
       href={item.href}
@@ -318,20 +336,20 @@ function SideLinks({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                       tone === "navy"
                         ? active
                           ? "bg-white/[0.08] text-white before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#6fd68f]"
                           : "text-white/65 hover:bg-white/[0.05] hover:text-white"
                         : active
-                          ? "bg-[var(--nav-active)] font-semibold text-brand before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-brand"
-                          : "text-text/80 hover:bg-surface-2 hover:text-brand",
+                          ? "bg-surface font-semibold text-navy shadow-[var(--shadow)] ring-1 ring-border before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[var(--role)] dark:text-text"
+                          : "text-text/75 hover:bg-surface-2 hover:text-text",
                     )}
                   >
                     <Icon
                       className={cn(
                         "h-4 w-4 shrink-0",
-                        tone === "navy" ? (active ? "text-[#6fd68f]" : "text-white/50") : active ? "text-brand" : "text-subtle",
+                        tone === "navy" ? (active ? "text-[#6fd68f]" : "text-white/50") : active ? "text-[var(--role)]" : "text-subtle",
                       )}
                     />
                     {item.label}
@@ -372,8 +390,7 @@ function Sheet({
           "rise-in absolute overflow-y-auto shadow-[var(--shadow-raised)]",
           side === "bottom"
             ? "inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl border-t border-border bg-surface px-3 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3"
-            : "inset-y-0 left-0 w-[17rem] bg-bg-elevated",
-          navy ? "bg-navy" : "",
+            : cn("inset-y-0 left-0 w-[17rem]", navy ? "bg-navy" : "bg-bg-elevated"),
         )}
       >
         {side === "bottom" && (

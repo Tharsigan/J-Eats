@@ -2,8 +2,10 @@
 
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { EmptyState, Panel } from "@/components/ui/Panel";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { ArrowRight, Banknote, Bike, CalendarClock, Clock, CreditCard, ShieldCheck, ShoppingBag, Store, Trash2, Wallet } from "lucide-react";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { getSettings } from "@/lib/api/admin";
 import { PAYMENTS_UNAVAILABLE, paymentMode } from "@/lib/api/client";
@@ -20,7 +22,6 @@ import { useNotifyStore } from "@/lib/stores/notifications";
 import type { Fulfillment, PaymentMethod } from "@/lib/types";
 import { slotOutsideHours } from "@/lib/hours";
 import { formatRs } from "@/lib/utils";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMounted } from "@/lib/hooks/useMounted";
@@ -270,54 +271,59 @@ export default function CheckoutPage() {
           Ordering is paused by campus operations. You can still build your cart.
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-        <div className="space-y-4">
-          <Card>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">Your cart · {cart.reduce((n, l) => n + l.quantity, 0)} items</h2>
-              {cart.length > 0 && (
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+        <div className="min-w-0 space-y-6">
+          <Panel
+            title={<StepTitle n={1}>Your cart · {cart.reduce((n, l) => n + l.quantity, 0)} items</StepTitle>}
+            actions={
+              cart.length > 0 ? (
                 <Button size="sm" variant="ghost" onClick={clear}>
-                  Clear cart
+                  <Trash2 aria-hidden className="h-4 w-4" /> Clear cart
                 </Button>
-              )}
-            </div>
+              ) : undefined
+            }
+          >
             {cart.length === 0 ? (
-              <p className="mt-3 text-sm text-muted">
-                Your cart is empty.{" "}
-                <Link href="/customer/explore" className="font-semibold text-brand">
-                  Explore food
-                </Link>{" "}
-                to get started.
-              </p>
+              <EmptyState
+                icon={ShoppingBag}
+                title="Your cart is empty"
+                action={
+                  <Link href="/customer/explore" className={buttonClass({ size: "sm" })}>
+                    Explore food <ArrowRight aria-hidden className="h-4 w-4" />
+                  </Link>
+                }
+              >
+                Add a meal from any campus canteen to get started.
+              </EmptyState>
             ) : (
               cart.map((l) => {
                 const item = menu?.find((m) => m.id === l.itemId);
                 const vendor = vendors?.find((v) => v.id === item?.vendorId);
                 const problem = problems.find((p) => p.id === l.id);
                 return (
-                  <div key={l.id} className="mt-4 border-t border-border pt-4">
-                    <div className="flex gap-3">
-                      <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl">
-                        <Image src={l.image} alt="" fill className="object-cover" />
+                  <div key={l.id} className="border-t border-border py-4 first:border-t-0 first:pt-0">
+                    <div className="flex gap-4">
+                      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+                        <SafeImage src={l.image} alt="" fill sizes="80px" className="object-cover" />
                       </div>
-                      <div className="flex-1">
-                        <p className="font-semibold">{l.name}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-display font-bold">{l.name}</p>
                         <p className="text-sm text-muted">
                           {vendor?.name ? `${vendor.name} · ` : ""}
                           {l.spice} spice · {l.quantity} × {formatRs(l.unitPrice)}
                         </p>
                         {l.notes && <p className="text-xs text-muted">Note: {l.notes}</p>}
                       </div>
-                      <p className="font-semibold">{formatRs(l.unitPrice * l.quantity)}</p>
+                      <p className="num font-display font-bold">{formatRs(l.unitPrice * l.quantity)}</p>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-3 flex flex-wrap items-center gap-2 sm:pl-24">
                       <QuantityStepper
                         value={l.quantity}
                         max={Math.max(1, Math.min(item?.stock ?? 8, item?.maxPerOrder ?? 8))}
                         onChange={(n) => setQty(l.id, n)}
                       />
-                      <Button size="sm" variant="soft" onClick={() => remove(l.id)}>
-                        Remove
+                      <Button size="sm" variant="ghost" className="text-muted hover:!text-danger" onClick={() => remove(l.id)}>
+                        <Trash2 aria-hidden className="h-4 w-4" /> Remove
                       </Button>
                     </div>
                     {problem && (
@@ -334,30 +340,46 @@ export default function CheckoutPage() {
                 );
               })
             )}
-            <p className="mt-4 text-sm font-semibold">Meal subtotal · {formatRs(subtotal)}</p>
+            {cart.length > 0 && (
+              <p className="flex items-baseline justify-between border-t border-border pt-4 text-sm font-semibold">
+                <span className="text-muted">Meal subtotal</span>
+                <span className="num font-display text-base">{formatRs(subtotal)}</span>
+              </p>
+            )}
             {vendorIds.size > 1 && (
               <p className="mt-1 text-xs text-muted">
                 Your cart has items from {vendorIds.size} vendors, so it will be split into {vendorIds.size} orders.
               </p>
             )}
-          </Card>
-          <Card>
-            <h2 className="text-lg font-bold">How would you like your food?</h2>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {(["delivery", "pickup", "preorder"] as const).map((f) => (
-                <Button
-                  key={f}
-                  size="sm"
-                  variant={fulfillment === f ? "soft" : "outline"}
-                  onClick={() => {
-                    setFulfillment(f);
-                    setSlot(null);
-                    if (f === "preorder" && dayOffset === 0) setDayOffset(1);
-                  }}
-                >
-                  {f === "preorder" ? "Pre-order" : f[0].toUpperCase() + f.slice(1)}
-                </Button>
-              ))}
+          </Panel>
+          <Panel title={<StepTitle n={2}>How would you like your food?</StepTitle>}>
+            <div role="radiogroup" aria-label="Fulfilment" className="grid gap-2 sm:grid-cols-3">
+              {(["delivery", "pickup", "preorder"] as const).map((f) => {
+                const Icon = f === "delivery" ? Bike : f === "pickup" ? Store : CalendarClock;
+                const on = fulfillment === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      setFulfillment(f);
+                      setSlot(null);
+                      if (f === "preorder" && dayOffset === 0) setDayOffset(1);
+                    }}
+                    className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${on ? "border-brand bg-brand-soft shadow-[0_0_0_1px_var(--brand)_inset]" : "border-border bg-surface hover:border-border-strong"}`}
+                  >
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${on ? "bg-brand text-on-brand" : "bg-surface-2 text-muted"}`}>
+                      <Icon aria-hidden className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold">{f === "preorder" ? "Pre-order" : f[0].toUpperCase() + f.slice(1)}</span>
+                      <span className="block text-xs text-muted">{f === "delivery" ? "A campus rider brings it" : f === "pickup" ? "Collect at the counter" : "Schedule another day"}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             {preorder && (
               <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
@@ -454,7 +476,7 @@ export default function CheckoutPage() {
                 </div>
               </>
             )}
-            <p className="mt-4 text-sm font-semibold">Time slot · {dayLabel(effectiveDay)}</p>
+            <p className="mt-5 flex items-center gap-2 text-sm font-semibold"><Clock aria-hidden className="h-4 w-4 text-brand" />Time slot · {dayLabel(effectiveDay)}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {(slots ?? []).map((s) => (
                 <Button
@@ -475,11 +497,13 @@ export default function CheckoutPage() {
               Order note · optional
               <input className="field mt-1" placeholder="No sambol, please." value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
-          </Card>
+          </Panel>
         </div>
-        <div className="space-y-4">
-          <Card className="border-t-[3px] border-t-brand">
-            <h2 className="text-lg font-bold">Order summary</h2>
+        <div className="min-w-0 space-y-6 lg:sticky lg:top-36">
+          <section className="panel overflow-hidden">
+            <div className="h-1 bg-brand" aria-hidden />
+            <div className="p-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold"><StepBadge n={3} />Order summary</h2>
             <p className="mt-2 text-sm text-muted">
               {cart.reduce((n, l) => n + l.quantity, 0)} × meals
               {discount > 0 ? ` · Promo −${formatRs(discount)}` : ""}
@@ -504,8 +528,9 @@ export default function CheckoutPage() {
                 </p>
               </div>
             )}
-            <div className="mt-3 flex gap-2">
+            <div className="mt-4 flex gap-2">
               <input
+                aria-label="Cafeteria promo code"
                 className="field h-9"
                 placeholder="Cafeteria promo code"
                 value={promoInput}
@@ -527,9 +552,10 @@ export default function CheckoutPage() {
               <span className="text-sm font-semibold text-muted">Total</span>
               <span className="num font-display text-[1.75rem] font-bold leading-none">{formatRs(total)}</span>
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <p className="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-subtle">Payment</p>
+            <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" variant={method === "wallet" ? "soft" : "outline"} onClick={() => setMethod("wallet")}>
-                Wallet
+                <Wallet aria-hidden className="h-4 w-4" /> Wallet
               </Button>
               <Button
                 size="sm"
@@ -538,7 +564,7 @@ export default function CheckoutPage() {
                 disabled={!cardOk}
                 title={cardOk ? "" : PAYMENTS_UNAVAILABLE}
               >
-                Secure card {cardOk ? "" : "· not available yet"}
+                <CreditCard aria-hidden className="h-4 w-4" /> Secure card {cardOk ? "" : "· not available yet"}
               </Button>
               <Button
                 size="sm"
@@ -547,6 +573,7 @@ export default function CheckoutPage() {
                 disabled={!cashOk}
                 title={cashOk ? "" : cashClosedReason}
               >
+                <Banknote aria-hidden className="h-4 w-4" />
                 {mode === "delivery" ? "Pay at the cafeteria counter" : `Cash ${cashOk ? "" : `· closed after ${cutoff}:00`}`}
               </Button>
             </div>
@@ -587,7 +614,7 @@ export default function CheckoutPage() {
                 <p className="mt-1 text-xs">You can still order. Change preferences on your profile.</p>
               </div>
             )}
-            <Button className="mt-4 w-full" onClick={() => void place()} disabled={busy === "place" || !cart.length || !slots || !menu || !wallet}>
+            <Button size="lg" className="mt-5 w-full" onClick={() => void place()} disabled={busy === "place" || !cart.length || !slots || !menu || !wallet}>
               {busy === "place" ? "Placing order…" : `Confirm & pay ${formatRs(total)}`}
             </Button>
             <p className="mt-2 text-xs text-muted">
@@ -600,14 +627,11 @@ export default function CheckoutPage() {
                     : "Test payments: card orders are approved without charging anyone. Your order, wallet and stock are saved."}
             </p>
             {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
-          </Card>
+            </div>
+          </section>
           {pay === "demo" && (
-          <Card>
-            <h2 className="text-lg font-bold">Hosted secure sandbox</h2>
-            <Badge tone="warn" className="mt-2">
-              Provider not connected
-            </Badge>
-            <p className="mt-2 text-sm text-muted">
+          <Panel title="Hosted secure sandbox" icon={ShieldCheck} actions={<Badge tone="warn">Provider not connected</Badge>}>
+            <p className="text-sm text-muted">
               {method === "card"
                 ? "Card payments are approved instantly by the demo gateway. J Eats never stores raw card details."
                 : "Empty provider-managed fields. J Eats does not store raw card details. No payment will be processed."}
@@ -620,10 +644,23 @@ export default function CheckoutPage() {
             <Button className="mt-3" variant="outline" disabled>
               Pay with provider
             </Button>
-          </Card>
+          </Panel>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function StepBadge({ n }: { n: number }) {
+  return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-navy text-[11px] font-bold text-on-navy dark:bg-blue-soft dark:text-blue">{n}</span>;
+}
+
+function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-2">
+      <StepBadge n={n} />
+      {children}
+    </span>
   );
 }

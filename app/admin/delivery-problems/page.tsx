@@ -1,6 +1,8 @@
 "use client";
 
 import { PageIntro } from "@/components/layout/PageIntro";
+import { EmptyState } from "@/components/ui/Panel";
+import { TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -42,7 +44,7 @@ export default function DeliveryProblemsPage() {
       </div>
       {(error || loadError) && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error || loadError}</p>}
       {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
-      {rows?.length === 0 && <Card className="text-sm text-muted">No reports here.</Card>}
+      {rows?.length === 0 && <div className="panel"><EmptyState icon={TriangleAlert} title="No reports here">Problems riders report from an active delivery show up here.</EmptyState></div>}
       {(rows ?? []).map((p) => (
         <ProblemCard key={p.id} p={p} busy={busy} run={run} onDone={() => void reload()} />
       ))}
@@ -86,7 +88,7 @@ function ProblemCard({ p, busy, run, onDone }: { p: DeliveryProblem; busy: strin
               Tell rider to retry
             </Button>
           </div>
-          <div className="space-y-2 rounded-xl border border-line p-3">
+          <div className="space-y-2 rounded-xl border border-border p-3">
             <p className="text-sm font-semibold">Or cancel the order</p>
             <div className="flex flex-wrap gap-2">
               {FAULTS.map((f) => (

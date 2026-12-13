@@ -806,3 +806,105 @@ select.auth-input { appearance: none; -webkit-appearance: none; padding-right: 2
 .auth-enter-4 { animation-delay: 0.24s; }
 .auth-spin { animation: auth-spin 0.8s linear infinite; }
 }
+
+/* ------------------------------------------------------------ Signed-in workspaces
+   Everything below is scoped to .ws, the root of WorkspaceShell (customer, rider,
+   cafeteria and admin pages). The public Home page, sign-in and registration never
+   render inside .ws, so none of this can change them.
+   Each role carries one accent hue, the same as its sign-in card, used for small
+   identity marks (page icon, nav marker). Actions stay brand green everywhere. */
+.ws { --role: var(--brand); --role-soft: var(--brand-soft); }
+.ws[data-role="courier"] { --role: #b8892a; --role-soft: rgba(213, 181, 100, 0.18); }
+.ws[data-role="cafeteria"] { --role: #3c6689; --role-soft: rgba(60, 102, 137, 0.12); }
+.ws[data-role="admin"] { --role: #0d1f45; --role-soft: rgba(13, 31, 69, 0.08); }
+.dark .ws[data-role="courier"] { --role: #e3c473; --role-soft: rgba(227, 196, 115, 0.13); }
+.dark .ws[data-role="cafeteria"] { --role: #86b4dc; --role-soft: rgba(134, 180, 220, 0.13); }
+.dark .ws[data-role="admin"] { --role: #c9d4e8; --role-soft: rgba(201, 212, 232, 0.1); }
+
+/* .field is unlayered, so its width: 100% used to beat a w-* utility on the same input.
+   Inside workspaces an explicit width class wins again. */
+.ws .field[class*=" w-"],
+.ws .field[class^="w-"] { width: revert-layer; }
+
+/* Tables: a calm header band, roomy rows, hairline separators. Utilities on a cell still win. */
+.ws thead th {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+@layer components {
+  .ws thead tr { border-bottom: 1px solid var(--border); }
+  .ws thead th { padding-top: 0.625rem; padding-bottom: 0.625rem; padding-right: 1rem; vertical-align: bottom; }
+  .ws tbody td { padding-top: 0.75rem; padding-bottom: 0.75rem; padding-right: 1rem; vertical-align: middle; }
+  .ws tbody tr + tr { border-top: 1px solid var(--border); }
+  .ws tbody tr:first-child { border-top: 0; }
+  .ws th:last-child, .ws td:last-child { padding-right: 0; }
+
+  /* A table that sits flush in a panel: full-bleed header band and edge padding. */
+  .ws .table-flush thead { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+  .ws .table-flush th:first-child, .ws .table-flush td:first-child { padding-left: 1.25rem; }
+  .ws .table-flush th:last-child, .ws .table-flush td:last-child { padding-right: 1.25rem; }
+
+  /* Selects get one consistent chevron. */
+  .ws select.field { appearance: none; -webkit-appearance: none; padding-right: 2.25rem; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237d869a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 0.7rem center; }
+  .ws label > .field, .ws label > select.field { margin-top: 0.375rem; }
+
+  /* Notes read as tidy callouts. */
+  .ws .note-ok, .ws .note-warn, .ws .note-danger, .ws .note-info { border-radius: 0.75rem; }
+}
+
+/* Panel: the one card surface every workspace section uses. */
+.panel {
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.panel-body { padding: 1.25rem; }
+
+/* Dashboard hero: deep navy with the brand glow, like the Home "Today's picks" badge. */
+.ws-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  color: #f3f6fc;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(69, 196, 108, 0.28) 0%, transparent 46%),
+    radial-gradient(90% 120% at 0% 100%, rgba(31, 79, 199, 0.35) 0%, transparent 55%),
+    linear-gradient(135deg, #0d1f45 0%, #0a1834 100%);
+  box-shadow: var(--shadow-raised);
+}
+.dark .ws-hero { background:
+    radial-gradient(120% 140% at 100% 0%, rgba(69, 196, 108, 0.2) 0%, transparent 46%),
+    radial-gradient(90% 120% at 0% 100%, rgba(122, 162, 255, 0.18) 0%, transparent 55%),
+    linear-gradient(135deg, #111e37 0%, #0a1326 100%);
+  border: 1px solid var(--border); }
+.ws-hero h1, .ws-hero h2, .ws-hero h3 { color: #fff; }
+.ws-hero .hero-stat {
+  border-radius: 0.875rem;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(6px);
+}
+
+/* Pill tabs and filters used across workspaces. */
+.pill-tabs { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+.pill-tab { display: inline-flex; align-items: center; gap: 0.4rem; height: 2rem; padding: 0 0.875rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease; white-space: nowrap; }
+.pill-tab:hover { color: var(--text); }
+.pill-tab[aria-selected="true"], .pill-tab[aria-pressed="true"], .pill-tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(15, 29, 58, 0.08), 0 4px 10px -6px rgba(15, 29, 58, 0.25); }
+.pill-tab .pill-count { min-width: 1.25rem; height: 1.25rem; padding: 0 0.35rem; border-radius: 999px; background: var(--surface-2); font-size: 0.6875rem; display: inline-grid; place-items: center; }
+.pill-tab[aria-selected="true"] .pill-count, .pill-tab[aria-pressed="true"] .pill-count { background: var(--brand-soft); color: var(--brand); }

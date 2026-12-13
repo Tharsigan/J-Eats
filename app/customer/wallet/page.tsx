@@ -3,7 +3,8 @@
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { EmptyState, Panel, PillTabs } from "@/components/ui/Panel";
+import { Activity, ArrowDownLeft, ArrowUpRight, Download, PlusCircle, Receipt, ShieldCheck, Wallet as WalletIcon } from "lucide-react";
 import { PAYMENTS_UNAVAILABLE, paymentMode } from "@/lib/api/client";
 import { getPaymentConfig, getWallet, requestTopUp, TOPUP_MAX, TOPUP_MIN } from "@/lib/api/wallet";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -66,11 +67,16 @@ export default function WalletPage() {
               : "Manage simulated top-ups, payments and refunds. No money is charged."
         }
       />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-4">
-          <Card tone="navy" className="relative overflow-hidden p-6">
-            <h2 className="text-sm font-semibold text-white/70">Available wallet balance</h2>
-            <p className="num mt-2 font-display text-[2.75rem] font-bold leading-none text-white">{formatRs(wallet?.available ?? balance)}</p>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+        <div className="min-w-0 space-y-6">
+          <section className="ws-hero p-6 sm:p-7">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-white/75">
+                <WalletIcon aria-hidden className="h-4 w-4 text-[#8fe3a8]" /> Available wallet balance
+              </h2>
+              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-white/80">J Eats wallet</span>
+            </div>
+            <p className="num mt-3 font-display text-[2.75rem] font-extrabold leading-none tracking-[-0.03em] text-white sm:text-[3.25rem]">{formatRs(wallet?.available ?? balance)}</p>
             {!!wallet?.riderFeeHeld && (
               <p className="mt-1 text-sm text-white/80">
                 {formatRs(wallet.riderFeeHeld)} set aside for rider fees on your deliveries (balance {formatRs(balance)}). It frees up
@@ -79,16 +85,17 @@ export default function WalletPage() {
             )}
             <p className="mt-2 text-sm text-white/60">{pay === "demo" ? "Updated live · demo balance" : "Updated live"}</p>
             {lastPayment && (
-              <p className="mt-5 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2 text-sm text-white/85">
-                Last payment: {lastPayment.label} · {formatRs(lastPayment.amount)} · {formatWhen(lastPayment.createdAt, lastPayment.at)}
+              <p className="hero-stat mt-5 flex items-center gap-2 px-3 py-2.5 text-sm text-white/85">
+                <ArrowUpRight aria-hidden className="h-4 w-4 shrink-0 text-white/60" />
+                <span className="min-w-0">Last payment: {lastPayment.label} · {formatRs(lastPayment.amount)} · {formatWhen(lastPayment.createdAt, lastPayment.at)}</span>
               </p>
             )}
-          </Card>
-          <Card>
-            <h2 className="text-base font-bold">Top up</h2>
-            <p className="mt-3 text-sm font-semibold">Top-up amount · Rs.</p>
+          </section>
+          <Panel title="Top up" description={`Between ${formatRs(TOPUP_MIN)} and ${formatRs(TOPUP_MAX)}`} icon={PlusCircle}>
+            <label className="text-sm font-semibold" htmlFor="topup-amount">Top-up amount · Rs.</label>
             <input
-              className="field mt-1"
+              id="topup-amount"
+              className="field mt-1.5 font-display text-lg font-bold"
               type="number"
               min={TOPUP_MIN}
               max={TOPUP_MAX}
@@ -116,14 +123,10 @@ export default function WalletPage() {
               {busy === "topup" ? (pay === "payhere" ? "Opening PayHere…" : pay === "demo" ? "Contacting demo gateway…" : "Processing…") : `Top up ${formatRs(Number.isFinite(amount) ? amount : 0)}`}
             </Button>
             {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
-          </Card>
+          </Panel>
           {pay === "demo" && (
-          <Card>
-            <h2 className="text-lg font-bold">Hosted secure sandbox</h2>
-            <Badge tone="warn" className="mt-2">
-              Provider not connected
-            </Badge>
-            <p className="mt-2 text-sm text-muted">
+          <Panel title="Hosted secure sandbox" icon={ShieldCheck} actions={<Badge tone="warn">Provider not connected</Badge>}>
+            <p className="text-sm text-muted">
               Empty provider-managed fields. J Eats does not store raw card details. Top-ups above are simulated and no payment is processed.
             </p>
             <input className="field mt-3" disabled placeholder="Hosted field unavailable" />
@@ -134,59 +137,48 @@ export default function WalletPage() {
             <Button className="mt-3" variant="outline" disabled>
               Pay with provider
             </Button>
-          </Card>
+          </Panel>
           )}
         </div>
-        <div className="space-y-4">
-          <Card className="overflow-x-auto">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-bold">Transaction history</h2>
-              <Button size="sm" variant="ghost" onClick={exportStatement} disabled={!txns.length}>
-                Export CSV
+        <div className="min-w-0 space-y-6">
+          <Panel
+            title="Transaction history"
+            icon={Receipt}
+            flush
+            actions={
+              <Button size="sm" variant="outline" onClick={exportStatement} disabled={!txns.length}>
+                <Download aria-hidden className="h-4 w-4" /> Export CSV
               </Button>
+            }
+          >
+            <div className="border-b border-border px-5 py-3">
+              <PillTabs label="Transaction types" value={tab} onChange={setTab} options={TABS.map((t) => ({ value: t, label: t }))} />
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {TABS.map((t) => (
-                <Button key={t} size="sm" variant={tab === t ? "soft" : "outline"} onClick={() => setTab(t)}>
-                  {t}
-                </Button>
-              ))}
-            </div>
-            <div className="-mx-1 overflow-x-auto px-1">
-            <table className="mt-4 w-full text-left text-sm">
-              <thead className="text-muted">
-                <tr>
-                  <th className="py-2 font-medium">Reference</th>
-                  <th className="font-medium">Amount</th>
-                  <th className="font-medium">Status / receipt</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="py-3 text-muted">
-                      No transactions here yet.
-                    </td>
-                  </tr>
-                )}
+            {filtered.length === 0 ? (
+              <EmptyState icon={Receipt} title="No transactions here yet" />
+            ) : (
+              <ul className="divide-y divide-border">
                 {filtered.map((t) => (
-                  <tr key={t.id} className="border-t border-border">
-                    <td className="py-3 font-semibold">
-                      {(t.ref ?? t.id).toUpperCase()} · <span className="font-normal text-muted">{formatWhen(t.createdAt, t.at)}</span>
-                    </td>
-                    <td className={t.type === "credit" ? "text-brand" : ""}>
+                  <li key={t.id} className="flex items-center gap-3 px-5 py-3.5">
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${t.type === "credit" ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted"}`}>
+                      {t.type === "credit" ? <ArrowDownLeft aria-hidden className="h-4 w-4" /> : <ArrowUpRight aria-hidden className="h-4 w-4" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{t.label}</span>
+                      <span className="block truncate text-xs text-muted">
+                        {(t.ref ?? t.id).toUpperCase()} · {formatWhen(t.createdAt, t.at)}
+                      </span>
+                    </span>
+                    <span className={`num whitespace-nowrap text-sm font-bold ${t.type === "credit" ? "text-brand" : ""}`}>
                       {t.type === "credit" ? "+" : "−"} {formatRs(t.amount)}
-                    </td>
-                    <td>{t.label}</td>
-                  </tr>
+                    </span>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-            </div>
-          </Card>
-          <Card>
-            <h2 className="text-lg font-bold">Provider status</h2>
-            {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Provider status" icon={Activity}>
+            {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
             {failed && <p className="note-danger mt-2 rounded-xl px-3 py-2 text-sm">{failed}</p>}
             {lastRefund ? (
               <p className="note-ok mt-2 rounded-xl px-3 py-2 text-sm">
@@ -196,7 +188,7 @@ export default function WalletPage() {
               <p className="mt-2 text-sm text-muted">Refunds for cancelled wallet orders appear here automatically.</p>
             )}
             {!message && !failed && <p className="mt-2 text-sm text-muted">Top up above to see a gateway confirmation.</p>}
-          </Card>
+          </Panel>
         </div>
       </div>
     </div>

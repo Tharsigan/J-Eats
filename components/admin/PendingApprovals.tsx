@@ -304,7 +304,7 @@ export function PendingApprovals() {
                   >
                     Approve
                   </Button>
-                  <Button size="sm" variant="danger" disabled={busyId === app.id} onClick={() => review(app.id, "rejected")}>
+                  <Button size="sm" variant="outline" className="!border-danger/40 !text-danger hover:!bg-danger-soft" disabled={busyId === app.id} onClick={() => review(app.id, "rejected")}>
                     Reject
                   </Button>
                   {waiting && (

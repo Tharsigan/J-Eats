@@ -34,10 +34,10 @@ export function CanteenStrip({
     <section aria-labelledby="find-canteen">
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
-          <h2 id="find-canteen" className="text-lg font-bold sm:text-xl">
+          <h2 id="find-canteen" className="border-l-[3px] border-brand pl-3 text-xl font-extrabold leading-tight sm:text-[1.375rem]">
             {title}
           </h2>
-          {vendors && <p className="text-xs text-muted sm:text-sm">Tap a canteen to open its menu.</p>}
+          {vendors && <p className="mt-1 pl-[15px] text-xs text-muted sm:text-sm">Tap a canteen to open its menu.</p>}
         </div>
         <div className="hidden gap-1.5 sm:flex">
           <button type="button" aria-label="Scroll canteens left" onClick={() => nudge(-1)} className="grid h-8 w-8 place-items-center rounded-full border border-border bg-surface text-muted hover:text-text">

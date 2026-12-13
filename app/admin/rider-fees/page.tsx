@@ -1,6 +1,8 @@
 "use client";
 
 import { PageIntro } from "@/components/layout/PageIntro";
+import { ApiRequired, EmptyState } from "@/components/ui/Panel";
+import { HandCoins } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -33,18 +35,18 @@ export default function RiderFeesPage() {
         subtitle="Customers pay the rider fee in cash. If a rider reports it wasn't paid, approve to move the fee from the customer's wallet to the rider. J Eats adds and keeps nothing."
       />
       {!isLive("admin") && (
-        <Card className="text-sm text-muted">Unpaid fee reports need the J Eats API (the browser demo has no ledger).</Card>
+        <ApiRequired>Unpaid fee reports need the J Eats API (the browser demo has no ledger).</ApiRequired>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="pill-tabs">
         {FILTERS.map((f) => (
-          <Button key={f.label} size="sm" variant={status === f.id ? "soft" : "outline"} onClick={() => setStatus(f.id)}>
+          <button key={f.label} type="button" className="pill-tab" aria-pressed={status === f.id} onClick={() => setStatus(f.id)}>
             {f.label}
-          </Button>
+          </button>
         ))}
       </div>
       {(error || loadError) && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error || loadError}</p>}
       {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
-      {claims?.length === 0 && <Card className="text-sm text-muted">No reports here.</Card>}
+      {claims?.length === 0 && <div className="panel"><EmptyState icon={HandCoins} title="No reports here" /></div>}
       {(claims ?? []).map((c) => (
         <Card key={c.id} className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

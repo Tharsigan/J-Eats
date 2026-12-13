@@ -22,8 +22,8 @@ export function JobCard({
 }) {
   const ready = job.order?.status === "ready";
   return (
-    <article className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow)]">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow)] transition-shadow hover:shadow-[var(--shadow-raised)]">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-[color-mix(in_srgb,var(--surface-2)_45%,transparent)] px-5 py-4">
         <div className="min-w-0">
           <h2 className="text-base font-bold">
             {job.orderId ?? job.id} · {ready ? "Ready for Pickup" : "Being prepared"}
@@ -42,25 +42,25 @@ export function JobCard({
           </p>
         </div>
       </div>
-      <div className="px-5 py-4">
+      <div className="flex flex-1 flex-col px-5 py-4">
         <ol className="relative space-y-3 pl-5 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-border-strong">
-          <li className="relative font-semibold">
+          <li className="relative">
             <span aria-hidden className="absolute -left-5 top-1.5 h-[11px] w-[11px] rounded-full border-2 border-brand bg-surface" />
-            <span className="sr-only">From </span>
-            {job.from}
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle">Pickup</span>
+            <span className="block font-semibold">{job.from}</span>
           </li>
-          <li className="relative font-semibold">
+          <li className="relative">
             <span aria-hidden className="absolute -left-5 top-1.5 h-[11px] w-[11px] rounded-full bg-blue" />
-            <span className="sr-only">To </span>
-            {job.to}
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-subtle">Drop-off</span>
+            <span className="block font-semibold">{job.to}</span>
           </li>
         </ol>
         <p className="mt-3 text-sm text-muted">
           {jobDistanceText(job.distanceM, isLive("courier"))} ·{" "}
           {job.items} item(s){job.customerName ? ` · for ${job.customerName}` : ""}
         </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={onAccept} disabled={busy || blocked} title={blocked ? "Finish your active delivery first" : ""}>
+        <div className="mt-auto flex flex-wrap gap-2 pt-4">
+          <Button className="flex-1" onClick={onAccept} disabled={busy || blocked} title={blocked ? "Finish your active delivery first" : ""}>
             {busy ? "Accepting…" : "Accept job"}
           </Button>
           <Button variant="outline" onClick={onDecline} disabled={busy}>

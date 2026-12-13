@@ -7,6 +7,8 @@ import { trackingAvailable } from "@/lib/api/tracking";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { EmptyState, Panel } from "@/components/ui/Panel";
+import { ArrowRight, Check, KeyRound, Map as MapIcon, MapPin, Navigation, Radio, Store, TriangleAlert } from "lucide-react";
 import { PROBLEM_REASONS, completeJob, getActiveJob, pickUpJob, reportDeliveryProblem } from "@/lib/api/courier";
 import type { CourierJob, DeliveryProblemReason } from "@/lib/types";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -27,13 +29,20 @@ export default function NavigatePage() {
     return (
       <div className="space-y-6">
         <PageIntro crumb="Rider / Active Delivery" title="No active delivery." subtitle="Accept a job to see your route here." />
-        <Card className="space-y-3">
-          <p className="text-sm text-muted">Open jobs appear while a kitchen prepares a delivery order, so you can head over before it&apos;s ready.</p>
-          <div className="flex gap-2">
-            <Link href="/courier/jobs" className={buttonClass()}>Find delivery jobs</Link>
-            <Link href="/courier/earnings" className={buttonClass({ variant: "soft" })}>View earnings</Link>
-          </div>
-        </Card>
+        <div className="panel">
+          <EmptyState
+            icon={Navigation}
+            title="Nothing in your hands right now"
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link href="/courier/jobs" className={buttonClass()}>Find delivery jobs</Link>
+                <Link href="/courier/earnings" className={buttonClass({ variant: "outline" })}>View earnings</Link>
+              </div>
+            }
+          >
+            Open jobs appear while a kitchen prepares a delivery order, so you can head over before it&apos;s ready.
+          </EmptyState>
+        </div>
       </div>
     );
   }
@@ -57,11 +66,16 @@ export default function NavigatePage() {
             : "Your pickup and drop-off on the campus map, and the steps to finish this delivery."
         }
       />
-      <Card>
-        <Badge tone="soft">{picked ? "Out for Delivery" : "Head to the counter"}</Badge>
-        <p className="mt-3 font-semibold">
-          Active: {job.from} → {job.to}
-        </p>
+      <section className="panel overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[color-mix(in_srgb,var(--surface-2)_45%,transparent)] px-5 py-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
+            <span className="inline-flex items-center gap-1.5"><Store aria-hidden className="h-4 w-4 text-brand" />{job.from}</span>
+            <ArrowRight aria-hidden className="h-3.5 w-3.5 text-subtle" />
+            <span className="inline-flex items-center gap-1.5"><MapPin aria-hidden className="h-4 w-4 text-blue" />{job.to}</span>
+          </div>
+          <Badge tone={picked ? "info" : "soft"} dot>{picked ? "Out for Delivery" : "Head to the counter"}</Badge>
+        </div>
+        <div className="p-5">
         {order && (
           <p className="mt-1 text-sm text-muted">
             For {order.customerName} · {order.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
@@ -70,10 +84,24 @@ export default function NavigatePage() {
           </p>
         )}
         {order?.notes && <p className="mt-1 text-sm font-semibold">Note: {order.notes}</p>}
-        <ol className="mt-4 space-y-2 text-sm">
-          <li className={picked ? "text-muted line-through" : "font-semibold"}>1. Collect {job.orderId} from the {job.from} counter.</li>
-          <li className={picked ? "font-semibold" : "text-muted"}>2. Take the food to {job.to}{trackingAvailable() ? " (the live map below shows the route when one is known)" : " (see it on the campus map below)"}.</li>
-          <li className={picked ? "font-semibold" : "text-muted"}>3. Ask the customer for their 4-digit handover code, enter it here and hand over.</li>
+        <ol className="mt-5 grid gap-3 text-sm md:grid-cols-3">
+          {[
+            { done: picked, now: !picked, text: <>Collect {job.orderId} from the {job.from} counter.</> },
+            { done: false, now: picked, text: <>Take the food to {job.to}{trackingAvailable() ? " (the live map below shows the route when one is known)" : " (see it on the campus map below)"}.</> },
+            { done: false, now: picked, text: <>Ask the customer for their 4-digit handover code, enter it here and hand over.</> },
+          ].map((st, i) => (
+            <li
+              key={i}
+              className={`flex gap-3 rounded-xl border p-3 ${st.now ? "border-brand/40 bg-brand-soft/60" : "border-border bg-surface"}`}
+            >
+              <span
+                className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${st.done ? "bg-brand text-on-brand" : st.now ? "bg-navy text-on-navy" : "bg-surface-2 text-muted"}`}
+              >
+                {st.done ? <Check aria-hidden className="h-4 w-4" /> : i + 1}
+              </span>
+              <span className={st.done ? "text-muted line-through" : st.now ? "font-semibold" : "text-muted"}>{st.text}</span>
+            </li>
+          ))}
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">
           {!picked ? (
@@ -87,9 +115,9 @@ export default function NavigatePage() {
           ) : (
             <>
               <label className="flex items-center gap-2 text-sm">
-                <span className="font-semibold">Customer&apos;s code</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold"><KeyRound aria-hidden className="h-4 w-4 text-brand" />Customer&apos;s code</span>
                 <input
-                  className="field w-24 tracking-widest"
+                  className="field w-28 text-center font-display text-lg font-bold tracking-[0.4em]"
                   inputMode="numeric"
                   maxLength={4}
                   placeholder="0000"
@@ -104,13 +132,13 @@ export default function NavigatePage() {
           )}
         </div>
         {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
-      </Card>
+        </div>
+      </section>
       {picked && <ProblemReport jobId={job.id} problem={job.problem ?? null} onDone={() => void reload()} />}
       {trackingAvailable() && job.orderId ? (
-        <Card>
-          <h2 className="mb-3 font-bold">Live tracking</h2>
+        <Panel title="Live tracking" icon={Radio}>
           <RiderLiveSharing jobId={job.id} orderId={job.orderId} picked={picked} onReleased={() => router.push("/courier/jobs")} />
-        </Card>
+        </Panel>
       ) : (
         <Card className="note-warn text-sm">
           <p className="font-semibold">Live GPS sharing and chat aren&apos;t available here.</p>
@@ -119,9 +147,9 @@ export default function NavigatePage() {
           </p>
         </Card>
       )}
-      <Card>
+      <Panel title="Pickup and drop-off" description="Schematic campus map, not live GPS" icon={MapIcon}>
         <DeliveryPlacesMap from={job.from} to={job.to} vendorId={order?.vendorId} picked={picked} />
-      </Card>
+      </Panel>
       <Link href="/courier/earnings" className="text-sm font-semibold text-brand">
         View earnings after drop-off →
       </Link>
@@ -138,7 +166,7 @@ function ProblemReport({ jobId, problem, onDone }: { jobId: string; problem: Non
   if (problem?.status === "open") {
     return (
       <Card className="note-warn text-sm">
-        <p className="font-semibold">Problem reported: {PROBLEM_REASONS[problem.reason]}.</p>
+        <p className="flex items-center gap-2 font-semibold"><TriangleAlert aria-hidden className="h-4 w-4" />Problem reported: {PROBLEM_REASONS[problem.reason]}.</p>
         <p className="mt-1">J Eats support and the customer have been told. Keep the food and wait for support&apos;s answer here.</p>
       </Card>
     );
@@ -150,7 +178,7 @@ function ProblemReport({ jobId, problem, onDone }: { jobId: string; problem: Non
       )}
       {!open ? (
         <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          Can&apos;t complete this delivery?
+          <TriangleAlert aria-hidden className="h-4 w-4 text-warn" /> Can&apos;t complete this delivery?
         </Button>
       ) : (
         <div className="space-y-2">
