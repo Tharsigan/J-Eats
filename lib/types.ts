@@ -154,6 +154,9 @@ export type CartLine = {
   vendorName?: string;
 };
 
+/** The people who may cancel an order. */
+export type CancelRole = "customer" | "cafeteria" | "admin";
+
 export type OrderStatus =
   | "placed"
   | "accepted"
@@ -197,6 +200,8 @@ export type Order = {
   courierName?: string;
   jobId?: string;
   cancelReason?: string;
+  /** Who cancelled: the customer, the cafeteria, J Eats support (admin) or the system. */
+  cancelledBy?: CancelRole | "system";
   paymentRef?: string;
   paymentStatus?: "paid" | "pending" | "refunded" | "part_refunded" | "refund_pending";
   createdAt?: string;

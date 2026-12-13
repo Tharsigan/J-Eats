@@ -15,7 +15,7 @@ GET  /api/orders/<id>/receipt          plain-text receipt (JSON string)
 
 GET  /api/cafeteria/orders             orders for my vendor
 POST /api/cafeteria/orders/<id>/status {status?}  next kitchen step
-POST /api/cafeteria/orders/<id>/reject {reason}
+POST /api/cafeteria/orders/<id>/reject {reason}  cancel (placed..ready); reason required, shown to the customer
 GET  /api/cafeteria/stats?range=today|week|month
 
 Every status change goes through order_flow.change_status.
@@ -54,7 +54,7 @@ from common import (
 from db import query, query_one, transaction
 from inventory import move_stock
 from listing import Period, period
-from order_flow import ACTIVE, campus_time_label, change_status, new_handover_code
+from order_flow import ACTIVE, allowed as flow_allowed, campus_time_label, change_status, new_handover_code
 from serializers import iso
 
 from catalog import DEFAULT_IMAGE, service_averages
@@ -805,17 +805,24 @@ def cash_refund_returned(refund_id: str):
 @require_role("cafeteria")
 def reject_order(order_id: str):
     vid = _vendor_or_404()
-    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip() or "Kitchen unable to fulfil"
+    # The customer sees this reason, so a cafeteria can't cancel without one.
+    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:200]
     with transaction() as tx:
         order = tx.query_one("SELECT * FROM orders WHERE id = %s AND vendor_id = %s FOR UPDATE", (order_id, vid))
         if not order:
             return error(404, "Order not found.")
+        if not flow_allowed(order, "cancelled", "cafeteria"):
+            return error(409, "This order can no longer be cancelled.")
+        if len(reason) < 3:
+            return error(400, "Tell the customer why you are cancelling this order.")
         vendor = tx.query_one("SELECT name FROM vendors WHERE id = %s", (vid,))
         updated = change_status(tx, order, "cancelled", actor_of(current_user()), reason=reason,
                                 note=f"{vendor['name']}: {reason}", denied="This order can no longer be rejected.")
-        notify(tx, user_id=order["customer_id"], title=f"Order {order_id} declined",
-               body=f"{vendor['name']}: {reason}. {settlement.customer_note(tx, order)}", href="/customer/orders", type="order_declined")
-        log_event(tx, "warn", f"{vendor['name']} rejected {order_id}: {reason}")
+        word = "declined" if order["status"] == "placed" else "cancelled"
+        notify(tx, user_id=order["customer_id"], title=f"Order {order_id} {word} by {vendor['name']}",
+               body=f"Reason: {reason}. {settlement.customer_note(tx, order)}", href=f"/customer/track?id={order_id}",
+               type="order_declined")
+        log_event(tx, "warn", f"{vendor['name']} cancelled {order_id} ({order['status']}): {reason}")
         out = _one(order_id, tx.query)
     return jsonify(out)
 

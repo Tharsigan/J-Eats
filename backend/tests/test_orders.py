@@ -138,7 +138,7 @@ def test_cancel_refunds_and_restocks(client, customer_headers, caf, sql):
     assert res.status_code == 200
     body = res.get_json()
     assert body["status"] == "cancelled" and body["paymentStatus"] == "refunded" and body["cancelReason"] == "Changed my mind"
-    assert body["timeline"][-1]["note"] == "Customer: Changed my mind"
+    assert body["timeline"][-1]["note"] == "Customer: Changed my mind" and body["cancelledBy"] == "customer"
     assert balance(sql) == 2500
     assert sql("SELECT stock FROM menu_items WHERE id='m_kottu'") == [{"stock": 12}]
     assert sql("SELECT ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s ", (o["id"],)) and sorted(r["type"] for r in sql("SELECT ledger_type AS type FROM financial_transactions WHERE ledger_type IS NOT NULL AND ref=%s", (o["id"],))) == ["refund", "sale"]
@@ -216,8 +216,30 @@ def test_kitchen_reject_refunds(client, customer_headers, caf, sql):
     body = res.get_json()
     assert body["status"] == "cancelled" and body["paymentStatus"] == "refunded" and body["timeline"][-1]["note"] == "Central Canteen: Out of cheese"
     assert balance(sql) == 2500
-    assert sql("SELECT COUNT(*) n FROM notifications WHERE user_id='u_cus' AND title=%s", (f"Order {o['id']} declined",))[0]["n"] == 1
+    assert sql("SELECT COUNT(*) n FROM notifications WHERE user_id='u_cus' AND title=%s", (f"Order {o['id']} declined by Central Canteen",))[0]["n"] == 1
+    assert body["cancelledBy"] == "cafeteria" and body["cancelReason"] == "Out of cheese"
     assert client.post(f"/api/cafeteria/orders/{o['id']}/reject", json={}, headers=caf).status_code == 409
+
+
+def test_kitchen_cancel_needs_a_reason_the_customer_sees(client, customer_headers, caf, sql):
+    o = place(client, customer_headers, [line("m_kottu")]).get_json()["orders"][0]
+    for body in ({}, {"reason": ""}, {"reason": "  "}, {"reason": "x"}):
+        res = client.post(f"/api/cafeteria/orders/{o['id']}/reject", json=body, headers=caf)
+        assert res.status_code == 400 and "why" in res.get_json()["error"]
+    assert sql("SELECT status FROM orders WHERE id=%s", (o["id"],))[0]["status"] == "placed"
+    # Once accepted and cooking, the kitchen can still cancel, with a reason, and the customer is told it.
+    client.post(f"/api/cafeteria/orders/{o['id']}/status", json={}, headers=caf)
+    client.post(f"/api/cafeteria/orders/{o['id']}/status", json={}, headers=caf)
+    res = client.post(f"/api/cafeteria/orders/{o['id']}/reject", json={"reason": "Gas cylinder ran out"}, headers=caf)
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body["status"] == "cancelled" and body["cancelReason"] == "Gas cylinder ran out" and body["cancelledBy"] == "cafeteria"
+    note = sql("SELECT title, body, href FROM notifications WHERE user_id='u_cus' AND title LIKE %s",
+               (f"Order {o['id']} cancelled by%",))
+    assert len(note) == 1 and "Reason: Gas cylinder ran out" in note[0]["body"] and note[0]["href"].endswith(o["id"])
+    # The customer's own view carries the reason and who cancelled.
+    mine = client.get(f"/api/orders/{o['id']}", headers=customer_headers).get_json()
+    assert mine["cancelReason"] == "Gas cylinder ran out" and mine["cancelledBy"] == "cafeteria"
 
 
 def test_kitchens_only_touch_their_own_orders(client, customer_headers, sql):

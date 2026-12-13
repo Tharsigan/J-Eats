@@ -17,6 +17,9 @@ import { formatRs, formatWhen, timeAgo } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
+import { canCancel } from "@/lib/cancel";
+import type { Order } from "@/lib/types";
 
 const RANGES: { id: StatsRange; label: string }[] = [
   { id: "today", label: "Today" },
@@ -30,7 +33,9 @@ export default function AdminHome() {
   const [range, setRange] = useState<StatsRange>("today");
   const { data: s } = useApi(() => getPlatformStats(range), [range]);
   const { data: logs } = useApi(getLogs);
-  const { data: orders } = useApi(listAllOrders);
+  const { data: orders, reload: reloadOrders } = useApi(listAllOrders);
+  const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [cancelledMsg, setCancelledMsg] = useState("");
   const { data: settings } = useApi(getSettings);
   // Pending counts come from the same list the Pending Approvals page shows, so the two always agree.
   const { data: applications } = useApi(listPendingApprovals);
@@ -135,17 +140,18 @@ export default function AdminHome() {
                   <th>Vendor</th>
                   <th className="text-right">Total</th>
                   <th>Status</th>
+                  <th className="text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {live.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="text-muted">
+                    <td colSpan={6} className="text-muted">
                       No live orders.
                     </td>
                   </tr>
                 )}
-                {live.slice(0, 8).map((o) => (
+                {live.slice(0, 20).map((o) => (
                   <tr key={o.id}>
                     <td className="font-semibold">
                       {o.id} <span className="font-normal text-muted">· {formatWhen(o.createdAt)}</span>
@@ -156,10 +162,22 @@ export default function AdminHome() {
                     <td>
                       <OrderStatusBadge status={o.status} />
                     </td>
+                    <td className="text-right">
+                      {canCancel(o, "admin") && (
+                        <button
+                          type="button"
+                          className="rounded-full border border-danger/40 px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger-soft"
+                          onClick={() => setCancelling(o)}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {cancelledMsg && <p className="note-ok m-4 rounded-xl px-3 py-2 text-sm">{cancelledMsg}</p>}
           </Panel>
           <Panel
             title="Recent activity"
@@ -266,6 +284,17 @@ export default function AdminHome() {
       <div className="mt-6">
         <StallsAdmin />
       </div>
+      {cancelling && (
+        <CancelOrderDialog
+          order={cancelling}
+          role="admin"
+          onClose={() => setCancelling(null)}
+          onCancelled={(o) => {
+            setCancelledMsg(`${o.id} cancelled. The customer and the cafeteria were told why.`);
+            void reloadOrders();
+          }}
+        />
+      )}
     </div>
   );
 }

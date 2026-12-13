@@ -5,6 +5,7 @@ import { checkHours, closesAtMinutes, hoursText, opensAtMinutes, toMinutes } fro
 import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
 import { cancelNote, releaseOrder } from "./orders";
+import { canCancel, cancelReason } from "../cancel";
 
 const DEFAULT_IMAGE =
   "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80";
@@ -303,17 +304,20 @@ export async function rejectOrder(id: string, reason: string): Promise<Order> {
       const vendorId = myVendorId(db);
       const order = db.orders.find((o) => o.id === id && o.vendorId === vendorId);
       if (!order) throw new ApiError(404, "Order not found.");
-      if (["delivered", "cancelled", "out_for_delivery"].includes(order.status)) {
-        throw new ApiError(409, "This order can no longer be rejected.");
+      if (!canCancel(order, "cafeteria")) {
+        throw new ApiError(409, "This order can no longer be cancelled.");
       }
-      releaseOrder(db, order, reason.trim() || "Kitchen unable to fulfil", order.vendorName ?? "Cafeteria");
+      const why = cancelReason("cafeteria", reason);
+      if ("error" in why) throw new ApiError(400, why.error);
+      const word = order.status === "placed" ? "declined" : "cancelled";
+      releaseOrder(db, order, why.reason, order.vendorName ?? "Cafeteria");
       if (order.customerId) {
         notify(
           db,
           { userId: order.customerId },
-          `Order ${order.id} declined`,
-          `${order.vendorName}: ${order.cancelReason}. ${cancelNote(order)}`,
-          "/customer/orders",
+          `Order ${order.id} ${word} by ${order.vendorName ?? "the cafeteria"}`,
+          `Reason: ${order.cancelReason}. ${cancelNote(order)}`,
+          `/customer/track?id=${order.id}`,
         );
       }
       logEvent(db, "warn", `${order.vendorName} rejected ${order.id}: ${order.cancelReason}`);

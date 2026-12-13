@@ -9,13 +9,14 @@ import {
   MINOR_ROADS,
   boundsOf,
   cullLabels,
+  duplicateLabels,
   labelMinZoom,
   labelRank,
   shortName,
   type Box,
   type MapTheme,
 } from "@/lib/tracking/mapModel";
-import { LocateFixed } from "lucide-react";
+import { LocateFixed, Tag } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GeoJSONSource, Map as MlMap, Marker } from "maplibre-gl";
@@ -111,6 +112,8 @@ export function TrackingMap(props: TrackingMapProps) {
   const labelEls = useRef<{ id: string; rank: number; minZoom: number; lngLat: [number, number]; el: HTMLElement; w: number; h: number }[]>([]);
   const userMoved = useRef(false);
   const [moved, setMoved] = useState(false);
+  // Place names can be hidden for a clean map; the choice is kept for next time.
+  const [names, setNames] = useState(() => typeof window === "undefined" || window.localStorage.getItem("jeats-map-names") !== "off");
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState("");
   const { resolvedTheme } = useTheme();
@@ -185,6 +188,8 @@ export function TrackingMap(props: TrackingMapProps) {
             new maplibre.Marker({ element: node, anchor: canteen ? "left" : "center", offset: canteen ? [-5, 0] : [0, 0] }).setLngLat([l.lng, l.lat]).addTo(m);
             return { id: l.id, rank: labelRank(l, focusVendorId), minZoom: labelMinZoom(l, focusVendorId), lngLat: [l.lng, l.lat] as [number, number], el: node, w: 0, h: 0 };
           });
+          // The "© OpenStreetMap" credit starts folded into its (i) button instead of covering the map.
+          m.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show")?.classList.remove("maplibregl-compact-show");
           setReady(true);
         });
         let raf = 0;
@@ -237,9 +242,11 @@ export function TrackingMap(props: TrackingMapProps) {
         const r = mk.getElement().getBoundingClientRect();
         reserved.push({ x: p.x - r.width / 2, y: p.y - r.height, w: r.width, h: r.height });
       }
+      // One place, one thing: no name label where a pin already names the place, no repeated names.
+      const dup = duplicateLabels(geo?.labels ?? [], [pickup && { ...pickup, vendorId: focusVendorId }, dropoff], focusVendorId);
       const items = [];
       for (const l of labelEls.current) {
-        if (z < l.minZoom) {
+        if (!names || dup.has(l.id) || z < l.minZoom) {
           l.el.style.visibility = "hidden";
           continue;
         }
@@ -415,6 +422,21 @@ export function TrackingMap(props: TrackingMapProps) {
     >
       <div ref={box} className="h-full w-full" aria-label="Live delivery map" role="region" />
       {!geo && <p className="absolute inset-0 grid place-items-center text-sm text-muted">Loading campus map…</p>}
+      {ready && !onPick && (
+        <button
+          type="button"
+          aria-pressed={!names}
+          onClick={() => {
+            const next = !names;
+            setNames(next);
+            window.localStorage.setItem("jeats-map-names", next ? "on" : "off");
+          }}
+          className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-surface/95 px-3 py-1.5 text-xs font-semibold text-text shadow-lg ring-1 ring-border"
+        >
+          <Tag aria-hidden className="h-3.5 w-3.5" />
+          {names ? "Hide names" : "Show names"}
+        </button>
+      )}
       {moved && follow && (
         <button
           type="button"

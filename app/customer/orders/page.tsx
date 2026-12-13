@@ -7,7 +7,9 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState, Panel, PillTabs } from "@/components/ui/Panel";
 import { ArrowRight, Bike, CalendarClock, CalendarRange, CircleX, Download, Receipt, ShoppingBag, Store } from "lucide-react";
 import { listSlots } from "@/lib/api/menu";
-import { ACTIVE_STATUSES, cancelOrder, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
+import { ACTIVE_STATUSES, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
+import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
+import { canCancel, cancelSummary } from "@/lib/cancel";
 import { cancelQuoteText } from "@/components/orders/MoneyNotes";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order } from "@/lib/types";
@@ -27,13 +29,13 @@ function matches(o: Order, f: Filter) {
 }
 
 export default function OrdersPage() {
-  const { data, loading } = useApi(listMyOrders);
+  const { data, loading, reload } = useApi(listMyOrders);
+  const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [cancelledMsg, setCancelledMsg] = useState("");
   const [filter, setFilter] = useState<Filter>("All orders");
   const [last30, setLast30] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newSlot, setNewSlot] = useState<string | null>(null);
-  const [reason, setReason] = useState("My schedule changed");
-  const [confirming, setConfirming] = useState(false);
   const [now] = useState(() => Date.now());
   const { busy, error, message, run } = useAction();
 
@@ -122,6 +124,16 @@ export default function OrdersPage() {
               </p>
               <div className="flex items-center gap-3 md:block">
                 <OrderStatusBadge status={o.status} />
+                {o.status === "cancelled" && <p className="mt-1 text-xs text-danger md:max-w-[14rem]">{cancelSummary(o)}</p>}
+                {canCancel(o, "customer") && (
+                  <button
+                    type="button"
+                    className="mt-1 inline-flex items-center gap-1 rounded-full border border-danger/40 px-2.5 py-0.5 text-xs font-semibold text-danger hover:bg-danger-soft"
+                    onClick={() => setCancelling(o)}
+                  >
+                    <CircleX aria-hidden className="h-3.5 w-3.5" /> Cancel
+                  </button>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end md:gap-0.5">
                 <p className="num font-display text-base font-bold">{formatRs(o.total)}</p>
@@ -161,7 +173,6 @@ export default function OrdersPage() {
                     onChange={(e) => {
                       setSelectedId(e.target.value);
                       setNewSlot(null);
-                      setConfirming(false);
                     }}
                   >
                     {upcoming.map((o) => (
@@ -234,43 +245,31 @@ export default function OrdersPage() {
               <p className="text-sm">
                 Cancel {selected.id} scheduled for {selected.scheduledFor ?? "today"} {selected.slot ?? ""}?
               </p>
-              <label className="mt-3 block text-sm font-semibold">
-                Cancellation reason
-                <input className="field mt-1" value={reason} onChange={(e) => setReason(e.target.value)} />
-              </label>
               <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">
                 {cancelQuoteText(selected)}
               </p>
-              <div className="mt-4 flex gap-2">
-                <Button variant="outline" onClick={() => setConfirming(false)}>
-                  Keep {selected.preOrder ? "pre-order" : "order"}
-                </Button>
-                {confirming ? (
-                  <Button
-                    variant="danger"
-                    disabled={busy === "cancel"}
-                    onClick={() =>
-                      void run("cancel", () => cancelOrder(selected.id, reason), (o) =>
-                        `${o.id} cancelled.${o.settlement?.customerRefund ? ` ${formatRs(o.settlement.customerRefund)} refund ${o.paymentStatus === "refund_pending" ? "on its way" : "completed"}.` : ""}`,
-                      ).then(() => setConfirming(false))
-                    }
-                  >
-                    Yes, cancel it
-                  </Button>
-                ) : (
-                  <Button variant="outline" className="!border-danger/40 !text-danger hover:!bg-danger-soft" onClick={() => setConfirming(true)}>
-                    Confirm cancellation
-                  </Button>
-                )}
-              </div>
+              <Button variant="outline" className="mt-4 !border-danger/40 !text-danger hover:!bg-danger-soft" onClick={() => setCancelling(selected)}>
+                <CircleX aria-hidden className="h-4 w-4" /> Cancel {selected.preOrder ? "pre-order" : "order"}
+              </Button>
             </>
           ) : (
             <p className="text-sm text-muted">Orders can be cancelled until the kitchen starts preparing them.</p>
           )}
           {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
-          {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
+          {(cancelledMsg || message) && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{cancelledMsg || message}</p>}
         </Panel>
       </div>
+      {cancelling && (
+        <CancelOrderDialog
+          order={cancelling}
+          role="customer"
+          onClose={() => setCancelling(null)}
+          onCancelled={(o) => {
+            setCancelledMsg(`${o.id} cancelled.${o.settlement?.customerRefund ? ` ${formatRs(o.settlement.customerRefund)} refund ${o.paymentStatus === "refund_pending" ? "on its way" : "completed"}.` : ""}`);
+            void reload();
+          }}
+        />
+      )}
     </div>
   );
 }

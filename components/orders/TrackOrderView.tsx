@@ -8,16 +8,19 @@ import { EmptyState, Panel } from "@/components/ui/Panel";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { Bike, Check, KeyRound, MapPin, Radio, Receipt } from "lucide-react";
 import { getVendorQueue } from "@/lib/api/menu";
-import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
+import { listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
+import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
+import { canCancel, cancelSummary } from "@/lib/cancel";
 import { CampusOrderMap } from "@/components/tracking/CampusOrderMap";
 import { CustomerLiveTracking } from "@/components/tracking/CustomerLiveTracking";
 import { trackingAvailable } from "@/lib/api/tracking";
-import { CounterPaymentNote, RefundNotes, cancelQuoteText } from "@/components/orders/MoneyNotes";
-import { useAction, useApi } from "@/lib/hooks/useApi";
+import { CounterPaymentNote, RefundNotes } from "@/components/orders/MoneyNotes";
+import { useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
 import { formatRs, formatWhen, paymentLabel } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 
 const DELIVERY_STEPS: { status: OrderStatus; label: string }[] = [
   { status: "placed", label: "Placed" },
@@ -51,7 +54,7 @@ function eta(order: Order) {
     ready: order.fulfillment === "pickup" ? "Ready at the counter — show your order number" : order.courierName ? `${order.courierName} is heading to the counter` : "Waiting for a rider to accept",
     out_for_delivery: trackingAvailable() ? "On the way · the live map shows where your rider is" : "On the way · about 8 min walking",
     delivered: "Delivered. Enjoy your meal!",
-    cancelled: order.cancelReason ? `Cancelled · ${order.cancelReason}` : "Cancelled",
+    cancelled: cancelSummary(order),
   };
   return map[order.status] ?? "";
 }
@@ -60,8 +63,9 @@ export function TrackOrderView() {
   const router = useRouter();
   const params = useSearchParams();
   const requested = params.get("id");
-  const { data: orders, loading } = useApi(listMyOrders);
-  const { busy, error, message, run } = useAction();
+  const { data: orders, loading, reload } = useApi(listMyOrders);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelled, setCancelled] = useState("");
 
   const list = orders ?? [];
   const active = list.filter((o) => ACTIVE_STATUSES.includes(o.status));
@@ -204,14 +208,8 @@ export function TrackOrderView() {
             </p>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
-            {["placed", "accepted"].includes(order.status) && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy === "cancel"}
-                title={cancelQuoteText(order)}
-                onClick={() => void run("cancel", () => cancelOrder(order.id, "Cancelled from tracking page"), "Order cancelled.")}
-              >
+            {canCancel(order, "customer") && (
+              <Button variant="outline" size="sm" className="!border-danger/40 !text-danger hover:!bg-danger-soft" onClick={() => setCancelling(true)}>
                 Cancel order
               </Button>
             )}
@@ -220,8 +218,23 @@ export function TrackOrderView() {
             )}
             <Link href="/customer/orders" className={buttonClass({ variant: "outline", size: "sm" })}>All orders</Link>
           </div>
-          {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
-          {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
+          {["preparing", "ready", "out_for_delivery"].includes(order.status) && (
+            <p className="mt-2 text-xs text-muted">
+              The kitchen has started on this order, so it can no longer be cancelled here. Contact {order.vendorName ?? "the cafeteria"} or J Eats support if something is wrong.
+            </p>
+          )}
+          {cancelled && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{cancelled}</p>}
+          {cancelling && (
+            <CancelOrderDialog
+              order={order}
+              role="customer"
+              onClose={() => setCancelling(false)}
+              onCancelled={(o) => {
+                setCancelled(`${o.id} cancelled.${o.settlement?.customerRefund ? ` ${formatRs(o.settlement.customerRefund)} refund ${o.paymentStatus === "refund_pending" ? "on its way" : "completed"}.` : ""}`);
+                void reload();
+              }}
+            />
+          )}
         </Panel>
         {order.fulfillment === "delivery" && trackingAvailable() ? (
           <Panel title="Live delivery" description={order.destination} icon={Radio}>

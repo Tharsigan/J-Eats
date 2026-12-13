@@ -12,7 +12,6 @@ import {
   cashRefundReturned,
   incomingOrders,
   rejectCounterPayment,
-  rejectOrder,
   verifyCounterPayment,
 } from "@/lib/api/cafeteria";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -20,6 +19,8 @@ import type { Order, OrderStatus } from "@/lib/types";
 import { slotLabel } from "@/lib/api/menu";
 import { formatRs, formatWhen, timeAgo } from "@/lib/utils";
 import { useState } from "react";
+import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
+import { canCancel, cancelSummary } from "@/lib/cancel";
 
 const TABS: { id: string; label: string; statuses: OrderStatus[]; preOrder?: boolean }[] = [
   { id: "new", label: "New", statuses: ["placed"] },
@@ -114,10 +115,10 @@ function CounterPayment({ o, busy, run }: { o: Order; busy: string | null; run: 
 }
 
 export default function CafeteriaOrdersPage() {
-  const { data, loading } = useApi(incomingOrders);
+  const { data, loading, reload } = useApi(incomingOrders);
   const [tab, setTab] = useState("new");
-  const [rejecting, setRejecting] = useState<string | null>(null);
-  const [reason, setReason] = useState("Item sold out");
+  const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [cancelledMsg, setCancelledMsg] = useState("");
   const [q, setQ] = useState("");
   const { busy, error, message, run } = useAction();
 
@@ -157,7 +158,7 @@ export default function CafeteriaOrdersPage() {
         </div>
       </div>
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
-      {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
+      {(cancelledMsg || message) && <p className="note-ok rounded-xl px-3 py-2 text-sm">{cancelledMsg || message}</p>}
       {loading && !data && (
         <div className="grid gap-4 xl:grid-cols-2">
           {Array.from({ length: 2 }).map((_, i) => (
@@ -209,7 +210,7 @@ export default function CafeteriaOrdersPage() {
                 </p>
                 {lineNotes(o).length > 0 && <p className="text-xs font-semibold text-warn">{lineNotes(o).join(" | ")}</p>}
                 {o.notes && <p className="text-xs font-semibold">Note: {o.notes}</p>}
-                {o.cancelReason && <p className="text-xs text-danger">Cancelled: {o.cancelReason}</p>}
+                {o.status === "cancelled" && <p className="text-xs text-danger">{cancelSummary(o, "cafeteria")}</p>}
                 {(o.settlement?.cafeteriaKept ?? 0) > 0 && (
                   <p className="text-xs text-muted">You keep {formatRs(o.settlement!.cafeteriaKept)} (50% of the food): the customer cancelled after you accepted.</p>
                 )}
@@ -254,40 +255,33 @@ export default function CafeteriaOrdersPage() {
                 <span className="text-sm text-muted">{o.courierName ? `Rider ${o.courierName} is on the way` : "Waiting for a rider to accept…"}</span>
               )}
               {o.status === "out_for_delivery" && <span className="text-sm text-muted">Out with {o.courierName}</span>}
-              {["placed", "accepted", "preparing"].includes(o.status) &&
-                (rejecting === o.id ? (
-                  <span className="flex flex-wrap items-center gap-2">
-                    <input
-                      className="field h-9 w-56"
-                      value={reason}
-                      aria-label={`Reason for rejecting ${o.id}`}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      disabled={busy === `r${o.id}`}
-                      onClick={() =>
-                        void run(`r${o.id}`, () => rejectOrder(o.id, reason), `${o.id} rejected. Any payment is refunded in full.`).then(() => setRejecting(null))
-                      }
-                    >
-                      Confirm reject
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setRejecting(null)}>
-                      Keep
-                    </Button>
-                  </span>
-                ) : (
-                  <Button size="sm" variant="ghost" className="ml-auto text-danger hover:!bg-danger-soft" onClick={() => setRejecting(o.id)}>
-                    Reject
-                  </Button>
-                ))}
+              {canCancel(o, "cafeteria") && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ml-auto !border-danger/40 !text-danger hover:!bg-danger-soft"
+                  onClick={() => setCancelling(o)}
+                >
+                  {o.status === "placed" ? "Decline order" : "Cancel order"}
+                </Button>
+              )}
             </div>
             </div>
           </article>
         );
       })}
       </div>
+      {cancelling && (
+        <CancelOrderDialog
+          order={cancelling}
+          role="cafeteria"
+          onClose={() => setCancelling(null)}
+          onCancelled={(o) => {
+            setCancelledMsg(`${o.id} cancelled. The customer sees your reason${o.paymentStatus === "refunded" ? " and got a full refund" : ""}.`);
+            void reload();
+          }}
+        />
+      )}
     </div>
   );
 }

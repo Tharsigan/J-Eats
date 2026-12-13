@@ -112,9 +112,12 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
         )}
       </header>
       <CampusBanner />
-      <main id="main" className="relative z-10">{children}</main>
+      <main id="main" className="relative z-10">
+        {children}
+        {/* Inside main: the bars float over the page and come to rest just above the footer, never on it. */}
+        <BottomDock />
+      </main>
       <AppFooter />
-      <BottomDock />
       {user && <NotificationPopups />}
     </div>
   );

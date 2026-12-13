@@ -120,6 +120,9 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "prepFrom": iso(prep_from(r)) if r["pre_order"] else None,
             "notes": r["notes"],
             "cancelReason": r["cancel_reason"],
+            # Who cancelled: customer, cafeteria, admin or system (the last cancel in the history).
+            "cancelledBy": next((h["actor_role"] for h in reversed(extra["timeline"]) if h["status"] == "cancelled"), None)
+            if r["status"] == "cancelled" else None,
             "reviewed": bool(r["reviewed"]),
             "courierId": r["courier_id"],
             "courierName": names.get(r["courier_id"]) if r["courier_id"] else None,

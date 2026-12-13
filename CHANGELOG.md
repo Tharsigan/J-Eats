@@ -10,6 +10,22 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (order cancellation and hideable bars, 13 Dec 2026)
+- **Cancel an order from every account.** Customers get a clear red "Cancel" on each order they can still
+  cancel (My Orders list and the tracking page), with a dialog that shows the refund first. The rules are the
+  existing ones: full refund before the kitchen accepts, 50% of the food back after it accepts, no customer
+  cancel once cooking starts. Cafeterias get "Decline order" / "Cancel order" up to "Ready", and **must give a
+  reason** (ready-made reasons or their own); the API refuses a cancel without one (400). J Eats support can
+  cancel any live order from the admin dashboard's Live orders, choosing who caused it.
+- **Customers see who cancelled and why** ("Central Canteen cancelled: An item is sold out") in My Orders, on
+  the tracking page and in the notification. Orders now carry `cancelledBy` (customer, cafeteria, admin, system).
+- **Hide the bottom bars.** Every ETA bar and the View cart bar has an X; hidden bars stay hidden on every page
+  (tracking page included) until "Show hidden bars" is tapped. The cart bar comes back when the cart changes.
+- **The bars no longer cover the footer or leave blank space under it.** They float at the bottom while you
+  scroll and come to rest just above the footer, on every page and account.
+- **Live map:** one place shows one thing. A place with a pin (canteen, drop-off) no longer gets a second name
+  label, and a repeated name shows once. "Hide names" clears all place names, and the map credit starts folded.
+
 ### Changed (live tracking map, 13 Dec 2026)
 - **The live tracking map is a real street map now:** building outlines and water around campus
   (`public/campus-basemap.json`, OpenStreetMap via Overture), roads by class, and Uber-style light and dark

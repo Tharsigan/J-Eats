@@ -9,7 +9,8 @@ import { useAuthStore } from "@/lib/stores/auth";
 import { cartCount, cartTotal, useCartStore } from "@/lib/stores/cart";
 import { cartVendor } from "@/lib/orderRules";
 import { cn, formatRs } from "@/lib/utils";
-import { Bike, ChevronRight, Clock, ShoppingBag, Store } from "lucide-react";
+import { Bike, ChevronRight, ChevronUp, Clock, ShoppingBag, Store, X } from "lucide-react";
+import { cartKey, dockView, useDockStore } from "@/lib/stores/dock";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -22,7 +23,9 @@ const LIVE_POLL_MS = 30_000;
  * The bottom of every customer page (and the public food pages):
  *  - one bar per live order: "Arriving 12:30 – 12:42", what's happening now, tap to track;
  *  - "View cart · 2 items" once the cart has food, until sign-out; tap to open the cart.
- * Sits above the phone tab bar, and leaves a spacer so nothing on the page is hidden under it.
+ * Every bar has an X that hides it on all pages (lib/stores/dock.ts); "Show hidden bars" brings them back.
+ * Sits above the phone tab bar. It is sticky at the end of <main>, so it never covers the footer
+ * and adds no blank space after it.
  */
 export function BottomDock({ aboveTabBar = false }: { aboveTabBar?: boolean }) {
   const mounted = useMounted();
@@ -33,9 +36,20 @@ export function BottomDock({ aboveTabBar = false }: { aboveTabBar?: boolean }) {
   const customer = mounted && role === "customer";
   const live = useLiveOrders(customer);
   const count = mounted ? cartCount(lines) : 0;
-  const showCart = count > 0 && pathname !== CART_PATH && (!role || role === "customer");
-  const orders = customer ? live : [];
-  const dockRem = (showCart ? 4.25 : 0) + orders.length * 4.25;
+  const hiddenOrders = useDockStore((s) => s.hiddenOrders);
+  const hiddenCart = useDockStore((s) => s.hiddenCart);
+  const hideOrder = useDockStore((s) => s.hideOrder);
+  const hideCart = useDockStore((s) => s.hideCart);
+  const showAll = useDockStore((s) => s.showAll);
+  const key = cartKey(lines);
+  const view = dockView(
+    customer ? live : [],
+    mounted ? hiddenOrders : [],
+    { show: count > 0 && pathname !== CART_PATH && (!role || role === "customer"), key },
+    mounted ? hiddenCart : null,
+  );
+  const { orders, showCart, hidden } = view;
+  const dockRem = (showCart ? 4.25 : 0) + orders.length * 4.25 + (hidden && !showCart && !orders.length ? 2.5 : 0);
   // Floating buttons (Ask Joe) sit above the bars: they read --dock-h.
   useEffect(() => {
     document.documentElement.style.setProperty("--dock-h", `${dockRem}rem`);
@@ -43,24 +57,58 @@ export function BottomDock({ aboveTabBar = false }: { aboveTabBar?: boolean }) {
       document.documentElement.style.removeProperty("--dock-h");
     };
   }, [dockRem]);
-  if (!showCart && orders.length === 0) return null;
+  if (!showCart && orders.length === 0 && !hidden) return null;
 
   return (
     <>
-      {/* Keeps the end of the page clear of the bars. */}
-      <div aria-hidden style={{ height: `${dockRem + 0.75}rem` }} />
+      {/* Sticky, not fixed: it floats at the bottom of the screen while you scroll, then rests at the end
+          of the page content, so it never covers the footer and leaves no empty space under it. */}
       <div
         className={cn(
-          "pointer-events-none fixed inset-x-0 z-30 flex flex-col items-center gap-2 px-3",
-          aboveTabBar ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4" : "bottom-[calc(0.75rem+env(safe-area-inset-bottom))]",
+          "pointer-events-none sticky z-30 mt-4 flex flex-col items-center gap-2",
+          aboveTabBar ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4" : "bottom-0 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]",
         )}
       >
+        {hidden > 0 && (
+          <button
+            type="button"
+            onClick={showAll}
+            className="pointer-events-auto inline-flex items-center gap-1.5 self-end rounded-full bg-surface px-3 py-1.5 text-xs font-semibold text-text shadow-[var(--shadow-raised)] ring-1 ring-border hover:bg-surface-2 sm:self-center"
+          >
+            <ChevronUp aria-hidden className="h-3.5 w-3.5" />
+            Show {hidden === 1 ? "hidden bar" : `${hidden} hidden bars`}
+          </button>
+        )}
         {orders.map((o) => (
-          <LiveOrderBar key={o.orderId} order={o} />
+          <Dismissable key={o.orderId} label={`Hide ${o.orderId} status bar`} onHide={() => hideOrder(o.orderId)}>
+            <LiveOrderBar order={o} />
+          </Dismissable>
         ))}
-        {showCart && <CartBar count={count} total={cartTotal(lines)} pulseKey={addedAt} lines={lines} signedIn={Boolean(role)} />}
+        {showCart && (
+          <Dismissable label="Hide the cart bar" onHide={() => hideCart(key)}>
+            <CartBar count={count} total={cartTotal(lines)} pulseKey={addedAt} lines={lines} signedIn={Boolean(role)} />
+          </Dismissable>
+        )}
       </div>
     </>
+  );
+}
+
+/** A bar with a small X on its right edge: hides it on every page until "Show" is tapped. */
+function Dismissable({ label, onHide, children }: { label: string; onHide: () => void; children: React.ReactNode }) {
+  return (
+    <div className="relative w-full max-w-xl pr-0">
+      {children}
+      <button
+        type="button"
+        aria-label={label}
+        title="Hide"
+        onClick={onHide}
+        className="pointer-events-auto absolute -right-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full bg-surface text-muted shadow-md ring-1 ring-border hover:text-text"
+      >
+        <X aria-hidden className="h-3.5 w-3.5" />
+      </button>
+    </div>
   );
 }
 
