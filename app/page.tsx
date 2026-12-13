@@ -58,8 +58,9 @@ export default function Home() {
   const hero = available.find((m) => m.favourite) ?? popular[0];
   const openVendors = liveVendors ? vendors.filter((v) => v.openNow).length : null;
   const addToCart = (m: (typeof menu)[number]) => {
-    add({
+    const result = add({
       itemId: m.id,
+      vendorId: m.vendorId,
       name: m.name,
       image: m.image,
       unitPrice: m.price,
@@ -69,7 +70,7 @@ export default function Home() {
       fulfillment: "pickup",
       slotId: null,
     });
-    toast("Added to cart", `1 × ${m.name}`);
+    if (result === "added") toast("Added to cart", `1 × ${m.name}`);
   };
   // Each canteen tile shows the real photo of that canteen (the same Drive photos as the campus map).
   // A canteen with no photo yet falls back to a dish from its own menu.

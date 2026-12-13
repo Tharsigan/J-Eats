@@ -362,3 +362,27 @@ def ask(client, headers, conv_id, message, client_id=None, **extra):
     return client.post(f"/api/ai/conversations/{conv_id}/messages",
                        json={"message": message, "clientMessageId": client_id or str(uuid.uuid4()), **extra},
                        headers=headers)
+
+
+# ---------------------------------------------------------------- live-order cap
+@pytest.fixture(autouse=True)
+def _no_live_order_cap(monkeypatch):
+    """Every test: no cap on live orders, so tests placing several orders for the seeded customer
+    (who already has live orders) keep working. tests/test_order_rules.py puts the real cap back
+    with the `live_order_cap` fixture. The one-canteen-per-cart rule always applies."""
+    import order_rules
+
+    monkeypatch.setattr(order_rules, "MAX_ACTIVE_ORDERS", 10_000)
+
+
+@pytest.fixture
+def live_order_cap(monkeypatch):
+    """The real cap (2 live orders) back on; returns a setter for SAME_CANTEEN_LIVE_ORDERS_OK."""
+    import order_rules
+
+    monkeypatch.setattr(order_rules, "MAX_ACTIVE_ORDERS", 2)
+
+    def same_canteen(ok: bool):
+        monkeypatch.setattr(order_rules, "SAME_CANTEEN_LIVE_ORDERS_OK", ok)
+
+    return same_canteen

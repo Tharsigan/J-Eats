@@ -65,8 +65,10 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
       push("Quantity limit", limit ? `You can add ${limit} more ${item.name}.` : `Maximum ${item.name} already in your cart.`, "error");
       return;
     }
-    add({
+    const result = add({
       itemId: item.id,
+      vendorId: item.vendorId,
+      vendorName: vendor?.name,
       name: item.name,
       image: item.image,
       unitPrice: item.price,
@@ -76,6 +78,7 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
       fulfillment,
       slotId,
     });
+    if (result !== "added") return;
     push("Added to cart", `${qty} × ${item.name}`);
     setQty(1);
   }
@@ -282,8 +285,10 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
               href={`${backHref.startsWith("/customer") ? "/customer/food" : "/food"}/${m.id}`}
               vendorName={vendorName(m.vendorId)}
               onAdd={() => {
-                add({
+                const result = add({
                   itemId: m.id,
+                  vendorId: m.vendorId,
+                  vendorName: vendorName(m.vendorId),
                   name: m.name,
                   image: m.image,
                   unitPrice: m.price,
@@ -293,7 +298,7 @@ export function FoodDetailView({ item, backHref = "/explore" }: { item: MenuItem
                   fulfillment: "pickup",
                   slotId: null,
                 });
-                push("Added to cart", `1 × ${m.name}`);
+                if (result === "added") push("Added to cart", `1 × ${m.name}`);
               }}
             />
           ))}

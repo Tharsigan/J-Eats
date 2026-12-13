@@ -7,6 +7,8 @@ import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod, Vendor }
 import { delay, formatRs, paymentLabel } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
 import { SLOT_LEAD_MINUTES, slotTooSoon } from "./menu";
+import { etaWindow, slotDate, type EtaWindow } from "../eta";
+import { countsAsLive, liveOrderBlock, mixedCartMessage } from "../orderRules";
 
 /** Why a slot outside a cafeteria's opening hours can't be booked (same words as the Flask API). */
 function hoursMessage(vendor: Vendor): string {
@@ -237,6 +239,20 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         if (vendor && payload.slot && slotOutsideHours(vendor, payload.slot)) throw new ApiError(409, hoursMessage(vendor));
       }
 
+      // One canteen per cart, and at most two live orders (lib/orderRules.ts, same as the Flask API).
+      const cartVendors = [...new Set(payload.lines.map((l) => db.menu.find((m) => m.id === l.itemId)!.vendorId))];
+      const vendorLabel = (id: string) => db.vendors.find((v) => v.id === id)?.name ?? "another canteen";
+      if (cartVendors.length > 1) throw new ApiError(400, mixedCartMessage(vendorLabel(cartVendors[0]), vendorLabel(cartVendors[1])));
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const forToday = !payload.preOrder || !payload.scheduledFor || payload.scheduledFor <= todayIso;
+      const blocked = liveOrderBlock(
+        db.orders.filter((o) => o.customerId === user.id),
+        cartVendors[0],
+        vendorLabel(cartVendors[0]),
+        forToday,
+      );
+      if (blocked) throw new ApiError(409, blocked);
+
       // One order per vendor, so each kitchen only sees its own ticket.
       const byVendor = new Map<string, CartLine[]>();
       payload.lines.forEach((l) => {
@@ -373,6 +389,72 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
   // Live card payments (PayHere): finish paying on the gateway's page, which returns to Track Order.
   if (placed.checkout) return goToCheckout(placed.checkout);
   return placed;
+}
+
+/** A live order in the customer's bottom bar, with its arrival (or ready) window. GET /orders/live. */
+export type LiveOrder = {
+  orderId: string;
+  status: OrderStatus;
+  fulfillment: Fulfillment;
+  vendorId?: string;
+  vendorName: string;
+  pickupToken?: number | null;
+  preOrder: boolean;
+  slot?: string | null;
+  ordersAhead?: number | null;
+  eta: EtaWindow;
+};
+
+export type LiveOrders = { orders: LiveOrder[]; maxActive: number; sameCanteenOk: boolean };
+
+/** My live orders due today, oldest first, each with its window (the bottom bar). */
+export async function listLiveOrders(): Promise<LiveOrders> {
+  if (!isLive("orders")) {
+    const session = requireSession();
+    const db = readDb();
+    const now = new Date();
+    const mine = db.orders
+      .filter((o) => o.customerId === session.userId && countsAsLive(o, now))
+      .sort((a, b) => (a.createdAt ?? a.placedAt).localeCompare(b.createdAt ?? b.placedAt));
+    const prepOf = (o: Order) =>
+      Math.max(0, ...(o.lines ?? []).map((l) => {
+        const m = db.menu.find((x) => x.id === l.itemId);
+        return m ? (m.prepMinutes[0] + m.prepMinutes[1]) / 2 : 0;
+      }));
+    const orders: LiveOrder[] = [];
+    for (const o of mine) {
+      const slotAt = slotDate(o.slot, o.scheduledFor, o.createdAt ?? o.placedAt);
+      if (o.status === "placed" && slotAt && slotAt.getTime() - now.getTime() > 12 * 3_600_000) continue;
+      const vendor = db.vendors.find((v) => v.id === o.vendorId);
+      // The demo has no kitchen queue: a preparing order counts the minutes since it started.
+      const since = o.timeline?.filter((t) => t.status === o.status).at(-1)?.at;
+      const spent = since ? (now.getTime() - new Date(since).getTime()) / 60_000 : 0;
+      const prep = o.status === "preparing" ? Math.max(1, prepOf(o) - spent) : prepOf(o);
+      const eta = etaWindow({
+        now,
+        status: o.status,
+        fulfillment: o.fulfillment,
+        slotAt,
+        prepMinutes: prep,
+        queueMinutes: 0,
+        riderAtCounter: Boolean(o.courierId),
+      });
+      if (!eta) continue;
+      orders.push({
+        orderId: o.id,
+        status: o.status,
+        fulfillment: o.fulfillment,
+        vendorId: o.vendorId,
+        vendorName: o.vendorName ?? vendor?.name ?? "Campus canteen",
+        pickupToken: o.pickupToken,
+        preOrder: Boolean(o.preOrder),
+        slot: o.slot,
+        eta,
+      });
+    }
+    return { orders, maxActive: 2, sameCanteenOk: true };
+  }
+  return apiFetch("/orders/live");
 }
 
 export async function cancelOrder(id: string, reason: string): Promise<Order> {
