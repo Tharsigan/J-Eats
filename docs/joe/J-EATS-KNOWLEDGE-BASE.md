@@ -74,7 +74,7 @@ Legend: **Full** = fully implemented end to end; **Partial**; **UI-only**;
 | Cash at the cafeteria counter (pickup), cash cutoff hour | Full | default 11:00 |
 | Cash delivery with counter prepayment | Full, **Config** | needs wallet top-ups (a gateway) for the rider-fee guarantee |
 | Card payments and online top-ups (PayHere) | **Config** | code and tests exist; `PAYMENT_GATEWAY=unavailable` by default |
-| Counter top-ups confirmed by cafeteria staff | Full | migration 018 |
+| Counter top-ups confirmed by cafeteria staff | **Not built** | tables exist (migration 018) but no route or page uses them; wallet top-ups need a card gateway |
 | Order lifecycle, kitchen steps, cancellation with fault and settlement | Full | `order_flow.py`, `settlement.py` **(PR 77 pending)** |
 | Reorder a past order into the cart | Full | `routes/reorder.py` |
 | Order tracking (status steps, queue position, ETA) | Full | `order_eta.py`, `/customer/track` |
@@ -154,7 +154,7 @@ refunds, once per order, to the wallet.
 3. Track (`/customer/track`): status steps, kitchen queue position, ETA, live
    rider map during delivery, handover code, chat.
 4. My Orders: history, cancel (rules above), reorder, rate, report a problem.
-5. Wallet: balance, history, counter top-ups, refunds list.
+5. Wallet: balance, history, card top-ups (when a gateway is on), refunds list.
 
 ## 7. Rider workflows
 
@@ -168,7 +168,7 @@ didn't pay.
 
 Cafeteria: accept, prepare, mark ready, hand over (`POST
 /api/cafeteria/orders/<id>/status` moves one step), reject with a reason,
-confirm counter payments and counter top-ups, manage menu and stock, walk-in
+confirm counter payments, manage menu and stock, walk-in
 queue slider, promo codes, ads, featured foods, earnings and analytics.
 
 Admin: approvals, users, live orders (status, cancel with fault, assign

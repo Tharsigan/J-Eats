@@ -3,7 +3,7 @@ id: accounts
 title: User accounts, sign-in and passwords
 roles: all
 source_files: backend/routes/auth.py, app/register/customer/page.tsx, app/register/rider/page.tsx, app/register/cafeteria/page.tsx, app/forgot-password/page.tsx, components/customer/ProfileView.tsx
-last_verified: 2026-12-09
+last_verified: 2026-12-14
 ---
 
 ## Creating an account

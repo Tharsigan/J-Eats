@@ -2,15 +2,15 @@
 id: refunds
 title: Refunds
 roles: customer, admin
-source_files: backend/order_flow.py, backend/finance.py, backend/routes/wallet.py
-last_verified: 2026-12-09
+source_files: backend/order_flow.py, backend/finance.py, backend/routes/wallet.py, backend/settlement.py, backend/complaints.py
+last_verified: 2026-12-14
 ---
 
 ## When you get a refund
-Refunds are automatic. A paid order (wallet or card) is refunded in full when it is cancelled: by you, by the cafeteria (rejected), by an administrator, or automatically when no one accepts it in time. Wallet payments go back to the wallet at once and show as a refund in the wallet history. A card payment that arrives after the order was cancelled is also refunded.
+Refunds for cancelled orders are automatic and follow who caused the cancellation. Before the cafeteria accepts an order, everything paid for the food is refunded. After it accepts: if the cafeteria or J-Eats is at fault, you get a full refund; if you cancel, the cafeteria keeps 50% of the food price (never the rider fee) and the rest is refunded. Orders no one accepts in time are cancelled and refunded in full. Wallet refunds arrive in the wallet at once; Wallet > Refunds lists every refund on your orders. A card payment that arrives after the order was cancelled is also refunded. These rules may change: the app's cancel dialog always shows the exact amount before you confirm.
 
 ## Cash orders
 A cancelled cash order had no charge, so there is nothing to refund.
 
-## Asking for a refund in other cases
-J-Eats has no refund request form. For a problem with a delivered order (wrong or missing food), contact the cafeteria or J-Eats support at hello@jeats.lk with your order number. Only administrators can make manual refunds; Joe cannot approve or make refunds.
+## Refunds for problems with a delivered order
+Report the problem from My Orders ("Report a problem"), or ask Joe to prepare the report for you. A J-Eats administrator investigates. If the cafeteria was at fault, the admin may refund up to what you paid for the food (less any earlier refund), once per order, to your J-Eats wallet. Joe cannot approve or make refunds.

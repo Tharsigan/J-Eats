@@ -623,7 +623,7 @@ def confirm(user: dict, action_id: str) -> dict:
         status, result = RUNNERS[row["kind"]](user, row, payload, quote)
     except bridge.BridgeError as exc:
         status, result = "failed", {"message": str(exc)}
-    except Exception as exc:  # noqa: BLE001 - recorded as failed; never left 'running'
+    except Exception:  # noqa: BLE001 - recorded as failed; never left 'running'
         status, result = "failed", {"message": "J-Eats could not finish that. Nothing was confirmed; check before retrying."}
         _finish(row, status, result)
         raise

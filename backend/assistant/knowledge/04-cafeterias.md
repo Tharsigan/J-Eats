@@ -3,7 +3,7 @@ id: cafeterias
 title: Cafeterias, queues and opening times
 roles: all
 source_files: backend/routes/menu.py, backend/kitchen_queue.py, backend/routes/cafeteria.py, app/cafeteria/page.tsx
-last_verified: 2026-12-09
+last_verified: 2026-12-14
 ---
 
 ## Cafeteria information

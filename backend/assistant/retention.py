@@ -47,6 +47,13 @@ def cleanup(now: datetime) -> list[str]:
                         (now - timedelta(days=int(cfg["AI_METRICS_RETENTION_DAYS"])),))
     if n:
         done.append(f"requests:{n}")
+    try:  # Joe 2.0 actions: kept as an audit trail as long as the usage metrics
+        n = _delete_batches("DELETE FROM ai_actions WHERE created_at < %s",
+                            (now - timedelta(days=int(cfg["AI_METRICS_RETENTION_DAYS"])),))
+        if n:
+            done.append(f"actions:{n}")
+    except Exception:  # noqa: BLE001 - migration 032 not applied yet
+        pass
     n = usage.cleanup_counters(now)
     if n:
         done.append(f"counters:{n}")

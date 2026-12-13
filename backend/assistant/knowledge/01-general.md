@@ -3,7 +3,7 @@ id: general
 title: General J-Eats information
 roles: all
 source_files: README.md, docs/technical-document.md, docs/project-report.md
-last_verified: 2026-12-09
+last_verified: 2026-12-14
 ---
 
 ## What J-Eats is
@@ -23,10 +23,9 @@ There are four kinds of accounts:
 The demo has ten canteens: Open Canteen, Raahula Canteen, Aluth Kalekade Canteen, Gym Canteen, Sky Canteen, Walla Canteen, Suziko, Green Cafe Canteen, StartupHub Grind Cafe and Hela Bojuna Canteen. The real list, opening state and closing times always come from the app, not from this text.
 
 ## What J-Eats does not have yet
-- No live GPS tracking or real map of the rider. The campus map is a simple drawing of campus locations.
 - No mobile app to install. J-Eats is a website that works in phone browsers.
 - No way to change the items in an order after placing it.
-- No refund request or dispute form, and no support ticket system.
+- No general support ticket system (problems with an order are reported from My Orders).
 - No nutrition information (calories, protein) for menu items.
 - No account deletion option in the app.
 - Joe, the assistant, cannot place, cancel or change orders, or move money. It explains and links to the right page.

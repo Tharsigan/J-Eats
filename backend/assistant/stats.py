@@ -7,7 +7,7 @@ from flask import current_app
 
 from db import query, query_one
 
-from . import control, usage
+from . import control, quota, usage
 
 
 def _pct(values: list[int], p: float) -> int:
@@ -54,4 +54,26 @@ def report(period) -> dict:
         "tools": dict(tools.most_common(10)),
         "feedback": {"up": int(fb.get("up") or 0), "down": int(fb.get("down") or 0)},
         "today": usage.today_usage(),
+        # Joe 2.0: how answers were made (no Gemini call for router and cache), the free-tier meter,
+        # and confirmed actions.
+        "byMode": dict(Counter(_mode(r) for r in ok)),
+        "geminiCalls": quota.today(),
+        "actions": _actions(period),
     }
+
+
+def _mode(row) -> str:
+    code = row["error_code"] or ""
+    return code.split(":")[0] if code.split(":")[0] in ("router", "cache", "fallback", "basic") else "gemini"
+
+
+def _actions(period) -> dict:
+    where, params = period.where("created_at")
+    try:
+        rows = query(f"SELECT kind, status, COUNT(*) AS n FROM ai_actions WHERE {where} GROUP BY kind, status", params)
+    except Exception:  # noqa: BLE001 - migration 032 not applied yet
+        return {}
+    out: dict = {}
+    for r in rows:
+        out.setdefault(r["kind"], {})[r["status"]] = int(r["n"])
+    return out
