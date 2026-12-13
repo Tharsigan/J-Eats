@@ -35,7 +35,8 @@ from order_views import orders_json
 from courier_views import courier_stats
 from wallet_views import wallet_json
 
-CARD_KINDS = ("item", "order", "vendor", "wallet", "payment")
+CARD_KINDS = ("item", "order", "vendor", "wallet", "payment", "action", "stats", "jobs", "kitchen")
+SNAPSHOT_KINDS = ("stats", "jobs", "kitchen")  # built by a tool this request; stored with the message
 EARNINGS_FIELDS = ("today", "week", "balance", "pendingPayout")
 MAX_CARDS = 6
 MAX_FOLLOW_UPS = 3
@@ -91,6 +92,7 @@ class Records:
         self.payments: dict[str, dict] = {}
         self.wallet: dict | None = None
         self.earnings: dict | None = None
+        self.facts: dict[str, str] = {}
 
     def load(self, refs: set[tuple[str, str]]) -> None:
         ids = {k: sorted({i for kind, i in refs if kind == k}) for k in CARD_KINDS}
@@ -138,6 +140,8 @@ def _fill(name: str, ident: str | None, rec: Records, allowed: set[tuple[str, st
         return rs(settings()[ident])
     if name == "earnings" and ident in EARNINGS_FIELDS and rec.earnings is not None:
         return rs(rec.earnings[ident])
+    if name == "stat" and ident and ident in rec.facts and ("stat", ident) in allowed:
+        return rec.facts[ident]
     if name == "name" and ident:
         if ident in rec.items and ("item", ident) in allowed:
             return rec.items[ident]["name"]
@@ -266,8 +270,12 @@ ACTIONS = {
     "courier": {"wallet": {"label": "Open earnings", "href": "/courier/earnings"},
                 "job": {"label": "Open my jobs", "href": "/courier/jobs"}},
     "cafeteria": {"kitchen": {"label": "Open order queue", "href": "/cafeteria/queue"}},
-    "admin": {},
+    "admin": {"stats": {"label": "Open reports", "href": "/admin/analytics"},
+              "issues": {"label": "Open complaints", "href": "/admin/complaints"}},
 }
+ACTIONS["courier"]["deliveries"] = {"label": "Open active delivery", "href": "/courier/navigate"}
+ACTIONS["cafeteria"]["orders"] = {"label": "Open orders", "href": "/cafeteria/orders"}
+ACTIONS["customer"]["cart"] = {"label": "Open cart", "href": "/customer/pre-orders"}
 ALLOWED_PATHS = {a["href"] for role in ACTIONS.values() for a in role.values()}
 
 
@@ -281,6 +289,16 @@ def _actions(role: str, kinds: set[str], tools_used: list[str]) -> list[dict]:
         out.append(table["job"])
     if "get_my_kitchen_summary" in tools_used and "kitchen" in table:
         out.append(table["kitchen"])
+    if {"get_my_deliveries", "get_available_jobs"} & set(tools_used) and "job" in table:
+        out.append(table["job"] if "get_available_jobs" in tools_used else table["deliveries"])
+    if {"get_incoming_orders", "get_kitchen_order"} & set(tools_used) and "orders" in table:
+        out.append(table["orders"])
+    if "get_cart" in tools_used and "cart" in table:
+        out.append(table["cart"])
+    if {"get_platform_stats", "get_delivery_stats", "get_user_activity"} & set(tools_used) and "stats" in table:
+        out.append(table["stats"])
+    if "get_operational_issues" in tools_used and "issues" in table:
+        out.append(table["issues"])
     return [a for a in out if a["href"] in ALLOWED_PATHS][:2]
 
 
@@ -298,8 +316,16 @@ def _clean_follow_ups(raw) -> list[str]:
 
 
 def build(user: dict, args: dict, *, allowed: set[tuple[str, str]], user_text: str,
-          tools_used: list[str], sources: list[dict]) -> Result:
-    """Turn Gemini's `answer` call into what the user sees."""
+          tools_used: list[str], sources: list[dict], facts: dict | None = None,
+          snapshots: dict | None = None, created_actions: list[str] | None = None) -> Result:
+    """Turn Gemini's (or the router's) `answer` call into what the user sees.
+
+    facts: {key: formatted value} from this request's tools, for {{stat:key}} placeholders.
+    snapshots: {(kind, id): card} built by this request's tools (stats, jobs, kitchen).
+    created_actions: action ids prepared in this request. Their cards are always shown, whether or
+    not Gemini referred to them: the user can't confirm an action they can't see.
+    """
+    snapshots = snapshots or {}
     reply = args.get("reply") if isinstance(args.get("reply"), str) else ""
     language = args.get("language") if args.get("language") in ("en", "ta", "si") else "en"
     events: list[str] = []
@@ -319,9 +345,18 @@ def build(user: dict, args: dict, *, allowed: set[tuple[str, str]], user_text: s
         if (kind, ident) not in wanted:
             wanted.append((kind, ident))
 
+    for aid in created_actions or []:
+        if ("action", aid) not in wanted:
+            wanted.append(("action", aid))
+    for key in snapshots:
+        if key not in wanted and len(wanted) < MAX_CARDS:
+            wanted.append(key)
+
     rec = Records(user)
+    rec.facts = dict(facts or {})
     rec.load(set(wanted) | (_placeholder_refs(reply, user) & allowed))
     text = _clean_text(reply, rec, allowed, user_text, events)
+    action_cards = {c["id"]: c for c in _action_cards(user, [i for k, i in wanted if k == "action"])}
 
     cards, stored = [], []
     for kind, ident in wanted:
@@ -336,9 +371,14 @@ def build(user: dict, args: dict, *, allowed: set[tuple[str, str]], user_text: s
             card = _wallet_card(rec.wallet, user["role"])
         elif kind == "payment" and ident in rec.payments:
             card = _payment_card(rec.payments[ident])
+        elif kind == "action" and ident in action_cards:
+            card = action_cards[ident]
+        elif kind in SNAPSHOT_KINDS and (kind, ident) in snapshots:
+            card = snapshots[(kind, ident)]
         if card and len(cards) < MAX_CARDS:
             cards.append(card)
-            stored.append({"kind": kind, "id": ident, **({"name": card["name"]} if card.get("name") else {})})
+            extra = {"data": card} if kind in SNAPSHOT_KINDS else ({"name": card["name"]} if card.get("name") else {})
+            stored.append({"kind": kind, "id": ident, **extra})
 
     if not text:
         text = "Here is what I found." if cards else "Sorry, I couldn't put together a reliable answer. Please try asking another way."
@@ -351,16 +391,32 @@ def build(user: dict, args: dict, *, allowed: set[tuple[str, str]], user_text: s
     )
 
 
+def _action_cards(user: dict, ids: list[str]) -> list[dict]:
+    from . import actions
+    return actions.cards_for_ids(user, ids)
+
+
 def cards_for(user: dict, stored_refs: list[dict]) -> list[dict]:
-    """Cards for a saved Joe message, rebuilt from the database now (GET conversation)."""
-    refs = []
+    """Cards for a saved Joe message, rebuilt from the database now (GET conversation).
+
+    Stats, jobs and kitchen cards are snapshots: they show the numbers as they were (with their time)."""
+    refs, snaps = [], {}
     for r in stored_refs or []:
         if isinstance(r, dict) and r.get("kind") in CARD_KINDS and isinstance(r.get("id"), str):
             refs.append((r["kind"], user["id"] if r["kind"] == "wallet" else r["id"]))
+            if r["kind"] in SNAPSHOT_KINDS and isinstance(r.get("data"), dict):
+                snaps[(r["kind"], r["id"])] = r["data"]
     rec = Records(user)
     rec.load(set(refs))
+    action_cards = {c["id"]: c for c in _action_cards(user, [i for k, i in refs if k == "action"])}
     cards = []
     for kind, ident in refs:
+        if kind == "action" and ident in action_cards:
+            cards.append(action_cards[ident])
+            continue
+        if kind in SNAPSHOT_KINDS and (kind, ident) in snaps:
+            cards.append(snaps[(kind, ident)])
+            continue
         if kind == "item" and ident in rec.items:
             cards.append(_item_card(rec.items[ident], user["role"]))
         elif kind == "order" and ident in rec.orders:

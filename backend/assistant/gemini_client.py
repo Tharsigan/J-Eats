@@ -104,6 +104,8 @@ class _RealSession:
         cfg = current_app.config
         self.types = types
         self.model = cfg["GEMINI_MODEL"]
+        from . import settings
+        self.fallback = settings.get("GEMINI_FALLBACK_MODEL") or None
         self.max_tokens = cfg["AI_MAX_OUTPUT_TOKENS"]
         self.system = system
         self.client = genai.Client(
@@ -134,9 +136,16 @@ class _RealSession:
                 break
             except Exception as exc:  # noqa: BLE001 - every failure becomes a GeminiError without its message
                 err = _classify(exc)
-                # Google's "model is busy" 503s are usually gone a moment later: one retry, no more.
-                if attempt == 1 and err.code == "server" and err.status == 503:
+                # Google's "model is busy" 5xx are usually gone a moment later: one retry with backoff, no more.
+                if attempt == 1 and err.code == "server":
                     time.sleep(RETRY_DELAY_S)
+                    continue
+                # Out of quota (429) or the model id was retired (404): the fallback model has its own
+                # free-tier quota. One try, then the caller falls back to the deterministic router.
+                if attempt == 1 and self.fallback and self.model != self.fallback and (
+                        err.code == "rate_limited" or err.status == 404):
+                    log.warning("Joe: %s answered %s, trying the fallback model", self.model, err.status)
+                    self.model = self.fallback
                     continue
                 raise err from None
         turn = Turn()

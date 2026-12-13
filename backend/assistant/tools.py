@@ -1,4 +1,7 @@
-"""The tools Gemini may call. All read-only.
+"""The tools Gemini (and the deterministic router) may call.
+
+Read tools change nothing. The prepare_* tools (Joe 2.0) store a proposal in ai_actions and
+change nothing else either: the user confirms it on a card (actions.py).
 
 Each tool runs as the signed-in user: identity comes from the `user` row passed
 in by the service (from auth.current_user()), never from the model's
@@ -22,7 +25,9 @@ from kitchen_queue import live_queue, live_queues
 from order_views import orders_json
 from wallet_views import wallet_json
 
-from . import knowledge, recommend, redact
+from flask import g
+
+from . import actions, knowledge, recommend, redact, role_tools
 
 Ref = tuple[str, str]
 
@@ -47,7 +52,9 @@ DECLARATIONS: dict[str, dict] = {
             "query": {**_S, "description": "English search words"},
             "category": {**_S, "description": "Optional knowledge category id",
                          "enum": ["general", "accounts", "food", "cafeterias", "ordering", "tracking", "payments",
-                                  "wallet", "refunds", "delivery", "riders", "support", "troubleshooting", "policies"]},
+                                  "wallet", "refunds", "delivery", "riders", "support", "troubleshooting", "policies",
+                                  "complaints", "rider-dashboard", "cafeteria-dashboard", "admin-dashboard",
+                                  "joe"]},
         }, "required": ["query"]},
     },
     "search_menu": {
@@ -135,6 +142,126 @@ DECLARATIONS: dict[str, dict] = {
         "description": "For cafeteria staff: today's orders at their cafeteria by status, queue, and low-stock items.",
         "parameters": {"type": "object", "properties": {}},
     },
+    # ---------------- Joe 2.0: customer
+    "get_cart": {
+        "description": "The user's current cart (sent by the app with the message), re-priced from the database, "
+                       "with the food subtotal. Use for 'what is in my cart' or 'check my total'.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "get_delivery_options": {
+        "description": "Time slots for a day (available or not, with hints), the user's own delivery (rider) fee, "
+                       "payment methods that work now, and the cash cutoff hour.",
+        "parameters": {"type": "object", "properties": {"date": {**_S, "description": "YYYY-MM-DD, default today"}}},
+    },
+    "get_my_complaints": {
+        "description": "The customer's problem reports (complaints) and their status.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "prepare_order": {
+        "description": "Prepare an order for the customer to confirm on a card. Does NOT place it. Use item ids from "
+                       "search_menu/recommend_food. Leave out details the user hasn't given (slot, payment, "
+                       "fulfillment, destination): the card lets them choose. J-Eats validates and prices everything.",
+        "parameters": {"type": "object", "properties": {
+            "items": {"type": "array", "items": {"type": "object", "properties": {
+                "item_id": _S, "quantity": _I, "spice": {**_S, "enum": ["mild", "medium", "hot"]}},
+                "required": ["item_id", "quantity"]}},
+            "fulfillment": {**_S, "enum": ["pickup", "delivery"]},
+            "slot": {**_S, "description": "A slot id like 12:30 from get_delivery_options"},
+            "payment": {**_S, "enum": ["wallet", "cash", "card"]},
+            "date": {**_S, "description": "YYYY-MM-DD for a pre-order on a later day"},
+            "address_id": {**_S, "description": "A saved address id"},
+            "drop_location_id": {**_S, "description": "A campus drop-off point id"},
+            "destination": {**_S, "description": "Campus delivery place as the user wrote it"},
+        }, "required": ["items"]},
+    },
+    "prepare_add_to_cart": {
+        "description": "Prepare adding food to the user's cart, for them to confirm on a card. Does NOT add it.",
+        "parameters": {"type": "object", "properties": {
+            "items": {"type": "array", "items": {"type": "object", "properties": {
+                "item_id": _S, "quantity": _I, "spice": {**_S, "enum": ["mild", "medium", "hot"]}},
+                "required": ["item_id", "quantity"]}}}, "required": ["items"]},
+    },
+    "prepare_complaint": {
+        "description": "Prepare a problem report about one of the customer's own orders, for them to confirm. "
+                       "Does NOT send it.",
+        "parameters": {"type": "object", "properties": {
+            "order_id": _S,
+            "category": {**_S, "enum": list(actions.COMPLAINT_CATEGORIES)},
+            "description": {**_S, "description": "What went wrong, in the user's words"},
+        }, "required": ["order_id", "category"]},
+    },
+    # ---------------- Joe 2.0: rider
+    "get_available_jobs": {
+        "description": "For riders: open delivery jobs the rider can take now (only while Online), with pickup, "
+                       "drop-off, distance and cash fee.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "get_my_deliveries": {
+        "description": "For riders: the rider's accepted and picked-up deliveries and capacity.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "get_delivery_history": {
+        "description": "For riders: recent completed deliveries.",
+        "parameters": {"type": "object", "properties": {"limit": {**_I, "description": "1 to 10"}}},
+    },
+    "prepare_job_action": {
+        "description": "For riders: prepare accepting, declining, handing back or marking a job picked up, for the "
+                       "rider to confirm. Does NOT do it.",
+        "parameters": {"type": "object", "properties": {
+            "job_id": _S, "action": {**_S, "enum": list(actions.JOB_ACTIONS)},
+            "pickup_token": {**_S, "description": "Counter number on the bag, only when J-Eats asks for it"},
+        }, "required": ["job_id", "action"]},
+    },
+    # ---------------- Joe 2.0: cafeteria
+    "get_incoming_orders": {
+        "description": "For cafeteria staff: orders at their cafeteria (default: all active), oldest first, with "
+                       "next kitchen steps.",
+        "parameters": {"type": "object", "properties": {
+            "status": {**_S, "enum": ["active", *order_flow.ACTIVE]}}},
+    },
+    "get_kitchen_order": {
+        "description": "For cafeteria staff: one order at their cafeteria with items, notes and timeline.",
+        "parameters": {"type": "object", "properties": {"order_id": _S}, "required": ["order_id"]},
+    },
+    "get_sales_summary": {
+        "description": "For cafeteria staff: their orders, food sales, average order, top items, busiest hours and "
+                       "kitchen times for a period. Money values are facts: cite them as {{stat:KEY}}.",
+        "parameters": {"type": "object", "properties": {"range": {**_S, "enum": list(role_tools.RANGES)}}},
+    },
+    "get_menu_status": {
+        "description": "For cafeteria staff: their menu with stock, sold-out and low-stock items.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "prepare_order_step": {
+        "description": "For cafeteria staff: prepare moving one of their orders to its next kitchen step (accept, "
+                       "start preparing, ready, handed over), for them to confirm. Does NOT do it.",
+        "parameters": {"type": "object", "properties": {"order_id": _S}, "required": ["order_id"]},
+    },
+    # ---------------- Joe 2.0: admin
+    "get_platform_stats": {
+        "description": "For admins: orders, delivered, cancelled, active, revenue, average order, most popular items "
+                       "and categories, per-cafeteria counts and customers for a period. Money values are facts: "
+                       "cite them as {{stat:KEY}}.",
+        "parameters": {"type": "object", "properties": {"range": {**_S, "enum": list(role_tools.RANGES)}}},
+    },
+    "get_operations_now": {
+        "description": "For admins: orders waiting at each stage right now, open jobs and ready orders without a rider.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "get_delivery_stats": {
+        "description": "For admins: delivery times, on-time rate and rider activity for a period.",
+        "parameters": {"type": "object", "properties": {"range": {**_S, "enum": list(role_tools.RANGES)}}},
+    },
+    "get_operational_issues": {
+        "description": "For admins: open complaints, delivery problems, fee claims, orders waiting too long, ready "
+                       "orders without a rider, sold-out items, payouts and approvals waiting, common complaint "
+                       "and cancellation reasons.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    "get_user_activity": {
+        "description": "For admins: accounts by role, pending approvals, new and returning ordering customers.",
+        "parameters": {"type": "object", "properties": {"range": {**_S, "enum": list(role_tools.RANGES)}}},
+    },
     "answer": {
         "description": "Give the final answer to the user. Always finish by calling this exactly once.",
         "parameters": {"type": "object", "properties": {
@@ -142,7 +269,8 @@ DECLARATIONS: dict[str, dict] = {
                                           "as placeholders like {{price:ITEM_ID}}, {{status:ORDER_ID}}, {{balance}}."},
             "refs": {"type": "array", "description": "Items, orders and cafeterias to show as cards",
                      "items": {"type": "object", "properties": {
-                         "kind": {**_S, "enum": ["item", "order", "vendor", "wallet", "payment"]},
+                         "kind": {**_S, "enum": ["item", "order", "vendor", "wallet", "payment", "action",
+                                                 "stats", "jobs", "kitchen"]},
                          "id": _S}, "required": ["kind", "id"]}},
             "follow_ups": {**_SA, "description": "Up to 3 short follow-up questions the user might tap"},
             "language": {**_S, "description": "Language of the reply: en, ta or si", "enum": ["en", "ta", "si"]},
@@ -154,12 +282,19 @@ PUBLIC = ["search_help", "search_menu", "recommend_food", "get_menu_items", "lis
           "list_dietary_labels", "get_platform_info"]
 ROLE_TOOLS = {
     "customer": PUBLIC + ["get_my_orders", "get_my_order", "check_cancellation", "get_my_wallet",
-                          "get_payment_status", "get_my_preferences"],
-    "courier": PUBLIC + ["get_my_wallet", "get_payment_status", "get_my_active_job", "get_my_earnings"],
-    "cafeteria": PUBLIC + ["get_my_kitchen_summary"],
+                          "get_payment_status", "get_my_preferences", "get_cart", "get_delivery_options",
+                          "get_my_complaints", "prepare_order", "prepare_add_to_cart", "prepare_complaint"],
+    "courier": PUBLIC + ["get_my_wallet", "get_payment_status", "get_my_active_job", "get_my_earnings",
+                         "get_available_jobs", "get_my_deliveries", "get_delivery_history", "prepare_job_action"],
+    "cafeteria": PUBLIC + ["get_my_kitchen_summary", "get_incoming_orders", "get_kitchen_order", "get_sales_summary",
+                           "get_menu_status", "prepare_order_step"],
     "admin": ["search_help", "search_menu", "get_menu_items", "list_cafeterias", "list_dietary_labels",
-              "get_platform_info"],
+              "get_platform_info", "get_platform_stats", "get_operations_now", "get_delivery_stats",
+              "get_operational_issues", "get_user_activity"],
 }
+ACTION_TOOLS = {"prepare_order": "place_order", "prepare_add_to_cart": "add_to_cart",
+                "prepare_complaint": "complaint", "prepare_job_action": "job_action",
+                "prepare_order_step": "order_step"}
 
 
 def tools_for(role: str) -> list[str]:
@@ -202,7 +337,10 @@ def validate(name: str, args: dict) -> dict:
         if "enum" in spec and value not in spec["enum"]:
             raise ToolError(f"{key} must be one of {', '.join(spec['enum'])}.")
         if spec["type"] == "array":
-            value = [str(v).strip()[:80] for v in value if str(v).strip()][:10]
+            if spec.get("items", {}).get("type") == "object":
+                value = [v for v in value if isinstance(v, dict)][:10]
+            else:
+                value = [str(v).strip()[:80] for v in value if str(v).strip()][:10]
         clean[key] = value
     return clean
 
@@ -327,7 +465,8 @@ def _get_my_order(user, a):
     if vendor and row["status"] in order_flow.ACTIVE:
         q = live_queue(query, vendor, row["id"])
         order["kitchen"] = {k: q[k] for k in ("ordersAhead", "orderWaitMinutes", "waitMinutes") if k in q}
-    order["liveLocationTracking"] = False
+    # Track Order shows the rider on the campus map while a delivery is on its way (own order only).
+    order["liveMapOnTrackOrder"] = row["fulfillment"] == "delivery"
     return order, [("order", row["id"])]
 
 
@@ -413,6 +552,13 @@ IMPLEMENTATIONS = {
     "get_my_wallet": _get_my_wallet, "get_payment_status": _get_payment_status,
     "get_my_preferences": _get_my_preferences, "get_my_active_job": _get_my_active_job,
     "get_my_earnings": _get_my_earnings, "get_my_kitchen_summary": _get_my_kitchen_summary,
+    **{name: getattr(role_tools, name) for name in (
+        "get_cart", "get_delivery_options", "get_my_complaints", "get_available_jobs", "get_my_deliveries",
+        "get_delivery_history", "get_incoming_orders", "get_kitchen_order", "get_sales_summary", "get_menu_status",
+        "get_platform_stats", "get_operations_now", "get_delivery_stats", "get_operational_issues",
+        "get_user_activity")},
+    **{name: (lambda kind: lambda user, a: actions.prepare(user, g.get("joe_conversation_id"), kind, a))(kind)
+       for name, kind in ACTION_TOOLS.items()},
 }
 
 
@@ -427,3 +573,7 @@ def run(user: dict, name: str, args: dict) -> tuple[dict, list[Ref]]:
         return {"error": str(exc)}, []
     except ValueError as exc:  # diet.clean and similar input checks
         return {"error": str(exc)}, []
+    except role_tools.ToolRefusal as exc:
+        return {"error": str(exc)}, []
+    except actions.ActionError as exc:
+        return {"error": exc.message}, []

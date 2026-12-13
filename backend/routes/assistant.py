@@ -11,7 +11,17 @@ DELETE /api/ai/conversations/<id>             hard delete, with its messages and
 DELETE /api/ai/conversations                  delete all of mine -> {ok, deleted}
 POST   /api/ai/conversations/<id>/messages    {message, clientMessageId, page?} -> AssistantReply
 GET    /api/ai/suggestions                    starter questions for my role
+GET    /api/ai/hint?page=&cart=               Joe 2.0: page-aware greeting and chips (no Gemini call)
 POST   /api/ai/messages/<id>/feedback         {rating: up|down, comment?}
+
+Joe 2.0 confirmed actions (assistant/actions.py). Only the action's owner; anyone else gets 404.
+GET    /api/ai/actions/<id>                   the action card now
+PATCH  /api/ai/actions/<id>                   {quantities?, fulfillment?, slot?, payment?, addressId?,
+                                              dropLocationId?, destination?, date?, category?, description?}
+                                              -> the card re-quoted (no Gemini call)
+POST   /api/ai/actions/<id>/confirm           the user's confirmation: runs the existing J-Eats route as the
+                                              user, verifies the result in the database -> the card with result
+POST   /api/ai/actions/<id>/cancel
 
 Someone else's conversation or message answers 404, exactly like a missing one.
 Errors: {"error", "code"} with 400, 428 privacy_notice_required, 404, 409, 429
@@ -19,7 +29,9 @@ Errors: {"error", "code"} with 400, 428 privacy_notice_required, 404, 409, 429
 """
 from flask import Blueprint, jsonify, request
 
-from assistant import conversations, service
+import json
+
+from assistant import actions, conversations, service
 from auth import current_user, optional_user, require_auth
 
 bp = Blueprint("assistant", __name__)
@@ -91,3 +103,39 @@ def suggestions():
 def feedback(message_id):
     service.feedback(current_user(), message_id, request.get_json(silent=True))
     return jsonify(ok=True)
+
+
+@bp.get("/ai/hint")
+@require_auth
+def hint():
+    try:
+        cart = json.loads(request.args.get("cart") or "[]")
+    except ValueError:
+        cart = []
+    return jsonify(service.page_hint(current_user(), request.args.get("page"), cart))
+
+
+@bp.get("/ai/actions/<action_id>")
+@require_auth
+def get_action(action_id):
+    return jsonify(actions.card(actions._row(current_user(), action_id)))
+
+
+@bp.patch("/ai/actions/<action_id>")
+@require_auth
+def update_action(action_id):
+    service.require_on()
+    return jsonify(actions.update(current_user(), action_id, request.get_json(silent=True)))
+
+
+@bp.post("/ai/actions/<action_id>/confirm")
+@require_auth
+def confirm_action(action_id):
+    service.require_on()
+    return jsonify(actions.confirm(current_user(), action_id))
+
+
+@bp.post("/ai/actions/<action_id>/cancel")
+@require_auth
+def cancel_action(action_id):
+    return jsonify(actions.cancel(current_user(), action_id))
