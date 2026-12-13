@@ -27,6 +27,13 @@ proposal is documented. Those changes are listed under
   acceptance (expired offers count), refunds and what cafeterias are owed, complaints, live operations, and two
   new CSV downloads (summary vs previous period, riders).
 
+### Added (rider assignment visible to admins, 13 Dec 2026)
+- **System Settings has an "Automatic rider assignment" card:** switch it on or off, set the seconds a rider has to
+  accept, how many riders are asked in turn, the furthest distance and how fresh a location must be, and see which
+  jobs are being offered now and how many wait on the open board.
+- **The admin overview no longer says matching is "schematic"** (that text predated automatic assignment): it shows
+  "Rider assignment: Automatic" (or "Job board only" when switched off). Live orders shows who a job is offered to.
+
 ### Added (rider location and browser demo, 13 Dec 2026)
 - **Rider location status.** The rider dashboard says whether location is on (with accuracy), needs permission
   (with a "Turn on location" button), is blocked (with how to allow it), has no GPS fix, wasn't used (outside

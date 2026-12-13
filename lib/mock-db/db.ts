@@ -76,7 +76,7 @@ export type MockDb = {
   /** Customer complaints (added lazily; lib/mock-db/complaints.ts). */
   complaints?: DemoComplaint[];
   /** Automatic rider assignment settings in the demo (added lazily; lib/demo/dispatch.ts). */
-  dispatch?: { enabled: boolean; offerSeconds: number; maxOffers: number };
+  dispatch?: { enabled: boolean; offerSeconds: number; maxOffers: number; radiusM?: number; presenceFreshSeconds?: number };
   counters: { order: number; ref: number };
 };
 

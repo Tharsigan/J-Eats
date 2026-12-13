@@ -1,6 +1,6 @@
 import { readDb, resetDb, writeDb, type MockDb } from "../mock-db/db";
 import { logEvent, notify, notifyVendor } from "../mock-db/events";
-import { demoCandidates } from "../demo/dispatch";
+import { demoCandidates, dispatchCfg, expireOffers } from "../demo/dispatch";
 import { loadDemoGeo } from "../demo/geo";
 import type {
   CourierJob,
@@ -495,6 +495,65 @@ export async function listDispatchCandidates(jobId: string): Promise<DispatchCan
     return demoCandidates(db, job, undefined, Date.now(), false);
   }
   return apiFetch(`/admin/jobs/${jobId}/candidates`);
+}
+
+export type DispatchSettings = {
+  autoDispatch: boolean;
+  /** How long one rider has to answer an offer. */
+  offerSeconds: number;
+  /** Riders asked in turn before the job goes to the open board. */
+  maxOffers: number;
+  /** A rider's location counts only if it is newer than this. */
+  presenceFreshSeconds: number;
+  /** Riders farther than this from the canteen aren't offered the job. */
+  radiusM: number;
+};
+
+export type DispatchJob = CourierJob & { offeredToName?: string; courierName?: string };
+
+/** Automatic rider assignment: its settings and the jobs waiting for a rider or being offered now. */
+export async function getDispatch(): Promise<{ settings: DispatchSettings; jobs: DispatchJob[] }> {
+  if (!isLive("admin")) {
+    await Promise.all([delay(80), loadDemoGeo()]);
+    const now = Date.now();
+    if (readDb().jobs.some((j) => j.status === "open" && j.offerExpiresAt && new Date(j.offerExpiresAt).getTime() <= now)) {
+      writeDb((d) => expireOffers(d, now));
+    }
+    const db = readDb();
+    const cfg = dispatchCfg(db);
+    const name = (id?: string) => db.users.find((u) => u.id === id)?.name;
+    return {
+      settings: { autoDispatch: cfg.enabled, offerSeconds: cfg.offerSeconds, maxOffers: cfg.maxOffers, presenceFreshSeconds: cfg.presenceFreshSeconds, radiusM: cfg.radiusM },
+      jobs: db.jobs
+        .filter((j) => j.status === "open" || j.status === "accepted")
+        .map((j) => ({ ...j, offeredToName: name(j.offeredTo), courierName: name(j.courierId) })),
+    };
+  }
+  return apiFetch("/admin/dispatch");
+}
+
+/** Same limits as the API (routes/dispatch_admin.py LIMITS). */
+export const DISPATCH_LIMITS: Record<Exclude<keyof DispatchSettings, "autoDispatch">, [number, number]> = {
+  offerSeconds: [15, 600],
+  maxOffers: [1, 20],
+  presenceFreshSeconds: [30, 1800],
+  radiusM: [100, 20000],
+};
+
+export async function saveDispatchSettings(s: DispatchSettings): Promise<DispatchSettings> {
+  if (!isLive("admin")) {
+    await delay(150);
+    for (const [k, [lo, hi]] of Object.entries(DISPATCH_LIMITS)) {
+      const v = s[k as keyof typeof DISPATCH_LIMITS];
+      if (!Number.isInteger(v) || v < lo || v > hi) throw new ApiError(400, `${k} must be between ${lo} and ${hi}.`);
+    }
+    return writeDb((db) => {
+      db.dispatch = { enabled: s.autoDispatch, offerSeconds: s.offerSeconds, maxOffers: s.maxOffers, radiusM: s.radiusM, presenceFreshSeconds: s.presenceFreshSeconds };
+      logEvent(db, "info", "Admin changed rider assignment settings");
+      return { ...s };
+    });
+  }
+  return apiFetch("/admin/dispatch/settings", { method: "PUT", body: JSON.stringify(s) });
 }
 
 /** Give an open delivery job straight to a rider (fallback when nobody takes it). */

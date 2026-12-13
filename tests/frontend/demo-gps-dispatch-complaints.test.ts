@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 
-import { assignJob, listDispatchCandidates } from "../../lib/api/admin";
+import { assignJob, getDispatch, listDispatchCandidates, saveDispatchSettings } from "../../lib/api/admin";
 import { advanceOrder } from "../../lib/api/cafeteria";
 import {
   addComplaintMessage,
@@ -205,4 +205,23 @@ test("the demo never called the network, and never sends a position", async () =
   assert.deepEqual(await sendPresence({ lat: 6.85, lng: 79.9, accuracy: 5 }), { used: false, reason: "demo" });
   assert.deepEqual(apiCalls, []);
   apiCalls = [];
+});
+
+test("admins see and change the automatic assignment settings; switched off, jobs go straight to the board", async () => {
+  as("admin", "u_adm");
+  const { settings } = await getDispatch();
+  assert.deepEqual(settings, { autoDispatch: true, offerSeconds: 60, maxOffers: 3, presenceFreshSeconds: 120, radiusM: 3000 });
+  await assert.rejects(saveDispatchSettings({ ...settings, offerSeconds: 5 }), /between 15 and 600/);
+  await saveDispatchSettings({ ...settings, autoDispatch: false, offerSeconds: 45 });
+  assert.equal((await getDispatch()).settings.offerSeconds, 45);
+  writeDb((db) => {
+    db.orders.find((x) => x.id === "JE-1042")!.fulfillment = "delivery";
+  });
+  as("cafeteria", "u_caf_open");
+  await advanceOrder("JE-1042", "ready");
+  const job = readDb().jobs.find((j) => j.orderId === "JE-1042")!;
+  assert.equal(job.offeredTo, undefined, "off: no personal offer");
+  as("admin", "u_adm");
+  await saveDispatchSettings({ ...settings });
+  assert.equal((await getDispatch()).settings.autoDispatch, true);
 });

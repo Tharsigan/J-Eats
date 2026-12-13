@@ -13,8 +13,7 @@ import type { CourierJob } from "../types";
 import { formatRs } from "../utils";
 import { demoGeoNow, riderHome, routeBetween, vendorPlace } from "./geo";
 
-export const DEMO_DISPATCH = { enabled: true, offerSeconds: 60, maxOffers: 3 };
-export const DEMO_RADIUS_M = 3000;
+export const DEMO_DISPATCH = { enabled: true, offerSeconds: 60, maxOffers: 3, radiusM: 3000, presenceFreshSeconds: 120 };
 const ACTIVE: CourierJob["status"][] = ["accepted", "picked"];
 
 export const dispatchCfg = (db: MockDb) => ({ ...DEMO_DISPATCH, ...(db.dispatch ?? {}) });
@@ -52,7 +51,7 @@ export function demoCandidates(db: MockDb, job: CourierJob, geo: CampusGeo | nul
     else if (forOffer && db.jobs.some((j) => j.id !== job.id && j.offeredTo === r.id && liveOffer(j, now))) reason = "has_offer";
     else if (forOffer && job.offeredTo === r.id && liveOffer(job, now)) reason = "offered_now";
     else if (forOffer && (job.offeredBefore ?? []).includes(r.id)) reason = "already_offered";
-    else if (route && route.distanceM > DEMO_RADIUS_M) reason = "too_far";
+    else if (route && route.distanceM > dispatchCfg(db).radiusM) reason = "too_far";
     return {
       courierId: r.id,
       name: r.name,

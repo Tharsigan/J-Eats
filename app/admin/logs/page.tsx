@@ -1,5 +1,6 @@
 "use client";
 
+import { DispatchSettingsCard } from "@/components/admin/DispatchSettingsCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -156,6 +157,7 @@ export default function LogsPage() {
         {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
         {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
       </Card>
+      <DispatchSettingsCard />
       <PricingHistory rows={history ?? []} />
       <Card>
         <h2 className="font-bold">Role access</h2>
