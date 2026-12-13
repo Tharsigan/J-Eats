@@ -14,6 +14,24 @@ def _bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+# ---------------------------------------------------------------- order timing
+# The one place the scheduling rules live (all in minutes, campus time). Every module reads them
+# from here; lib/orderTiming.ts mirrors them for the browser.
+#
+# Example, 12:00 delivery paid at the cafeteria counter:
+#   11:00  last moment to place it (SLOT_LEAD_MINUTES)
+#   11:00  the kitchen may start it from here once the food is paid (PREP_LEAD_MINUTES)
+#   11:30  the cafeteria must have verified the counter payment (DIRECT_PAY_LEAD_MINUTES),
+#          or the order is cancelled automatically
+#   12:00  delivery
+SLOT_LEAD_MINUTES = 60          # pre-orders and pay-at-cafeteria delivery: placed at least this long before the slot
+SAME_DAY_SLOT_LEAD_MINUTES = 30  # any other order with a slot (owner's decision, 10 Dec 2026; unchanged)
+DIRECT_PAY_LEAD_MINUTES = 30     # a counter payment must be verified at least this long before the slot
+PREP_LEAD_MINUTES = 60           # a scheduled order may go into the kitchen this long before its slot
+# The customer needs time at the counter between placing the order and the verification deadline.
+assert DIRECT_PAY_LEAD_MINUTES < SLOT_LEAD_MINUTES, "counter payments need a window before their deadline"
+
+
 class Config:
     # Flask. Debug is OFF unless FLASK_DEBUG=true (set it in backend/.env for
     # development). With debug off the API refuses to start without JWT_SECRET.

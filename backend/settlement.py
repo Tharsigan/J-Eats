@@ -14,8 +14,10 @@ What was paid for the food ("food_paid"):
     cash pickup order       nothing until collection (it can't be cancelled after that)
 
 Cash delivery (the rider never carries food money): the customer pays the whole food bill at the
-cafeteria counter; staff record it with the receipt number at least DIRECT_PAY_LEAD before the delivery
-slot, or the order is cancelled automatically. The rider collects only the delivery fee.
+cafeteria counter; staff record it with the receipt number at least DIRECT_PAY_LEAD (30 minutes,
+config.DIRECT_PAY_LEAD_MINUTES) before the delivery slot, or the order is cancelled automatically. The
+kitchen can't accept, start, finish or hand over the order until that payment is verified
+(food_payment_block). The rider collects only the delivery fee.
 
 Rider ("committed" = a rider has accepted the job: courier_jobs accepted or picked):
     customer at fault       the rider fee moves from the customer's wallet (its guarantee) to the rider
@@ -41,10 +43,11 @@ from datetime import datetime, time, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 import finance
+from config import DIRECT_PAY_LEAD_MINUTES
 from common import InsufficientFunds, has_column, local_now, new_id, notify, rs, utcnow
 
 RETENTION_RATE = Decimal("0.50")
-DIRECT_PAY_LEAD = timedelta(hours=1)  # counter payment verified at least this long before the delivery slot
+DIRECT_PAY_LEAD = timedelta(minutes=DIRECT_PAY_LEAD_MINUTES)  # counter payment verified this long before the slot
 DEFAULT_SLOT = "12:00"
 FAULTS = ("customer", "cafeteria", "system")
 ZERO = Decimal("0.00")
@@ -86,6 +89,40 @@ def awaiting_direct_pay(query_one, order: dict) -> bool:
         return False
     return bool(query_one("SELECT 1 FROM payments WHERE ref = %s AND provider = 'cafeteria' AND status = 'pending'",
                           (order["payment_ref"],)))
+
+
+def food_payment_block(query_one, order: dict) -> str | None:
+    """Why the kitchen may not move this order forward yet, or None.
+
+    The payment gate for cash delivery: the food must have been paid at the cafeteria counter and
+    verified by its staff. Checked on every kitchen step (accept, start preparing, ready, out for
+    delivery, delivered) for every role, so no API call can get round it. Orders with no counter
+    payment row (wallet, card, pickup, or cash delivery placed before the rule) are not held up."""
+    if not (is_direct(order) and order.get("payment_ref")):
+        return None
+    pay = query_one("SELECT status FROM payments WHERE ref = %s AND provider = 'cafeteria' AND vendor_id = %s",
+                    (order["payment_ref"], order["vendor_id"]))
+    if not pay:
+        return None
+    if pay["status"] == "paid" and order["payment_status"] != "pending":
+        return None
+    if pay["status"] == "pending":
+        return (f"The customer pays {rs(order['total'])} for this food at your counter. Confirm the payment before "
+                "accepting or preparing the order.")
+    if pay["status"] == "failed":
+        return "The counter payment for this order was rejected, so it can't be prepared."
+    return "The counter payment for this order was never verified, so it can't be prepared."
+
+
+def close_direct_payment(tx, order: dict, actor: dict) -> None:
+    """A cash delivery order is cancelled before its counter payment was taken: close that payment so
+    it can't be verified later. `expired` when the system cancelled it at the deadline. Idempotent."""
+    if not (is_direct(order) and order.get("payment_ref")):
+        return
+    note = ("Expired: not verified before the deadline" if actor.get("role") == "system"
+            else "Order cancelled before payment")
+    tx.execute("""UPDATE payments SET status = 'cancelled', status_message = %s
+                  WHERE ref = %s AND provider = 'cafeteria' AND status = 'pending'""", (note, order["payment_ref"]))
 
 
 def food_paid(order: dict) -> Decimal:
@@ -341,9 +378,13 @@ def counter_json(pay: dict | None, order: dict) -> dict | None:
     from common import money
     from serializers import iso
 
-    out = {"status": {"pending": "awaiting", "paid": "verified"}.get(pay["status"], "rejected"),
+    status = {"pending": "awaiting", "paid": "verified", "failed": "rejected"}.get(pay["status"])
+    if status is None:  # cancelled: expired at the deadline, or the order was cancelled first
+        status = "expired" if (pay.get("status_message") or "").startswith("Expired") else "cancelled"
+    out = {"status": status,
            "amount": money(pay["amount"]), "payBy": iso(verify_by(order)), "receipt": pay.get("receipt_ref"),
            "verifiedAt": iso(pay.get("verified_at")),
+           "verifyMinutes": DIRECT_PAY_LEAD_MINUTES,
            "note": pay.get("status_message") if pay["status"] not in ("pending", "paid") else None}
     return {k: v for k, v in out.items() if v is not None}
 

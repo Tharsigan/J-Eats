@@ -3,6 +3,7 @@ import { logEvent, notify } from "../mock-db/events";
 import type { CourierJob, InventoryRow, MenuItem, Order, OrderStatus, Vendor } from "../types";
 import { checkHours, closesAtMinutes, hoursText, opensAtMinutes, toMinutes } from "../hours";
 import { delay, formatRs, uid } from "../utils";
+import { DIRECT_PAY_LEAD_MINUTES } from "../orderTiming";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
 import { cancelNote, releaseOrder } from "./orders";
 import { canCancel, cancelReason } from "../cancel";
@@ -252,8 +253,11 @@ export async function advanceOrder(id: string, next?: OrderStatus): Promise<Orde
       if (target === "delivered" && order.fulfillment === "delivery") {
         throw new ApiError(409, "Delivery orders are completed by the rider.");
       }
-      if (target === "accepted" && order.counterPayment?.status === "awaiting") {
-        throw new ApiError(409, `The customer pays ${formatRs(order.total)} for this food at your counter. Confirm the payment before accepting the order.`);
+      // Payment gate, as on the API: no kitchen step until the counter payment is verified.
+      if (order.counterPayment && order.counterPayment.status !== "verified") {
+        throw new ApiError(409, order.counterPayment.status === "awaiting"
+          ? `The customer pays ${formatRs(order.total)} for this food at your counter. Confirm the payment before accepting or preparing the order.`
+          : "The counter payment for this order was never verified, so it can't be prepared.");
       }
       const at = new Date().toISOString();
       order.status = target;
@@ -346,7 +350,7 @@ export async function verifyCounterPayment(id: string, receipt: string, amount: 
       const ref = receipt.trim().replace(/\s+/g, " ").slice(0, 40);
       if (ref.length < 3) throw new ApiError(400, "Enter the receipt number from your counter (at least 3 characters).");
       if (cp.payBy && Date.now() > Date.parse(cp.payBy)) {
-        throw new ApiError(409, "Too late: counter payments must be confirmed an hour before the delivery slot. Reject the payment instead.");
+        throw new ApiError(409, `Too late: counter payments must be confirmed ${DIRECT_PAY_LEAD_MINUTES} minutes before the delivery slot.`);
       }
       // Exact amount only, as on the API (plan revision 4, A1): change comes from the till as usual.
       if (!(Math.round(amount * 100) === Math.round(order.total * 100))) {

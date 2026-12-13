@@ -29,6 +29,24 @@ proposal is documented. Those changes are listed under
 - **Featured foods (cafeterias).** Up to 3 of a cafeteria's own foods at the top of its canteen page, with an
   optional 4:3 photo, no approval. A food that becomes unavailable or sells out is hidden until it's back.
 
+### Changed (pre-order timing and pay-at-the-cafeteria delivery, 13 Dec 2026)
+- **Ordering lead:** pre-orders and Cash on Delivery (food paid at the cafeteria counter) must be placed at
+  least 60 minutes before their slot (12:00 slot: order by 11:00); other orders keep 30 minutes. Past dates,
+  a later day without Pre-order, and a pre-order or cash delivery without a slot are refused by the API.
+- **Counter payment deadline** is now 30 minutes before the slot (was an hour): 11:00 order, pay at the
+  counter until 11:30, delivery 12:00. Unverified orders are cancelled automatically then; the payment is
+  closed as "expired", stock goes back once, and the wallet's rider-fee hold ends.
+- **Payment gate on every kitchen step:** accept, start preparing, ready, out for delivery and delivered are
+  all refused (also for admins and direct API calls) while a cash delivery order's counter payment is not
+  verified, or was rejected. A paid cash delivery order goes into the kitchen when its slot's preparation
+  window (60 minutes before) opens, like a pre-order.
+- **Timing rules in one place:** `backend/config.py` (`SLOT_LEAD_MINUTES`, `SAME_DAY_SLOT_LEAD_MINUTES`,
+  `DIRECT_PAY_LEAD_MINUTES`, `PREP_LEAD_MINUTES`), mirrored by `lib/orderTiming.ts`.
+- **Screens (wording and one tab only):** checkout and order tracking say "Cash on Delivery · pay at the
+  cafeteria counter", name the cafeteria and where it is, the deadline, and that the kitchen starts only after
+  payment. The cafeteria Orders page has a **Counter payments** tab split into Awaiting payment, Verified and
+  Expired / rejected, with the customer, the deadline and the receipt and amount fields.
+
 ### Changed (faster GPS location, 13 Dec 2026)
 - **One shared GPS service** (`lib/geolocation.ts`) replaces the five separate `navigator.geolocation` calls.
   The rider dashboard's presence and an active delivery now share one high-accuracy watch instead of running

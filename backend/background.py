@@ -4,6 +4,11 @@ Every minute (BACKGROUND_POLL_SECONDS):
 
 * auto-cancel   orders still `placed` after accept_timeout_minutes (20) are
                 cancelled and refunded. Pre-orders get until their slot time.
+                Cash delivery orders whose counter payment isn't verified by
+                DIRECT_PAY_LEAD_MINUTES (30) before the slot are cancelled then:
+                stock goes back, the payment is closed as expired, the wallet's
+                rider-fee hold ends, customer and cafeteria are told. Each cancel
+                re-reads the locked order, so a repeated pass changes nothing.
 * reopen jobs   a rider who accepted a job but didn't collect it within
                 job_abandon_minutes (15) of the food being ready (or of
                 accepting, whichever is later) loses it; the job goes back to
@@ -82,7 +87,8 @@ def cancel_unaccepted(now: datetime) -> list[str]:
         if pay_by is not None:
             # A cash delivery order waits for the counter payment, not for the kitchen.
             late = pay_by <= now
-            reason = "The cafeteria didn't confirm the food payment an hour before the delivery time"
+            reason = (f"The food wasn't paid and verified at the cafeteria counter "
+                      f"{settlement.DIRECT_PAY_LEAD_MINUTES} minutes before the delivery time")
         elif due is None:
             late = row["created_at"] <= now - timedelta(minutes=limit)
             reason = f"Not accepted by the kitchen within {limit} minutes"

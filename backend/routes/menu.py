@@ -296,7 +296,7 @@ def list_slots():
         too_soon = not past and catalog.slot_too_soon(t, day, now)
         n = booked.get(t, 0)
         full = n >= SLOT_CAPACITY
-        hint = ("Past" if past else f"Order {catalog.SLOT_LEAD_MINUTES} min ahead" if too_soon else "Fully booked" if full
+        hint = ("Past" if past else f"Order {catalog.SAME_DAY_SLOT_LEAD_MINUTES} min ahead" if too_soon else "Fully booked" if full
                 else f"{SLOT_CAPACITY - n} left" if n else "Available")
         out.append({"id": t, "label": slot_label(t), "hint": hint, "available": not past and not too_soon and not full})
     return jsonify(out)

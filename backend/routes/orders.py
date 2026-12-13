@@ -246,6 +246,18 @@ def place_order():
             scheduled_for = datetime.strptime(str(scheduled_for)[:10], "%Y-%m-%d").date()
         except ValueError:
             return error(400, "Choose a valid date for the pre-order.")
+    # Scheduling that can't make sense: a date already gone, a later day without Pre-order, or a
+    # pre-order (or pay-at-the-cafeteria delivery) without a time slot to count the deadlines from.
+    campus_today = local_now().date()
+    if scheduled_for and scheduled_for < campus_today:
+        return error(400, "That date has already passed. Choose today or a later day.")
+    if scheduled_for and scheduled_for > campus_today and not pre_order:
+        return error(400, "To order for a later day, choose Pre-order.")
+    if pre_order and not slot:
+        return error(400, "Choose a time slot for the pre-order.")
+    if payment == "cash" and fulfillment == "delivery" and not slot:
+        return error(400, f"To pay at the cafeteria for a delivery, choose a delivery slot at least "
+                          f"{catalog.SLOT_LEAD_MINUTES} minutes away.")
 
     wanted: dict[str, int] = {}
     clean_lines = []
@@ -284,9 +296,14 @@ def place_order():
             }
             vendors = {v["id"]: v for v in tx.query("SELECT * FROM vendors")}
             campus_now = local_now()
-            if slot and catalog.slot_too_soon(slot, scheduled_for, campus_now):
-                raise OrderError(400, f"Orders must be placed at least {catalog.SLOT_LEAD_MINUTES} minutes before "
-                                      "their time slot. Choose a later slot.")
+            # Pre-orders and pay-at-the-cafeteria delivery: at least SLOT_LEAD_MINUTES (60) before the slot,
+            # so a 12:00 slot can be ordered until 11:00. Other orders: SAME_DAY_SLOT_LEAD_MINUTES (30).
+            lead = catalog.slot_lead_minutes(pre_order, direct)
+            if slot and catalog.slot_too_soon(slot, scheduled_for, campus_now, lead=lead):
+                what = ("Pre-orders" if pre_order else "Pay-at-the-cafeteria deliveries") if lead == catalog.SLOT_LEAD_MINUTES \
+                    else "Orders"
+                raise OrderError(400, f"{what} must be placed at least {lead} minutes before their time slot. "
+                                      "Choose a later slot.")
             # A pre-order for a later day may be placed after closing time; anything for today may not.
             for_today = not pre_order or not scheduled_for or scheduled_for <= campus_now.date()
             cart_rule = order_rules.check_cart(
@@ -344,7 +361,7 @@ def place_order():
             direct_by = None
             if direct:
                 # Cash on delivery: the rider never carries food money. The whole food bill is paid at
-                # the cafeteria counter and verified by its staff an hour before the delivery slot.
+                # the cafeteria counter and verified by its staff DIRECT_PAY_LEAD (30 min) before the slot.
                 if payments.gateway() == "unavailable":
                     # Owner's decision D1: the rider-fee guarantee needs a wallet the customer can top up.
                     raise OrderError(409, "Pay-at-the-cafeteria delivery opens once wallet top-ups are switched on. "
@@ -356,9 +373,9 @@ def place_order():
                                                "created_at": utcnow()})
                 direct_by = due - settlement.DIRECT_PAY_LEAD if due else None
                 if not direct_by or direct_by <= utcnow():
-                    raise OrderError(400, "To pay at the cafeteria for a delivery, choose a delivery slot more than an "
-                                          "hour away: the cafeteria must confirm your payment at least an hour before "
-                                          "it. Or pay online now.")
+                    raise OrderError(400, f"To pay at the cafeteria for a delivery, choose a delivery slot at least "
+                                          f"{catalog.SLOT_LEAD_MINUTES} minutes away: the cafeteria must confirm your "
+                                          f"payment {settlement.DIRECT_PAY_LEAD_MINUTES} minutes before it. Or pay online now.")
             # Only cash delivery needs the rider fee guaranteed by the wallet (decision D4).
             guaranteed = fees_total if direct else Decimal("0")
             if guaranteed > 0 or payment == "wallet":
@@ -583,8 +600,9 @@ def reschedule_order(order_id: str):
             return error(404, "Order not found.")
         if order["status"] != "placed":
             return error(409, "Only orders the kitchen has not accepted can be rescheduled.")
-        if catalog.slot_too_soon(slot, scheduled_for or order["scheduled_for"], local_now()):
-            return error(400, f"Choose a slot at least {catalog.SLOT_LEAD_MINUTES} minutes from now.")
+        lead = catalog.slot_lead_minutes(bool(order["pre_order"]), settlement.is_direct(order))
+        if catalog.slot_too_soon(slot, scheduled_for or order["scheduled_for"], local_now(), lead=lead):
+            return error(400, f"Choose a slot at least {lead} minutes from now.")
         vendor = tx.query_one("SELECT * FROM vendors WHERE id = %s", (order["vendor_id"],))
         if vendor and catalog.slot_outside_hours(vendor, slot):
             return error(409, hours_message(vendor))
@@ -735,8 +753,9 @@ def verify_direct_payment(order_id: str):
             return error(409, "Only orders still waiting for the kitchen can have their payment confirmed.")
         due = settlement.verify_by(order)
         if due and utcnow() > due:
-            return error(409, f"Too late: counter payments must be confirmed by {campus_time_label(due)}, an hour "
-                              "before the delivery slot. Reject the payment instead.")
+            return error(409, f"Too late: counter payments must be confirmed by {campus_time_label(due)}, "
+                              f"{settlement.DIRECT_PAY_LEAD_MINUTES} minutes before the delivery slot. The order is "
+                              "cancelled automatically.")
         if amount != finance.dec(order["total"]):
             # Exact amount only (plan revision 4, A1): J Eats records the food bill, not the cash tendered;
             # any change comes from the cafeteria's till as usual.

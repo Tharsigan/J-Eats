@@ -6,7 +6,8 @@ import { cancelPreview, isCounterPaid, payBy } from "../settlement";
 import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod, Vendor } from "../types";
 import { delay, formatRs, paymentLabel } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
-import { SLOT_LEAD_MINUTES, slotTooSoon } from "./menu";
+import { SAME_DAY_SLOT_LEAD_MINUTES, SLOT_LEAD_MINUTES, slotTooSoon } from "./menu";
+import { DIRECT_PAY_LEAD_MINUTES } from "../orderTiming";
 import { etaWindow, slotDate, type EtaWindow } from "../eta";
 import { countsAsLive, liveOrderBlock, mixedCartMessage } from "../orderRules";
 import { loadDemoGeo } from "../demo/geo";
@@ -217,10 +218,12 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
       if (payload.fulfillment === "delivery" && !payload.destination.trim()) {
         throw new ApiError(400, "Enter a campus delivery destination.");
       }
-      if (payload.slot && slotTooSoon(payload.slot, payload.scheduledFor)) {
-        throw new ApiError(400, `Orders must be placed at least ${SLOT_LEAD_MINUTES} minutes before their time slot. Choose a later slot.`);
-      }
       const counter = isCounterPaid(payload);
+      // Pre-orders and pay-at-the-cafeteria delivery: 60 minutes ahead; other orders: 30 (lib/orderTiming.ts).
+      const lead = payload.preOrder || counter ? SLOT_LEAD_MINUTES : SAME_DAY_SLOT_LEAD_MINUTES;
+      if (payload.slot && slotTooSoon(payload.slot, payload.scheduledFor, new Date(), lead)) {
+        throw new ApiError(400, `Orders must be placed at least ${lead} minutes before their time slot. Choose a later slot.`);
+      }
       if (payload.payment === "cash" && !counter && !payload.preOrder && new Date().getHours() >= db.settings.cashCutoffHour) {
         throw new ApiError(
           400,
@@ -262,13 +265,13 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
         const vendorId = db.menu.find((m) => m.id === l.itemId)!.vendorId;
         byVendor.set(vendorId, [...(byVendor.get(vendorId) ?? []), l]);
       });
-      // Cash delivery: the food is paid at the cafeteria counter, an hour before the slot at the latest.
+      // Cash delivery: the food is paid at the cafeteria counter, DIRECT_PAY_LEAD_MINUTES before the slot at the latest.
       const counterBy = counter ? payBy({ ...payload, createdAt: new Date().toISOString() }) : undefined;
       if (counter && byVendor.size > 1) {
         throw new ApiError(400, "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Order from each cafeteria separately, or pay online.");
       }
       if (counter && (!counterBy || counterBy.getTime() <= Date.now())) {
-        throw new ApiError(400, "To pay at the cafeteria for a delivery, choose a delivery slot more than an hour away: the cafeteria must confirm your payment at least an hour before it. Or pay online now.");
+        throw new ApiError(400, `To pay at the cafeteria for a delivery, choose a delivery slot at least ${SLOT_LEAD_MINUTES} minutes away: the cafeteria must confirm your payment ${DIRECT_PAY_LEAD_MINUTES} minutes before it. Or pay online now.`);
       }
       // The rider fee is paid to the rider in cash (one per cafeteria); the wallet only guarantees it.
       const feeParts =

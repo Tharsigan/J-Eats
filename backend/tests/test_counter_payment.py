@@ -1,8 +1,8 @@
 """Cash delivery paid at the cafeteria counter (owner's revised architecture, 11 Dec 2026).
 
 The rider never carries food money. A cash delivery order is paid in full at the cafeteria
-counter; staff record it (receipt, amount, who, when) at least an hour before the delivery
-slot, or the order is cancelled. The rider collects only the delivery fee. Refunds name their
+counter; staff record it (receipt, amount, who, when) at least 30 minutes
+(config.DIRECT_PAY_LEAD_MINUTES) before the delivery slot, or the order is cancelled. The rider collects only the delivery fee. Refunds name their
 source, and a counter-paid refund is the cafeteria's to hand back in cash.
 """
 from datetime import timedelta
@@ -23,14 +23,14 @@ def verify(client, caf, oid, receipt="R-2001", amount=1100):
 
 
 def due_today(sql, oid):
-    """Move a verified pre-order to today so the kitchen can work on it now."""
-    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL WHERE id = %s", (oid,))
+    """Move a verified pre-order to today, its slot already open, so the kitchen can work on it now."""
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL, slot = '00:00' WHERE id = %s", (oid,))
 
 
 def test_cash_delivery_needs_a_slot_an_hour_away_and_one_cafeteria(client, customer_headers, admin_headers, sql):
     set_wallet(client, admin_headers, sql, "u_cus", 100)
     res = client.post("/api/orders", json=body(payment="cash", slot=None), headers=customer_headers)
-    assert res.status_code == 400 and "more than an hour away" in res.get_json()["error"]
+    assert res.status_code == 400 and "at least 60 minutes away" in res.get_json()["error"]
     two = tomorrow_cash()
     two["lines"] = [{"itemId": "m_kottu", "quantity": 1}, {"itemId": "m_rolls", "quantity": 1}]  # v_cc and v_fc
     res = client.post("/api/orders", json=two, headers=customer_headers)
@@ -120,7 +120,7 @@ def test_staff_reject_cancels_and_nothing_is_charged(client, customer_headers, c
     assert_reconciled(client, admin_headers)
 
 
-def test_unverified_order_is_cancelled_an_hour_before_the_slot(app, client, customer_headers, caf, admin_headers, sql):
+def test_unverified_order_is_cancelled_30_minutes_before_the_slot(app, client, customer_headers, caf, admin_headers, sql):
     import background
     import settlement
 

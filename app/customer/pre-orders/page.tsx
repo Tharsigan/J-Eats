@@ -27,6 +27,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMounted } from "@/lib/hooks/useMounted";
 import { payBy } from "@/lib/settlement";
+import { DIRECT_PAY_LEAD_MINUTES, SLOT_LEAD_MINUTES } from "@/lib/orderTiming";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 function isoDay(offset: number) {
@@ -153,19 +154,21 @@ export default function CheckoutPage() {
   const needFromWallet = (method === "wallet" ? total : 0) + guarantee;
   const cutoff = settings?.cashCutoffHour ?? 11;
   // Cash delivery: the rider never carries food money. The food is paid at the cafeteria counter
-  // and confirmed there at least an hour before the slot (one cafeteria per order).
+  // and confirmed there DIRECT_PAY_LEAD_MINUTES before the slot; the order itself must be placed
+  // SLOT_LEAD_MINUTES before it (one cafeteria per order). The API enforces both.
   const counterBy = mode === "delivery" && selectedSlot
     ? payBy({ slot: selectedSlot, scheduledFor: isoDay(effectiveDay), preOrder: preorder })
     : undefined;
   const cashOk = mode === "delivery"
-    ? cardOk && vendorIds.size <= 1 && !!counterBy && counterBy.getTime() > new Date().getTime()
+    ? cardOk && vendorIds.size <= 1 && !!counterBy &&
+      counterBy.getTime() - new Date().getTime() >= (SLOT_LEAD_MINUTES - DIRECT_PAY_LEAD_MINUTES) * 60_000
     : preorder || new Date().getHours() < cutoff;
   const cashClosedReason = mode === "delivery"
     ? !cardOk
       ? "Pay-at-the-cafeteria delivery opens once wallet top-ups are switched on. Pay from your wallet, or choose pickup."
       : vendorIds.size > 1
       ? "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Pay online, or order from each cafeteria separately."
-      : "To pay at the cafeteria for a delivery, choose a slot more than an hour away: the cafeteria must confirm your payment at least an hour before it."
+      : `To pay at the cafeteria for a delivery, choose a slot at least ${SLOT_LEAD_MINUTES} minutes away: the cafeteria must confirm your payment ${DIRECT_PAY_LEAD_MINUTES} minutes before it.`
     : `Cash isn't available now: cash orders close at ${cutoff}:00 for same-day orders. Pay with ${
         cardOk ? "card or your wallet" : "your wallet"
       }, or choose Pre-order to pay cash for a later day.`;
@@ -174,6 +177,7 @@ export default function CheckoutPage() {
   const vendorList = [...vendorIds].map((id) => vendors?.find((v) => v.id === id)?.name ?? "another canteen");
   const mixedCart = vendorIds.size > 1 ? mixedCartMessage(vendorList[0], vendorList[1]) : null;
   const cartVendorId = [...vendorIds][0] as string | undefined;
+  const counterVendor = vendors?.find((v) => v.id === cartVendorId); // where a pay-at-the-counter customer pays
   const liveBlock = myOrders
     ? liveOrderBlock(myOrders, cartVendorId, vendorList[0] ?? "this canteen", !preorder || effectiveDay === 0)
     : null;
@@ -596,15 +600,18 @@ export default function CheckoutPage() {
                 title={cashOk ? "" : cashClosedReason}
               >
                 <Banknote aria-hidden className="h-4 w-4" />
-                {mode === "delivery" ? "Pay at the cafeteria counter" : `Cash ${cashOk ? "" : `· closed after ${cutoff}:00`}`}
+                {mode === "delivery" ? "Cash on Delivery · pay at the cafeteria counter" : `Cash ${cashOk ? "" : `· closed after ${cutoff}:00`}`}
               </Button>
             </div>
             {!cashOk && <p className="mt-2 text-xs text-muted">{cashClosedReason}</p>}
             {method === "cash" && mode === "delivery" && cashOk && counterBy && (
               <p className="note-warn mt-2 rounded-xl px-3 py-2 text-xs">
-                Pay {formatRs(total)} for the food at the cafeteria counter by{" "}
-                {counterBy.toLocaleString("en-GB", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" })}. Staff
-                confirm it in J Eats; if they haven&apos;t by then, the order is cancelled. The rider collects only the delivery fee.
+                Pay {formatRs(total)} for the food at{" "}
+                {counterVendor?.name ?? "the cafeteria"}&apos;s counter{counterVendor?.location ? ` (${counterVendor.location})` : ""} by{" "}
+                {counterBy.toLocaleString("en-GB", { hour: "numeric", minute: "2-digit", day: "numeric", month: "short" })},{" "}
+                {DIRECT_PAY_LEAD_MINUTES} minutes before your slot. Staff confirm it in J Eats; if they haven&apos;t by then, the
+                order is cancelled. The kitchen starts preparing only after your payment is confirmed. The rider collects only
+                the delivery fee.
               </p>
             )}
             <Badge tone="soft" className="mt-3">
