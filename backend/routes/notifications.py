@@ -13,6 +13,9 @@ DELETE /api/notifications?read=true          remove every read one from my list 
 GET    /api/notifications/preferences        my switches per category: in-app and email
 PUT    /api/notifications/preferences        {"preferences": [{"category", "inApp"?, "email"?}, ...]}
 POST   /api/notifications/stream-ticket      {"ticket", "expiresIn"}: a 60-second pass for the stream
+GET    /api/notifications/push/config     {"enabled", "publicKey", "subscribed"?} (?endpoint=...)
+POST   /api/notifications/push/subscription  {"subscription", "device"?}: phone alerts on for this browser
+DELETE /api/notifications/push/subscription  {"endpoint"?}: off for this browser (or all my devices)
 GET    /api/notifications/stream?ticket=...  Server-Sent Events: `notifications` events with
                                              {"unread", "latestId"} whenever my list changes
 
@@ -250,6 +253,55 @@ def put_preferences():
     except notifier.PreferenceError as exc:
         return error(400, str(exc))
     return jsonify(notifier.preferences(query, user))
+
+
+# ------------------------------------------------------------ phone notifications (Web Push)
+@bp.get("/notifications/push/config")
+@require_auth
+def push_config():
+    """{"enabled", "publicKey", "subscribed"?}: whether phone alerts can be turned on, and the key browsers need."""
+    import push
+
+    if not push.enabled():
+        return jsonify(enabled=False, publicKey=None)
+    endpoint = request.args.get("endpoint") or ""
+    subscribed = None
+    if endpoint:
+        subscribed = bool(query_one("SELECT 1 AS x FROM push_subscriptions WHERE user_id = %s AND endpoint_hash = %s",
+                                    (current_user()["id"], push.endpoint_hash(endpoint))))
+    return jsonify(enabled=True, publicKey=current_app.config["VAPID_PUBLIC_KEY"], subscribed=subscribed)
+
+
+@bp.post("/notifications/push/subscription")
+@require_auth
+def push_subscribe():
+    """Body: {"subscription": PushSubscription.toJSON(), "device"?: "Android Chrome"}. Turns alerts on for this browser."""
+    import push
+
+    if not push.enabled():
+        return error(503, "Phone notifications aren't switched on for J Eats yet.")
+    body = request.get_json(silent=True) or {}
+    device = str(body.get("device") or "").strip()[:120] or None
+    try:
+        with transaction() as tx:
+            push.save_subscription(tx, current_user()["id"], body.get("subscription"), device)
+    except push.PushError as exc:
+        return error(400, str(exc))
+    return jsonify(ok=True), 201
+
+
+@bp.delete("/notifications/push/subscription")
+@require_auth
+def push_unsubscribe():
+    """Body: {"endpoint"}: turn alerts off for this browser (without an endpoint: for all my devices)."""
+    import push
+
+    if not push.table_ready():
+        return jsonify(ok=True)
+    endpoint = str((request.get_json(silent=True) or {}).get("endpoint") or "").strip() or None
+    with transaction() as tx:
+        push.delete_subscription(tx, current_user()["id"], endpoint)
+    return jsonify(ok=True)
 
 
 # ------------------------------------------------------------ live stream

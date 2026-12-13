@@ -34,7 +34,7 @@ def test_cash_delivery_needs_a_slot_an_hour_away_and_one_cafeteria(client, custo
     two = tomorrow_cash()
     two["lines"] = [{"itemId": "m_kottu", "quantity": 1}, {"itemId": "m_rolls", "quantity": 1}]  # v_cc and v_fc
     res = client.post("/api/orders", json=two, headers=customer_headers)
-    assert res.status_code == 400 and "one cafeteria" in res.get_json()["error"]
+    assert res.status_code == 400 and "one canteen" in res.get_json()["error"]
 
 
 def test_order_waits_for_the_counter_payment(client, customer_headers, caf, admin_headers, sql):

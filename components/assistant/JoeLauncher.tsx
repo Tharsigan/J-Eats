@@ -54,7 +54,7 @@ export function JoeLauncher() {
             void loadStatus();
           }
         }}
-        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-50 hidden h-14 w-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-[var(--shadow-raised)] transition hover:bg-brand-hover md:bottom-6 md:right-6 sm:flex [&:not([aria-expanded=true])]:flex"
+        className="fixed bottom-[calc(5.25rem+var(--dock-h,0rem)+env(safe-area-inset-bottom))] right-4 z-50 hidden h-14 w-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-[var(--shadow-raised)] transition hover:bg-brand-hover md:bottom-[calc(1.5rem+var(--dock-h,0rem))] md:right-6 sm:flex [&:not([aria-expanded=true])]:flex"
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
       </button>

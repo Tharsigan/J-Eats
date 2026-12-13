@@ -149,6 +149,9 @@ export type CartLine = {
   notes: string;
   fulfillment: Fulfillment;
   slotId: string | null;
+  /** The canteen the item comes from: a cart holds one canteen (lib/orderRules.ts). Older saved carts lack it. */
+  vendorId?: string;
+  vendorName?: string;
 };
 
 export type OrderStatus =

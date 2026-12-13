@@ -67,15 +67,17 @@ def test_order_numbers_follow_the_highest(client, customer_headers):
     assert a == "JE-1044" and b == "JE-1045"
 
 
-def test_one_order_per_vendor_and_delivery_fee(client, customer_headers, sql):
-    res = place(client, customer_headers, [line("m_rice_curry"), line("m_rolls")], fulfillment="delivery", destination="Library")
+def test_one_canteen_per_cart_and_delivery_fee(client, customer_headers, sql):
+    # A cart holds one canteen (13 Dec 2026): food from two canteens is refused before anything changes.
+    mixed = place(client, customer_headers, [line("m_rice_curry"), line("m_rolls")], fulfillment="delivery", destination="Library")
+    assert mixed.status_code == 400 and "one canteen" in mixed.get_json()["error"]
+    assert balance(sql) == 2500
+    res = place(client, customer_headers, [line("m_rice_curry")], fulfillment="delivery", destination="Library")
     assert res.status_code == 201
-    orders = res.get_json()["orders"]
-    assert {o["vendorId"] for o in orders} == {"v_cc", "v_fc"}
-    # One rider fee per cafeteria (Rs. 20 each for a student), paid to the riders in cash, not from the wallet.
-    assert sorted(o["total"] for o in orders) == [380, 850] and all(o["deliveryFee"] == 20 for o in orders)
-    assert res.get_json()["total"] == 1230 and res.get_json()["riderFeeCash"] == 40 and balance(sql) == 1270
-    assert all(o["destination"] == "Library" for o in orders)
+    [order] = res.get_json()["orders"]
+    # The rider fee (Rs. 20 for a student) is paid to the rider in cash, not from the wallet.
+    assert order["total"] == 850 and order["deliveryFee"] == 20 and order["destination"] == "Library"
+    assert res.get_json()["total"] == 850 and res.get_json()["riderFeeCash"] == 20 and balance(sql) == 1650
 
 
 def test_validation(client, customer_headers, sql):
@@ -124,12 +126,10 @@ def test_promos(client, customer_headers, sql):
     assert "first order from Central Canteen" in check("ccfirst", ["m_kottu"]).get_json()["error"]
     sql("DELETE FROM order_status_history"); sql("DELETE FROM order_lines"); sql("DELETE FROM orders")
     assert check("CCFIRST", ["m_kottu"]).get_json()["discount"] == 220
-    res = place(client, customer_headers, [line("m_kottu"), line("m_rolls")], promoCode="CCFIRST")
-    orders = {o["vendorId"]: o for o in res.get_json()["orders"]}
-    # The discount is on Central Canteen's order only; Faculty Café's order is full price.
-    assert orders["v_cc"]["total"] == 880 and orders["v_cc"]["discount"] == 220 and orders["v_cc"]["promoCode"] == "CCFIRST"
-    assert orders["v_fc"]["total"] == 380 and not orders["v_fc"].get("discount")
-    assert balance(sql) == 2500 - 880 - 380
+    res = place(client, customer_headers, [line("m_kottu")], promoCode="CCFIRST")
+    [order] = res.get_json()["orders"]
+    assert order["total"] == 880 and order["discount"] == 220 and order["promoCode"] == "CCFIRST"
+    assert balance(sql) == 2500 - 880
 
 
 def test_cancel_refunds_and_restocks(client, customer_headers, caf, sql):

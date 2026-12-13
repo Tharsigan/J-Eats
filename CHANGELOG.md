@@ -10,6 +10,28 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (order alerts, ETA bar, cart bar and canteen rules, 13 Dec 2026)
+- **Phone notifications (Web Push):** every in-app notification a user has switched on is also pushed to
+  the phones and browsers where they tapped "Turn on" (customers and riders get a one-tap card under the
+  header; Profile has a switch). Off until `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are set (`python
+  push.py --keys`) and migration 026 has run. iPhones need J Eats added to the Home Screen (iOS 16.4+).
+  Signing out removes the account's devices. No email is involved.
+- **Live order bar with an arrival window:** every customer page shows "Arriving 12:30 – 12:42" (or
+  "Ready ..." for pickup) for each live order, worked out from the kitchen queue, the food's prep time, the
+  rider pickup and the walk, held to the order's slot and narrowing as the order moves on
+  (`backend/order_eta.py`, `GET /api/orders/live`; `lib/eta.ts` for the demo).
+- **Activity popups:** a new notification pops up on whatever page the user is on (order updates, the
+  rider's or customer's messages, cancellations, drop-off changes); tapping opens the order or chat. Chat
+  alerts are now spaced 30 seconds apart instead of 2 minutes.
+- **View cart bar:** once the cart has food, a "View cart · N items" bar stays at the bottom of every page
+  until sign-out (the cart is now cleared on sign-out).
+
+### Changed (13 Dec 2026)
+- **A cart holds one canteen.** Adding food from another canteen asks to go to the cart or start a new
+  cart; the API refuses a mixed cart (400) instead of splitting it into one order per canteen.
+- **At most two live orders per customer** (from any canteens). A third is refused (409) until one is
+  delivered, collected or cancelled; pre-orders for a later day don't count until their day.
+
 ### Changed (order tracking map, 12 Dec 2026)
 - **The tracking page's "Campus pickup" / "Campus drop-off" card now shows the live campus map** (the same
   MapLibre map as live delivery tracking) instead of the old schematic drawing. Pickup orders pin the canteen

@@ -23,7 +23,7 @@ import tracking
 
 MAX_LEN = 500
 CLOSE_AFTER = timedelta(minutes=30)
-NOTIFY_EVERY = timedelta(minutes=2)
+NOTIFY_EVERY = timedelta(seconds=30)  # each burst of messages pops up, without one alert per line
 QUICK_REPLIES = {
     "customer": ["I'm at the gate", "Coming down now", "Please call me", "I'm on my way"],
     "courier": ["On my way", "At the counter", "I'm at the drop-off point", "Running a few minutes late"],
@@ -157,7 +157,7 @@ def send(tx, order: dict, user: dict, part: dict, body, client_id, kind: str = "
 
 
 def _notify_other(tx, order: dict, part: dict, sender: dict) -> None:
-    """'New message from your rider' (no body), at most once per 2 minutes per conversation."""
+    """'New message from your rider' (no body), at most once per 30 seconds per conversation."""
     if part["role"] == "customer":
         to, title, href, typ = part["courier_id"], f"New message from the customer · {order['id']}", "/courier/navigate", "chat_message_rider"
     else:

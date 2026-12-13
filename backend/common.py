@@ -93,6 +93,10 @@ def notify(tx, *, user_id: str | None = None, role: str | None = None, title: st
         (new_id("n"), user_id, role, type, notifier.category_for(type), title[:160], body, href, utcnow()),
     )
     tx.after_commit(notifier.changed)
+    import push  # phone notifications (Web Push): off until VAPID keys are set
+
+    push.queue(tx, user_id=user_id, role=role, type_=type, category=notifier.category_for(type),
+               title=title, body=body, href=href)
 
 
 def notify_vendor(tx, vendor_id: str | None, title: str, body: str, href: str | None = None, *,

@@ -4,6 +4,10 @@ import { Logo } from "./Logo";
 import { CampusBanner } from "./CampusBanner";
 import { JoeLauncher } from "@/components/assistant/JoeLauncher";
 import { NotificationBell } from "./NotificationBell";
+import { NotificationPopups } from "./NotificationPopups";
+import { PushPrompt } from "./PushPrompt";
+import { BottomDock } from "./BottomDock";
+import { disablePush } from "@/lib/push";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Avatar, initialsOf } from "@/components/ui/Avatar";
 import { logoutRemote } from "@/lib/api/auth";
@@ -32,6 +36,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
   const lines = useCartStore((s) => s.lines);
+  const clearCart = useCartStore((s) => s.clear);
   const items = NAV[role];
   const meta = WORKSPACE_META[role];
   const [open, setOpen] = useState(false);
@@ -51,8 +56,11 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
   }
 
   async function signOut() {
+    // This phone stops getting alerts, and the cart (kept across pages) ends with the session.
+    await disablePush();
     await logoutRemote();
     logout();
+    clearCart();
     router.push("/login");
   }
 
@@ -132,6 +140,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
           </nav>
         </header>
         {role === "customer" && <CampusBanner />}
+        {mounted && <PushPrompt role={role} />}
 
         <main id="main" className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-6 lg:py-8">
           {children}
@@ -187,6 +196,8 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
             <SheetFooter note={statusNote} onSignOut={() => void signOut()} />
           </Sheet>
         )}
+        {role === "customer" && <BottomDock aboveTabBar />}
+        {mounted && <NotificationPopups />}
         {mounted && <JoeLauncher />}
       </div>
     );
@@ -262,6 +273,7 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
           {sidebar}
         </Sheet>
       )}
+      {mounted && <NotificationPopups />}
       {mounted && <JoeLauncher />}
     </div>
   );

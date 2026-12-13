@@ -16,8 +16,9 @@ export function useQuickAdd() {
       toast("Limit reached", `You already have the maximum ${m.name} in your cart.`, "error");
       return;
     }
-    add({
+    const result = add({
       itemId: m.id,
+      vendorId: m.vendorId,
       name: m.name,
       image: m.image,
       unitPrice: m.price,
@@ -27,6 +28,6 @@ export function useQuickAdd() {
       fulfillment: "pickup",
       slotId: null,
     });
-    toast("Added to cart", `1 × ${m.name}`);
+    if (result === "added") toast("Added to cart", `1 × ${m.name}`);
   };
 }

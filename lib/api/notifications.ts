@@ -213,3 +213,22 @@ export function subscribeToNotifications(onChange: (unread: number) => void): ()
     source?.close();
   };
 }
+
+// ----------------------------------------------------------------- phone notifications (Web Push)
+export type PushConfig = { enabled: boolean; publicKey: string | null; subscribed?: boolean | null };
+
+/** Whether the server can send phone notifications (VAPID keys set). The browser demo never can. */
+export async function getPushConfig(endpoint?: string): Promise<PushConfig> {
+  if (!isLive("notifications") || !currentSession()) return { enabled: false, publicKey: null };
+  return apiFetch(`/notifications/push/config${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`);
+}
+
+export async function savePushSubscription(subscription: PushSubscriptionJSON, device?: string) {
+  if (!isLive("notifications") || !currentSession()) return;
+  await apiFetch("/notifications/push/subscription", { method: "POST", body: JSON.stringify({ subscription, device }) });
+}
+
+export async function deletePushSubscription(endpoint?: string) {
+  if (!isLive("notifications") || !currentSession()) return;
+  await apiFetch("/notifications/push/subscription", { method: "DELETE", body: JSON.stringify({ endpoint }) });
+}

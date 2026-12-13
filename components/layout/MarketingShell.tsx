@@ -3,6 +3,8 @@
 import { AppFooter } from "./AppFooter";
 import { CampusBanner } from "./CampusBanner";
 import { Logo } from "./Logo";
+import { BottomDock } from "./BottomDock";
+import { NotificationPopups } from "./NotificationPopups";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { buttonClass } from "@/components/ui/Button";
 import { MARKETING_NAV } from "@/lib/nav";
@@ -112,6 +114,8 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
       <CampusBanner />
       <main id="main" className="relative z-10">{children}</main>
       <AppFooter />
+      <BottomDock />
+      {user && <NotificationPopups />}
     </div>
   );
 }

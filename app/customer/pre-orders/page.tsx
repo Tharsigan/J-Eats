@@ -12,7 +12,8 @@ import { PAYMENTS_UNAVAILABLE, paymentMode } from "@/lib/api/client";
 import { dietClashes, getPreferences, listAddresses } from "@/lib/api/customer";
 import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { listMenu, listSlots, listVendors } from "@/lib/api/menu";
-import { checkPromo, placeOrder } from "@/lib/api/orders";
+import { checkPromo, listMyOrders, placeOrder } from "@/lib/api/orders";
+import { liveOrderBlock, mixedCartMessage } from "@/lib/orderRules";
 import { trackingAvailable } from "@/lib/api/tracking";
 import { LocationPicker, type PickedLocation } from "@/components/tracking/LocationPicker";
 import { getPaymentConfig, getWallet } from "@/lib/api/wallet";
@@ -59,6 +60,7 @@ export default function CheckoutPage() {
   const { data: pickupPoints } = useApi(() => listLocations("pickup"), [], LOCATIONS_POLL_MS);
   const { data: addresses } = useApi(listAddresses, [], LOCATIONS_POLL_MS);
   const { data: prefs } = useApi(getPreferences, [], LOCATIONS_POLL_MS);
+  const { data: myOrders } = useApi(listMyOrders, [], 30_000);
 
   const [fulfillment, setFulfillment] = useState<Fulfillment | "preorder">("delivery");
   const [dayOffset, setDayOffset] = useState(0);
@@ -168,6 +170,14 @@ export default function CheckoutPage() {
         cardOk ? "card or your wallet" : "your wallet"
       }, or choose Pre-order to pay cash for a later day.`;
 
+  // One canteen per cart, and at most two live orders (lib/orderRules.ts; the API checks the same).
+  const vendorList = [...vendorIds].map((id) => vendors?.find((v) => v.id === id)?.name ?? "another canteen");
+  const mixedCart = vendorIds.size > 1 ? mixedCartMessage(vendorList[0], vendorList[1]) : null;
+  const cartVendorId = [...vendorIds][0] as string | undefined;
+  const liveBlock = myOrders
+    ? liveOrderBlock(myOrders, cartVendorId, vendorList[0] ?? "this canteen", !preorder || effectiveDay === 0)
+    : null;
+
   const problems = useMemo(
     () =>
       cart
@@ -209,6 +219,14 @@ export default function CheckoutPage() {
   async function place() {
     if (!cart.length) {
       setError("Add items to cart first.");
+      return;
+    }
+    if (mixedCart) {
+      setError(mixedCart);
+      return;
+    }
+    if (liveBlock) {
+      setError(liveBlock);
       return;
     }
     if (problems.length) {
@@ -346,9 +364,13 @@ export default function CheckoutPage() {
                 <span className="num font-display text-base">{formatRs(subtotal)}</span>
               </p>
             )}
-            {vendorIds.size > 1 && (
-              <p className="mt-1 text-xs text-muted">
-                Your cart has items from {vendorIds.size} vendors, so it will be split into {vendorIds.size} orders.
+            {mixedCart && <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">{mixedCart} Remove the items from one of them to continue.</p>}
+            {liveBlock && cart.length > 0 && (
+              <p className="note-warn mt-3 rounded-xl px-3 py-2 text-sm">
+                {liveBlock}{" "}
+                <Link href="/customer/orders" className="font-semibold underline">
+                  See my orders
+                </Link>
               </p>
             )}
           </Panel>

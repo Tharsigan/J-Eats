@@ -36,6 +36,7 @@ import diet
 import finance
 import rider_fee
 import payments
+import order_rules
 import settlement
 from common import (
     InsufficientFunds,
@@ -288,6 +289,14 @@ def place_order():
                                       "their time slot. Choose a later slot.")
             # A pre-order for a later day may be placed after closing time; anything for today may not.
             for_today = not pre_order or not scheduled_for or scheduled_for <= campus_now.date()
+            cart_rule = order_rules.check_cart(
+                [items[i]["vendor_id"] for i in wanted if i in items], vendors,
+                tx.query(f"""SELECT vendor_id, pre_order, scheduled_for FROM orders WHERE customer_id = %s
+                             AND status IN ({", ".join(["%s"] * len(ACTIVE))})""", (user["id"], *ACTIVE)),
+                campus_now.date(), for_today,
+            )
+            if cart_rule:
+                raise OrderError(*cart_rule)
             for item_id, qty in wanted.items():
                 item = items.get(item_id)
                 if item and item["auto_hidden"]:
@@ -509,6 +518,16 @@ def latest_order():
     if not pick:
         return error(404, "No orders yet.")
     return jsonify(orders_json(pick, show_code=True)[0])
+
+
+@bp.get("/orders/live")
+@require_role("customer")
+def live_orders():
+    """My live orders due today, each with an arrival (or ready) window: the customer's bottom bar."""
+    import order_eta
+
+    return jsonify(orders=order_eta.live_orders(query, current_user()["id"]),
+                   maxActive=order_rules.MAX_ACTIVE_ORDERS, sameCanteenOk=order_rules.SAME_CANTEEN_LIVE_ORDERS_OK)
 
 
 @bp.get("/orders/<order_id>")
