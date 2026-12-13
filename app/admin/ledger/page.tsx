@@ -4,6 +4,7 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { Bike, RotateCcw, ShoppingBag, Wallet } from "lucide-react";
 import { getLedger } from "@/lib/api/admin";
 import { useApi } from "@/lib/hooks/useApi";
 import type { LedgerEntry } from "@/lib/types";
@@ -31,10 +32,10 @@ export default function LedgerPage() {
     <div className="space-y-4">
       <PageIntro crumb="Admin / Transactions & Reports" title="Money moving across campus." subtitle="Live ledger of sales, top-ups, payouts and refunds." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Sales" value={formatRs(sum("sale"))} hint={`${all.filter((l) => l.type === "sale").length} paid orders`} />
-        <StatCard label="Wallet top-ups" value={formatRs(sum("topup"))} />
-        <StatCard label="Rider payouts" value={formatRs(sum("payout"))} />
-        <StatCard label="Refunds" value={formatRs(sum("refund"))} hint={`Net ${formatRs(sum("sale") - sum("refund"))}`} />
+        <StatCard icon={ShoppingBag} tone="brand" label="Sales" value={formatRs(sum("sale"))} hint={`${all.filter((l) => l.type === "sale").length} paid orders`} />
+        <StatCard icon={Wallet} tone="info" label="Wallet top-ups" value={formatRs(sum("topup"))} />
+        <StatCard icon={Bike} label="Rider payouts" value={formatRs(sum("payout"))} />
+        <StatCard icon={RotateCcw} tone="warn" label="Refunds" value={formatRs(sum("refund"))} hint={`Net ${formatRs(sum("sale") - sum("refund"))}`} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {TYPES.map((t) => (

@@ -2,7 +2,8 @@
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Panel } from "@/components/ui/Panel";
+import { Check, MapPin, Salad } from "lucide-react";
 import { addAddress, deleteAddress, getPreferences, listAddresses, savePreferences, updateAddress } from "@/lib/api/customer";
 import { listLocations, LOCATIONS_POLL_MS } from "@/lib/api/locations";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -53,11 +54,13 @@ export function PreferencesCard() {
   }
 
   return (
-    <Card className="mt-4 space-y-4">
-      <div>
-        <p className="text-sm font-semibold">Dietary preferences</p>
-        <p className="text-xs text-muted">Checkout warns you when a meal in your cart doesn&apos;t match.</p>
-        <div className="mt-2 flex flex-wrap gap-2">
+    <div className="mt-5 grid gap-5 lg:grid-cols-[2fr_3fr]">
+      <Panel
+        title="Dietary preferences"
+        description="Checkout warns you when a meal in your cart doesn't match."
+        icon={Salad}
+      >
+        <div className="flex flex-wrap gap-2">
           {(prefs?.options ?? []).map((t) => (
             <Button
               key={t.id}
@@ -65,7 +68,9 @@ export function PreferencesCard() {
               variant={chosen.includes(t.id) ? "soft" : "outline"}
               title={t.description}
               onClick={() => toggle(t.id)}
+              aria-pressed={chosen.includes(t.id)}
             >
+              {chosen.includes(t.id) && <Check className="h-3.5 w-3.5" />}
               {t.label}
             </Button>
           ))}
@@ -75,14 +80,15 @@ export function PreferencesCard() {
         </Button>
         {diet.message && <p className="note-ok mt-2 rounded-xl px-3 py-2 text-sm">{diet.message}</p>}
         {diet.error && <p className="note-danger mt-2 rounded-xl px-3 py-2 text-sm">{diet.error}</p>}
-      </div>
-      <div className="border-t border-border pt-3">
-        <p className="text-sm font-semibold">Saved delivery addresses</p>
-        {(addresses ?? []).length === 0 && <p className="mt-1 text-xs text-muted">No saved addresses yet. Add one to pick it at checkout.</p>}
-        <div className="mt-2 space-y-2">
+      </Panel>
+      <Panel title="Saved delivery addresses" icon={MapPin}>
+        {(addresses ?? []).length === 0 && <p className="text-xs text-muted">No saved addresses yet. Add one to pick it at checkout.</p>}
+        <div className="space-y-2">
           {(addresses ?? []).map((a) => (
-            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
-              <div>
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2.5">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+                <div className="min-w-0">
                 <p className="text-sm font-semibold">
                   {a.label} {a.isDefault && <Badge tone="soft" className="ml-1">Default</Badge>}
                 </p>
@@ -90,6 +96,7 @@ export function PreferencesCard() {
                   {a.destination}
                   {a.note ? ` · ${a.note}` : ""}
                 </p>
+                </div>
               </div>
               <div className="flex gap-2">
                 {!a.isDefault && (
@@ -106,7 +113,8 @@ export function PreferencesCard() {
             </div>
           ))}
         </div>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <p className="mt-4 border-t border-border pt-4 text-sm font-semibold">Add an address</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
           <label className="block text-sm font-semibold">
             Name
             <input className="field mt-1" value={label} maxLength={60} placeholder="Hostel, Lab…" onChange={(e) => setLabel(e.target.value)} />
@@ -138,7 +146,7 @@ export function PreferencesCard() {
         </Button>
         {addr.message && <p className="note-ok mt-2 rounded-xl px-3 py-2 text-sm">{addr.message}</p>}
         {addr.error && <p className="note-danger mt-2 rounded-xl px-3 py-2 text-sm">{addr.error}</p>}
-      </div>
-    </Card>
+      </Panel>
+    </div>
   );
 }

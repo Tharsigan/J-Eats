@@ -11,7 +11,8 @@ import { useApi } from "@/lib/hooks/useApi";
 import { useStickyHeaderOffset } from "@/lib/hooks/useStickyHeaderOffset";
 import type { MenuItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { AlertTriangle, ChevronDown, Clock, MapPin, Search, Store, Users } from "lucide-react";
+import { AlertTriangle, Bike, ChevronDown, Clock, MapPin, Search, Store, Users, UtensilsCrossed } from "lucide-react";
+import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
@@ -132,6 +133,11 @@ export function ExploreFood({
       ? (scoped.find((m) => m.id === "m_open_chicken_rice") ?? scoped.find((m) => m.favourite))
       : [...scoped].filter((m) => m.available && m.stock > 0).sort((a, b) => b.rating - a.rating)[0];
   const openCount = (vendors ?? []).filter((v) => v.openNow).length;
+  // A real dish photo for each category chip, from the menu being browsed.
+  const catImage = (c: string) => {
+    const pool = c === "All food" ? [...scoped].sort((a, b) => b.reviewCount - a.reviewCount) : scoped.filter((m) => matchesCategory(m, c));
+    return (pool.find((m) => m.image.startsWith("/")) ?? pool[0])?.image;
+  };
   const filtersOn = q.trim() !== "" || cat !== "All food" || quick.length > 0;
 
   function choose(id: string) {
@@ -156,13 +162,60 @@ export function ExploreFood({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
-        <div>
-          <p className="eyebrow">Your next good bite</p>
-          <h1 className="mt-1 text-[1.625rem] font-bold sm:text-[2rem]">Explore Food</h1>
+      {/* Discovery header, in the Home page's type and search style. */}
+      <section className="relative isolate overflow-hidden rounded-3xl border border-border bg-surface px-5 py-7 shadow-[var(--shadow)] sm:px-8 sm:py-9">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-24 -top-24 -z-10 h-80 w-80 rounded-full bg-brand-soft opacity-80 blur-2xl"
+        />
+        <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="max-w-2xl">
+            <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.14em] text-brand">
+              <span aria-hidden className="h-px w-5 bg-brand" />
+              Your next good bite
+            </p>
+            <h1 className="mt-3 text-[2.125rem] font-extrabold leading-[1.04] tracking-[-0.03em] text-navy sm:text-[2.75rem] dark:text-text">
+              Explore <span className="text-brand">food</span> across campus.
+            </h1>
+            <p className="mt-3 max-w-lg text-[0.9375rem] leading-relaxed text-text/80">
+              Explore delicious food from your favourite university canteen.
+            </p>
+            <label className="mt-5 flex items-center gap-3 rounded-full border border-border bg-bg-elevated p-1.5 pl-5 shadow-[var(--shadow-raised)] transition-[border-color,box-shadow] focus-within:border-brand">
+              <Search aria-hidden className="h-5 w-5 shrink-0 text-text/70" />
+              <span className="sr-only">Search food</span>
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={canteen ? `Search ${canteen.name}'s menu` : "Search for meals or canteens"}
+                className="h-11 w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-subtle"
+              />
+              {q && (
+                <button type="button" onClick={() => setQ("")} className={buttonClass({ variant: "ghost", size: "sm", className: "shrink-0" })}>
+                  Clear
+                </button>
+              )}
+            </label>
+          </div>
+          <dl className="hidden grid-cols-3 gap-3 sm:grid lg:w-[19rem] lg:grid-cols-1">
+            {[
+              { icon: UtensilsCrossed, label: canteen ? `Meals at ${canteen.name}` : "Meals listed", value: loading ? "…" : String(scoped.length) },
+              { icon: Store, label: "Canteens open now", value: vendors ? `${openCount} of ${vendors.length}` : "…" },
+              { icon: Bike, label: "Order for", value: "Pickup or delivery" },
+            ].map((st) => (
+              <div key={st.label} className="flex flex-col gap-1 rounded-2xl border border-border bg-bg-elevated p-3 lg:flex-row lg:items-center lg:gap-3">
+                <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand lg:grid">
+                  <st.icon aria-hidden className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <dt className="truncate text-[11px] font-medium text-muted sm:text-xs">{st.label}</dt>
+                  <dd className="num truncate font-display text-sm font-bold sm:text-base">{st.value}</dd>
+                </div>
+              </div>
+            ))}
+          </dl>
         </div>
-        <p className="text-sm text-muted">Explore delicious food from your favourite university canteen.</p>
-      </div>
+      </section>
 
       <CanteenStrip vendors={vendors} hrefBase={exploreHref} />
 
@@ -170,10 +223,10 @@ export function ExploreFood({
       {/* Canteen picker, search and categories in one compact panel */}
       <section
         aria-labelledby="canteen-picker-label"
-        className="space-y-3 rounded-2xl border border-border bg-surface p-3 shadow-[var(--shadow)] sm:p-4"
+        className="space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow)] sm:p-5"
       >
-        <div className="grid gap-3 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-end">
-          <div>
+        <div className="grid gap-3">
+          <div className="max-w-md">
             <label id="canteen-picker-label" htmlFor="canteen-picker" className="flex items-center gap-2 font-display text-sm font-bold">
               <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-soft text-brand">
                 <Store aria-hidden className="h-3.5 w-3.5" />
@@ -212,17 +265,6 @@ export function ExploreFood({
               </div>
             )}
           </div>
-          <label className="flex h-11 items-center gap-3 rounded-xl border border-border-strong bg-bg-elevated px-3.5 transition-[border-color,box-shadow] focus-within:border-brand focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_20%,transparent)]">
-            <Search aria-hidden className="h-4 w-4 shrink-0 text-muted" />
-            <span className="sr-only">Search food</span>
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={canteen ? `Search ${canteen.name}'s menu` : "Search for meals or canteens"}
-              className="h-full w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-subtle"
-            />
-          </label>
         </div>
 
         <div aria-live="polite" className="min-w-0 text-xs sm:text-sm">
@@ -266,7 +308,7 @@ export function ExploreFood({
           )}
         </div>
 
-        <div role="group" aria-label="Food category" className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
+        <div role="group" aria-label="Food category" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
           {categories.map((c) => {
             const on = cat === c;
             return (
@@ -276,10 +318,17 @@ export function ExploreFood({
                 aria-pressed={on}
                 onClick={() => setCat(c)}
                 className={cn(
-                  "h-8 shrink-0 rounded-full border px-3.5 text-[13px] font-medium transition-colors",
-                  on ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border bg-surface text-muted hover:border-border-strong hover:text-text",
+                  "inline-flex h-10 shrink-0 items-center gap-2 rounded-full border pl-1 pr-4 text-[13px] font-semibold transition-colors",
+                  on ? "border-navy bg-navy text-on-navy dark:border-blue dark:bg-blue-soft dark:text-blue" : "border-border bg-surface text-text/80 hover:border-border-strong hover:text-text",
                 )}
               >
+                <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-surface-2">
+                  {catImage(c) ? (
+                    <SafeImage src={catImage(c)!} alt="" fill sizes="32px" className="object-cover" />
+                  ) : (
+                    <UtensilsCrossed aria-hidden className="absolute inset-0 m-auto h-4 w-4 text-subtle" />
+                  )}
+                </span>
                 {c}
               </button>
             );

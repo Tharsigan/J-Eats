@@ -2,7 +2,8 @@
 
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Panel } from "@/components/ui/Panel";
+import { BarChart3, Users } from "lucide-react";
 import { broadcastQueue, getMyVendor, getQueue, getVendorStats } from "@/lib/api/cafeteria";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { formatRs } from "@/lib/utils";
@@ -29,11 +30,11 @@ export default function QueuePage() {
         subtitle="Broadcast your queue length to customers, plus this week's peak-hour chart."
       />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="space-y-4">
-          <p className="text-sm text-muted">People waiting at {vendor?.name ?? "your counter"}</p>
-          <p className="text-6xl font-bold">{value}</p>
+        <Panel title="Live queue" description={`People waiting at ${vendor?.name ?? "your counter"}`} icon={Users}>
+          <div className="space-y-4">
+          <p className="num font-display text-7xl font-extrabold tracking-[-0.04em] text-navy dark:text-text">{value}</p>
           <p className="text-sm text-muted">≈ {waitMin} min wait · currently broadcast: {queue?.queueLength ?? 0}</p>
-          <input type="range" min={0} max={40} value={value} onChange={(e) => setN(Number(e.target.value))} className="w-full" />
+          <input type="range" min={0} max={40} value={value} onChange={(e) => setN(Number(e.target.value))} className="w-full accent-brand" aria-label="People waiting" />
           <div className="flex flex-wrap gap-2">
             <Button
               disabled={busy === "b" || value === queue?.queueLength}
@@ -53,13 +54,13 @@ export default function QueuePage() {
           </div>
           {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
           {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
-        </Card>
-        <Card>
-          <p className="mb-4 text-sm font-semibold">Orders by hour · last 7 days</p>
+          </div>
+        </Panel>
+        <Panel title="Orders by hour" description="Last 7 days" icon={BarChart3}>
           <div className="flex h-40 items-end gap-2">
             {hours.map((p) => (
               <div key={p.hour} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${p.value} orders`}>
-                <div className="w-full rounded-t-lg bg-brand" style={{ height: `${Math.max(2, (p.value / max) * 100)}%` }} />
+                <div className="w-full max-w-10 rounded-t-md bg-[linear-gradient(180deg,var(--brand),color-mix(in_srgb,var(--brand)_70%,var(--navy)))]" style={{ height: `${Math.max(2, (p.value / max) * 100)}%` }} />
                 <span className="text-[10px] text-muted">{p.hour}</span>
               </div>
             ))}
@@ -68,7 +69,7 @@ export default function QueuePage() {
             Week revenue {formatRs(stats?.sales ?? 0)} · {stats?.completed ?? 0} completed · busiest hour{" "}
             {peak ? `${peak.hour}:00` : "— (no orders yet)"}
           </p>
-        </Card>
+        </Panel>
       </div>
     </div>
   );

@@ -4,6 +4,10 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { PillTabs } from "@/components/ui/Panel";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { StatCard } from "@/components/ui/StatCard";
+import { Boxes, EyeOff, History, Image as ImageIcon, Leaf, PackageX, Pencil, Plus, Search, UtensilsCrossed, X } from "lucide-react";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { checkImageFile, IMAGE_ACCEPT, imageFileToDataUrl } from "@/lib/image";
 import { createMenuItem, deleteMenuItem, listMyMenu, listStockHistory, lowStockAt, patchInventory, type NewMenuItem } from "@/lib/api/cafeteria";
@@ -12,7 +16,6 @@ import { listDietaryTags } from "@/lib/api/customer";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { DietaryTag, MenuItem } from "@/lib/types";
 import { formatRs, timeAgo } from "@/lib/utils";
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 
 const CATEGORIES = [
@@ -258,14 +261,19 @@ function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: Diet
   }
 
   return (
-    <Card className="space-y-3">
+    <Card className={`space-y-3 ${!item.available ? "opacity-90" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-2">
-            <Image src={item.image} alt="" fill sizes="56px" className="object-cover" />
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+            <SafeImage src={item.image} alt="" fill sizes="80px" className={`object-cover ${!item.available ? "grayscale-[60%]" : ""}`} />
           </div>
           <div className="min-w-0">
-            <p className="font-semibold">{item.name}</p>
+            <p className="flex flex-wrap items-center gap-2 font-display text-base font-bold">
+              {item.name}
+              <Badge tone={item.available ? "soft" : "muted"} dot>
+                {item.available ? "On the menu" : item.autoHidden ? "Hidden while sold out" : "Hidden"}
+              </Badge>
+            </p>
             <p className="text-sm text-muted">
               {item.category} · {formatRs(item.price)} · {item.available ? "on the menu" : item.autoHidden ? "hidden while sold out" : "hidden"}
               {" · "}
@@ -294,12 +302,17 @@ function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: Diet
           />
         </label>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full border border-border p-0.5" role="group" aria-label={`Stock of ${item.name}`}>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <span className="mr-1 text-xs font-semibold uppercase tracking-[0.08em] text-subtle">Stock</span>
+        <span
+          className={`inline-flex items-center gap-1 rounded-full border p-0.5 ${item.stock === 0 ? "border-danger/40 bg-danger-soft" : item.stock <= low ? "border-warn/40 bg-warn-soft" : "border-border bg-surface"}`}
+          role="group"
+          aria-label={`Stock of ${item.name}`}
+        >
           <Button variant="ghost" size="sm" aria-label="One less in stock" disabled={!!busy || item.stock === 0} onClick={() => void set({ stock: item.stock - 1 }, "stock")}>
             −
           </Button>
-          <span className="min-w-12 text-center text-sm font-semibold" title="Portions in stock">
+          <span className={`num min-w-12 text-center font-display text-base font-bold ${item.stock === 0 ? "text-danger" : item.stock <= low ? "text-warn" : ""}`} title="Portions in stock">
             {item.stock}
           </span>
           <Button variant="ghost" size="sm" aria-label="One more in stock" disabled={!!busy} onClick={() => void set({ stock: item.stock + 1 }, "stock")}>
@@ -323,7 +336,7 @@ function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: Diet
         </Button>
         <span className="hidden flex-1 sm:block" />
         <Button size="sm" variant={panel === "edit" ? "soft" : "outline"} onClick={() => toggle("edit")}>
-          Edit details
+          <Pencil aria-hidden className="h-3.5 w-3.5" /> Edit details
         </Button>
         <input
           ref={photo}
@@ -334,13 +347,13 @@ function Row({ item, dietOptions, onError }: { item: MenuItem; dietOptions: Diet
           onChange={(e) => void changePhoto(e.target.files?.[0])}
         />
         <Button size="sm" variant="outline" disabled={!!busy} onClick={() => photo.current?.click()}>
-          {busy === "photo" ? "Uploading…" : "Photo"}
+          <ImageIcon aria-hidden className="h-3.5 w-3.5" /> {busy === "photo" ? "Uploading…" : "Photo"}
         </Button>
         <Button size="sm" variant={panel === "diet" ? "soft" : "outline"} title="Dietary labels" onClick={() => toggle("diet")}>
-          Diet labels
+          <Leaf aria-hidden className="h-3.5 w-3.5" /> Diet labels
         </Button>
         <Button size="sm" variant={panel === "history" ? "soft" : "outline"} onClick={() => toggle("history")}>
-          Stock history
+          <History aria-hidden className="h-3.5 w-3.5" /> Stock history
         </Button>
         {confirmDelete ? (
           <>
@@ -421,27 +434,30 @@ export default function MenuOpsPage() {
         title="Keep the board honest."
         subtitle="Changes publish instantly to the customer menu. Restock before the lunch rush."
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <input className="field max-w-xs" placeholder="Search your menu" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button onClick={() => setShowForm((v) => !v)}>{showForm ? "Close form" : "+ Add menu item"}</Button>
-        <span className="text-sm text-muted">
-          {all.length} items · {all.reduce((n, r) => n + r.stock, 0)} portions in stock
-        </span>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard icon={UtensilsCrossed} tone="brand" label="Menu items" value={String(all.length)} hint={`${all.filter((r) => r.available).length} on the menu`} />
+        <StatCard icon={Boxes} tone="info" label="Portions in stock" value={String(all.reduce((n, r) => n + r.stock, 0))} hint="Across every item" />
+        <StatCard icon={PackageX} tone="warn" label="Low or sold out" value={String(all.filter((r) => r.stock <= lowStockAt(r)).length)} hint="At or below their alert" />
+        <StatCard icon={EyeOff} label="Hidden" value={String(all.filter((r) => !r.available).length)} hint="Not shown to customers" />
       </div>
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <Button key={f.id} size="sm" variant={filter === f.id ? "soft" : "outline"} onClick={() => setFilter(f.id)}>
-            {f.label} · {all.filter(f.test).length}
-          </Button>
-        ))}
+      <div className="panel flex flex-wrap items-center gap-3 p-3">
+        <label className="relative min-w-0 flex-1 basis-56">
+          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
+          <input className="field !pl-9" placeholder="Search your menu" aria-label="Search your menu" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <PillTabs label="Menu filters" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f.id, label: f.label, count: all.filter(f.test).length }))} />
+        <Button onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <X aria-hidden className="h-4 w-4" /> : <Plus aria-hidden className="h-4 w-4" />}
+          {showForm ? "Close form" : "Add menu item"}
+        </Button>
       </div>
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
       {showForm && (
-        <Card>
-          <h2 className="text-lg font-bold">New menu item</h2>
+        <Card className="border-t-[3px] border-t-brand">
+          <h2 className="flex items-center gap-2 text-lg font-bold"><Plus aria-hidden className="h-5 w-5 text-brand" />New menu item</h2>
           <form
-            className="mt-3 grid gap-3 sm:grid-cols-2"
+            className="mt-4 grid gap-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
               void create();

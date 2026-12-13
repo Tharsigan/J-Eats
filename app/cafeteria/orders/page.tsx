@@ -4,7 +4,9 @@ import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { RidersArriving } from "@/components/tracking/RidersArriving";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState, PillTabs } from "@/components/ui/Panel";
+import { Bike, ClipboardList, Search, Store } from "lucide-react";
 import {
   advanceOrder,
   cashRefundReturned,
@@ -84,7 +86,7 @@ function CounterPayment({ o, busy, run }: { o: Order; busy: string | null; run: 
   if (!cp || cp.status !== "awaiting" || o.status !== "placed") return null;
   const late = cp.payBy ? Date.parse(cp.payBy) < new Date().getTime() : false;
   return (
-    <div className="rounded-xl border border-line p-3 text-sm">
+    <div className="rounded-xl border border-border p-3 text-sm">
       <p className="font-semibold">Waiting for the food payment at your counter: {formatRs(cp.amount)}</p>
       <p className="text-muted">
         Take the full amount in cash and record the receipt {cp.payBy ? `by ${clock(cp.payBy)}` : ""}. The rider will collect only
@@ -132,51 +134,75 @@ export default function CafeteriaOrdersPage() {
         subtitle="Accept, prepare and hand over orders. Customers and riders are notified at each step."
       />
       <RidersArriving />
-      <input
-        className="field max-w-sm"
-        type="search"
-        placeholder="Find an order: number, pickup #, customer or food"
-        aria-label="Find an order"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => {
-          const n = orders.filter((o) => inTab(o, t)).length;
-          return (
-            <Button key={t.id} size="sm" variant={tab === t.id ? "soft" : "outline"} onClick={() => setTab(t.id)}>
-              {t.label} · {n}
-            </Button>
-          );
-        })}
+      <div className="panel flex flex-wrap items-center gap-3 p-3">
+        <label className="relative min-w-0 flex-1 basis-64">
+          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
+          <input
+            className="field !pl-9"
+            type="search"
+            placeholder="Find an order: number, pickup #, customer or food"
+            aria-label="Find an order"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <div className="max-w-full overflow-x-auto">
+          <PillTabs
+            label="Order lanes"
+            className="w-max flex-nowrap"
+            value={tab}
+            onChange={setTab}
+            options={TABS.map((t) => ({ value: t.id, label: t.label, count: orders.filter((o) => inTab(o, t)).length }))}
+          />
+        </div>
       </div>
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
-      {loading && !data && <Card className="text-sm text-muted">Loading tickets…</Card>}
-      {!loading && rows.length === 0 && (
-        <Card className="text-sm text-muted">{needle ? "No orders match your search in this lane." : "No orders in this lane."}</Card>
+      {loading && !data && (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="skeleton h-44 rounded-2xl" />
+          ))}
+        </div>
       )}
+      {!loading && rows.length === 0 && (
+        <div className="panel">
+          <EmptyState icon={ClipboardList} title={needle ? "No matching orders" : "This lane is clear"}>
+            {needle ? "No orders match your search in this lane." : "No orders in this lane."}
+          </EmptyState>
+        </div>
+      )}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
       {rows.map((o) => {
         const action = primaryAction(o);
         const waitUntil = prepWaitLabel(o);
         return (
-          <Card key={o.id} className="space-y-3">
+          <article key={o.id} className="panel overflow-hidden">
+            <div
+              aria-hidden
+              className={`h-1 ${o.status === "placed" ? "bg-warn" : o.status === "cancelled" ? "bg-danger" : o.status === "ready" ? "bg-brand" : o.status === "delivered" ? "bg-border-strong" : "bg-blue"}`}
+            />
+            <div className="space-y-3 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold">
-                  {o.pickupToken ? `#${o.pickupToken} · ` : ""}
+              <div className="flex min-w-0 gap-3">
+                <span className="grid h-12 min-w-12 shrink-0 place-items-center rounded-xl bg-navy px-2 font-display text-lg font-extrabold text-on-navy dark:bg-surface-3">
+                  {o.pickupToken ? `#${o.pickupToken}` : <ClipboardList aria-hidden className="h-5 w-5" />}
+                </span>
+                <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 font-display font-bold">
                   {o.id} · {o.customerName}
-                  {o.preOrder && <span className="ml-2 text-xs font-normal text-brand">Pre-order</span>}
+                  {o.preOrder && <Badge tone="info">Pre-order</Badge>}
                 </p>
-                <p className="text-sm text-muted">
-                  {o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")} · {o.payment}
+                <p className="mt-0.5 text-sm">
+                  {o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")} <span className="text-muted">· {o.payment}</span>
                   {o.counterPayment?.status === "verified"
                     ? ` (paid at your counter, receipt ${o.counterPayment.receipt})`
                     : o.counterPayment
                       ? ""
                       : o.paymentStatus === "pending" ? " (collect cash)" : ""}
                 </p>
-                <p className="text-xs text-muted">
+                <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
+                  {o.fulfillment === "delivery" ? <Bike aria-hidden className="h-3.5 w-3.5" /> : <Store aria-hidden className="h-3.5 w-3.5" />}
                   {o.fulfillment === "delivery" ? `Delivery → ${o.destination}` : "Pickup at your counter"} ·{" "}
                   {o.preOrder ? `pre-order for ${o.scheduledFor}, ` : ""}
                   slot {slotText(o.slot)} · placed {formatWhen(o.createdAt, o.placedAt)} ({timeAgo(o.createdAt).toLowerCase()})
@@ -188,16 +214,17 @@ export default function CafeteriaOrdersPage() {
                   <p className="text-xs text-muted">You keep {formatRs(o.settlement!.cafeteriaKept)} (50% of the food): the customer cancelled after you accepted.</p>
                 )}
               </div>
+              </div>
               <div className="text-right">
                 <OrderStatusBadge status={o.status} />
-                <p className="mt-2 font-semibold">{formatRs(o.total)}</p>
+                <p className="num mt-2 font-display text-lg font-bold">{formatRs(o.total)}</p>
               </div>
             </div>
             <CounterPayment o={o} busy={busy} run={run} />
             {o.refunds
               ?.filter((r) => r.source === "cafeteria_direct" && r.status === "pending")
               .map((r) => (
-                <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-3 text-sm">
+                <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-3 text-sm">
                   <span>
                     Give the customer <strong>{formatRs(r.amount)}</strong> back in cash (they paid at your counter).
                   </span>
@@ -207,7 +234,7 @@ export default function CafeteriaOrdersPage() {
                   </Button>
                 </div>
               ))}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
               {action && (
                 <Button
                   size="sm"
@@ -251,14 +278,16 @@ export default function CafeteriaOrdersPage() {
                     </Button>
                   </span>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => setRejecting(o.id)}>
+                  <Button size="sm" variant="ghost" className="ml-auto text-danger hover:!bg-danger-soft" onClick={() => setRejecting(o.id)}>
                     Reject
                   </Button>
                 ))}
             </div>
-          </Card>
+            </div>
+          </article>
         );
       })}
+      </div>
     </div>
   );
 }

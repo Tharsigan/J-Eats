@@ -170,20 +170,23 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
     <section
       role="dialog"
       aria-label="Joe, the J-Eats assistant"
-      className="fixed inset-0 z-50 flex flex-col bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-8rem)] sm:w-[380px] sm:rounded-2xl sm:border sm:border-border sm:shadow-[var(--shadow-raised)]"
+      className="fixed inset-0 z-50 flex flex-col bg-surface sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-8rem)] sm:w-[400px] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-border sm:shadow-[var(--shadow-raised)]"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
     >
-      <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-brand">J</span>
+      <header className="flex items-center gap-2 bg-navy px-4 py-3 text-on-navy">
+        <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#45c46c] font-display text-sm font-extrabold text-[#06200f]">
+          J
+          <span aria-hidden className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-navy bg-[#8fe3a8]" />
+        </span>
         <span className="min-w-0 flex-1 leading-tight">
-          <span className="block text-sm font-bold">Joe</span>
-          <span className="block text-xs text-muted">J-Eats assistant</span>
+          <span className="block font-display text-sm font-bold text-white">Joe</span>
+          <span className="block text-xs text-white/65">J-Eats assistant · read-only help</span>
         </span>
         {accepted && (
           <>
-            <button type="button" aria-label="New chat" title="New chat" onClick={s.newChat} className="rounded-full p-2 hover:bg-surface-2">
+            <button type="button" aria-label="New chat" title="New chat" onClick={s.newChat} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white">
               <MessageSquarePlus className="h-4 w-4" />
             </button>
             <div className="relative">
@@ -193,12 +196,12 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
                 aria-expanded={menu}
                 title="Recent chats"
                 onClick={() => setMenu((v) => !v)}
-                className="rounded-full p-2 hover:bg-surface-2"
+                className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white"
               >
                 <History className="h-4 w-4" />
               </button>
               {menu && (
-                <div className="absolute right-0 top-10 z-10 w-64 rounded-2xl border border-border bg-surface p-2 text-sm shadow-[var(--shadow)]">
+                <div className="absolute right-0 top-10 z-10 w-64 rounded-2xl border border-border bg-surface p-2 text-sm text-text shadow-[var(--shadow-raised)]">
                   <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Recent chats</p>
                   {s.recent.length === 0 && <p className="px-2 py-1 text-xs text-muted">No chats yet.</p>}
                   <div className="max-h-56 overflow-y-auto">
@@ -234,7 +237,7 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
             </div>
           </>
         )}
-        <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-2 hover:bg-surface-2">
+        <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white">
           <X className="h-4 w-4" />
         </button>
       </header>
@@ -246,7 +249,7 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
           <>
             {s.messages.length === 0 && (
               <div className="space-y-3">
-                <p className="text-sm">
+                <p className="rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-3 text-sm">
                   Hi, I&apos;m Joe. Ask me about food on campus, your orders, payments or how J-Eats works. I answer in
                   English and Tamil, and Sinhala in beta.
                 </p>
@@ -256,7 +259,7 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
                       key={q}
                       type="button"
                       onClick={() => ask(q)}
-                      className="rounded-full border border-border bg-surface-2/60 px-3 py-1.5 text-xs hover:border-brand/40 hover:text-brand"
+                      className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium transition-colors hover:border-brand/40 hover:bg-brand-soft hover:text-brand"
                     >
                       {q}
                     </button>
@@ -320,9 +323,9 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
                   ask(text);
                 }
               }}
-              className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-brand"
+              className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-border-strong bg-bg-elevated px-3.5 py-2.5 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_18%,transparent)]"
             />
-            <Button type="submit" size="sm" aria-label="Send" disabled={s.sending || !text.trim()} className="h-10 w-10 px-0">
+            <Button type="submit" size="sm" aria-label="Send" disabled={s.sending || !text.trim()} className="!h-10 !w-10 shrink-0 !px-0">
               <Send className="h-4 w-4" />
             </Button>
           </div>

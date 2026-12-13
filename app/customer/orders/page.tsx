@@ -4,7 +4,8 @@ import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { EmptyState, Panel, PillTabs } from "@/components/ui/Panel";
+import { ArrowRight, Bike, CalendarClock, CalendarRange, CircleX, Download, Receipt, ShoppingBag, Store } from "lucide-react";
 import { listSlots } from "@/lib/api/menu";
 import { ACTIVE_STATUSES, cancelOrder, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
 import { cancelQuoteText } from "@/components/orders/MoneyNotes";
@@ -60,103 +61,102 @@ export default function OrdersPage() {
         title="Every bite, accounted for."
         subtitle="Your order history and upcoming campus meals."
       />
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <Button key={f} size="sm" variant={filter === f ? "soft" : "outline"} onClick={() => setFilter(f)}>
-            {f} · {orders.filter((o) => matches(o, f)).length}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PillTabs
+          label="Order filters"
+          value={filter}
+          onChange={setFilter}
+          options={FILTERS.map((f) => ({ value: f, label: f, count: orders.filter((o) => matches(o, f)).length }))}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" aria-pressed={last30} onClick={() => setLast30((v) => !v)}>
+            <CalendarRange aria-hidden className="h-4 w-4" />
+            {last30 ? "Last 30 days" : "All time"}
           </Button>
-        ))}
+          <Button size="sm" variant="outline" onClick={() => void downloadReceipts()} disabled={!rows.length}>
+            <Download aria-hidden className="h-4 w-4" />
+            Download receipts
+          </Button>
+        </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant={last30 ? "soft" : "outline"} onClick={() => setLast30((v) => !v)}>
-          {last30 ? "Last 30 days" : "All time"}
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => void downloadReceipts()} disabled={!rows.length}>
-          Download receipts
-        </Button>
-      </div>
-      <Card className="overflow-x-auto p-0">
-        <h2 className="px-5 pt-5 text-lg font-bold">Order history</h2>
-        <table className="mt-3 w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-bg text-muted">
-            <tr>
-              <th className="px-5 py-3 font-medium">Reference / date</th>
-              <th className="font-medium">Fulfilment</th>
-              <th className="font-medium">Meal / total</th>
-              <th className="font-medium">Order status</th>
-              <th className="pr-5 font-medium">Payment / receipt</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && !data && (
-              <tr>
-                <td colSpan={5} className="px-5 py-4 text-muted">
-                  Loading orders…
-                </td>
-              </tr>
-            )}
-            {!loading && rows.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-5 py-4 text-muted">
-                  No orders match this filter.{" "}
-                  <Link href="/customer/explore" className="font-semibold text-brand">
-                    Order something →
-                  </Link>
-                </td>
-              </tr>
-            )}
-            {rows.map((o) => (
-              <tr key={o.id} className="border-t border-border">
-                <td className="px-5 py-3 font-semibold">
-                  <Link href={`/customer/track?id=${o.id}`} className="hover:text-brand">
-                    {o.id}
-                  </Link>{" "}
-                  · <span className="font-normal text-muted">{formatWhen(o.createdAt, o.placedAt)}</span>
-                </td>
-                <td className="capitalize">
-                  {o.fulfillment}
-                  {o.slot ? ` · ${o.slot}` : ""}
-                  {o.preOrder ? " · pre-order" : ""}
-                </td>
-                <td>
-                  {o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")} · {formatRs(o.total)}
-                </td>
-                <td>
-                  <OrderStatusBadge status={o.status} />
-                </td>
-                <td className="pr-5">
-                  {o.status === "cancelled" ? (
-                    <span className="text-muted">
-                      {({ refunded: "Refunded", part_refunded: "50% refunded", refund_pending: "Refund pending", paid: "Not refunded" } as Record<string, string>)[
-                        o.paymentStatus ?? ""
-                      ] ?? "No charge"}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="text-brand hover:underline"
-                      onClick={() => void getReceipt(o.id).then((t) => downloadText(`receipt-${o.id}.txt`, t))}
-                    >
-                      {o.paymentStatus === "pending"
-                        ? o.counterPayment ? "Pay at the cafeteria counter" : "Pay on pickup"
-                        : "Paid"} · RC-{o.id.slice(3)} ↓
-                    </button>
-                  )}
-                </td>
-              </tr>
+      <Panel title="Order history" description={`${rows.length} order${rows.length === 1 ? "" : "s"}`} icon={Receipt} flush>
+        {loading && !data && (
+          <div className="space-y-2 p-5">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="skeleton h-16 rounded-xl" />
             ))}
-          </tbody>
-        </table>
-      </Card>
+          </div>
+        )}
+        {!loading && rows.length === 0 && (
+          <EmptyState
+            icon={ShoppingBag}
+            title="No orders match this filter"
+            action={
+              <Link href="/customer/explore" className={buttonClass({ size: "sm" })}>
+                Order something <ArrowRight aria-hidden className="h-4 w-4" />
+              </Link>
+            }
+          />
+        )}
+        <ul className="divide-y divide-border">
+          {rows.map((o) => (
+            <li key={o.id} className="grid gap-3 px-5 py-4 transition-colors hover:bg-[color-mix(in_srgb,var(--surface-2)_45%,transparent)] md:grid-cols-[minmax(0,1.6fr)_minmax(0,0.9fr)_auto_minmax(0,1fr)] md:items-center">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted">
+                  {o.fulfillment === "delivery" ? <Bike aria-hidden className="h-[18px] w-[18px]" /> : <Store aria-hidden className="h-[18px] w-[18px]" />}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm">
+                    <Link href={`/customer/track?id=${o.id}`} className="font-display font-bold hover:text-brand">
+                      {o.id}
+                    </Link>
+                    <span className="text-muted"> · {formatWhen(o.createdAt, o.placedAt)}</span>
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-sm text-muted">{o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
+                </div>
+              </div>
+              <p className="text-sm capitalize text-muted md:text-text">
+                {o.fulfillment}
+                {o.slot ? ` · ${o.slot}` : ""}
+                {o.preOrder ? " · pre-order" : ""}
+              </p>
+              <div className="flex items-center gap-3 md:block">
+                <OrderStatusBadge status={o.status} />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end md:gap-0.5">
+                <p className="num font-display text-base font-bold">{formatRs(o.total)}</p>
+                {o.status === "cancelled" ? (
+                  <span className="text-xs text-muted">
+                    {({ refunded: "Refunded", part_refunded: "50% refunded", refund_pending: "Refund pending", paid: "Not refunded" } as Record<string, string>)[
+                      o.paymentStatus ?? ""
+                    ] ?? "No charge"}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                    onClick={() => void getReceipt(o.id).then((t) => downloadText(`receipt-${o.id}.txt`, t))}
+                  >
+                    {o.paymentStatus === "pending"
+                      ? o.counterPayment ? "Pay at the cafeteria counter" : "Pay on pickup"
+                      : "Paid"} · RC-{o.id.slice(3)}
+                    <Download aria-hidden className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          {selected ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold">Upcoming · {selected.id}</h2>
-                {upcoming.length > 1 && (
+        <Panel
+          title={selected ? `Upcoming · ${selected.id}` : "Upcoming"}
+          icon={CalendarClock}
+          actions={
+            selected && upcoming.length > 1 ? (
                   <select
-                    className="rounded-full border border-border bg-surface px-3 py-1 text-sm"
+                    aria-label="Choose an upcoming order"
+                    className="field !min-h-9 !w-auto !py-1 text-sm"
                     value={selected.id}
                     onChange={(e) => {
                       setSelectedId(e.target.value);
@@ -170,9 +170,12 @@ export default function OrdersPage() {
                       </option>
                     ))}
                   </select>
-                )}
-              </div>
-              <Badge tone="soft" className="mt-3 capitalize">
+            ) : undefined
+          }
+        >
+          {selected ? (
+            <>
+              <Badge tone="soft" dot className="capitalize">
                 {selected.preOrder ? "Scheduled" : selected.status} · {selected.fulfillment}
               </Badge>
               <p className="mt-3 font-semibold">
@@ -216,18 +219,19 @@ export default function OrdersPage() {
               )}
             </>
           ) : (
-            <>
-              <h2 className="text-lg font-bold">No upcoming orders</h2>
-              <p className="mt-2 text-sm text-muted">Schedule tomorrow&apos;s lunch from checkout with Pre-order.</p>
-              <Link href="/customer/explore" className={buttonClass({ size: "sm", className: "mt-4" })}>Explore food</Link>
-            </>
+            <EmptyState
+              icon={CalendarClock}
+              title="No upcoming orders"
+              action={<Link href="/customer/explore" className={buttonClass({ size: "sm" })}>Explore food</Link>}
+            >
+              Schedule tomorrow&apos;s lunch from checkout with Pre-order.
+            </EmptyState>
           )}
-        </Card>
-        <Card>
-          <h2 className="text-lg font-bold">Cancel {selected?.preOrder ? "pre-order" : "order"}</h2>
+        </Panel>
+        <Panel title={`Cancel ${selected?.preOrder ? "pre-order" : "order"}`} icon={CircleX}>
           {selected ? (
             <>
-              <p className="mt-2 text-sm">
+              <p className="text-sm">
                 Cancel {selected.id} scheduled for {selected.scheduledFor ?? "today"} {selected.slot ?? ""}?
               </p>
               <label className="mt-3 block text-sm font-semibold">
@@ -238,7 +242,7 @@ export default function OrdersPage() {
                 {cancelQuoteText(selected)}
               </p>
               <div className="mt-4 flex gap-2">
-                <Button variant="soft" onClick={() => setConfirming(false)}>
+                <Button variant="outline" onClick={() => setConfirming(false)}>
                   Keep {selected.preOrder ? "pre-order" : "order"}
                 </Button>
                 {confirming ? (
@@ -254,16 +258,18 @@ export default function OrdersPage() {
                     Yes, cancel it
                   </Button>
                 ) : (
-                  <Button onClick={() => setConfirming(true)}>Confirm cancellation</Button>
+                  <Button variant="outline" className="!border-danger/40 !text-danger hover:!bg-danger-soft" onClick={() => setConfirming(true)}>
+                    Confirm cancellation
+                  </Button>
                 )}
               </div>
             </>
           ) : (
-            <p className="mt-2 text-sm text-muted">Orders can be cancelled until the kitchen starts preparing them.</p>
+            <p className="text-sm text-muted">Orders can be cancelled until the kitchen starts preparing them.</p>
           )}
           {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
           {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
-        </Card>
+        </Panel>
       </div>
     </div>
   );

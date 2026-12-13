@@ -4,6 +4,9 @@ import { OrderStatusBadge } from "./OrderStatusBadge";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { EmptyState, Panel } from "@/components/ui/Panel";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { Bike, Check, KeyRound, MapPin, Radio, Receipt } from "lucide-react";
 import { getVendorQueue } from "@/lib/api/menu";
 import { cancelOrder, listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
 import { CampusOrderMap } from "@/components/tracking/CampusOrderMap";
@@ -13,7 +16,6 @@ import { CounterPaymentNote, RefundNotes, cancelQuoteText } from "@/components/o
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
 import { formatRs, formatWhen, paymentLabel } from "@/lib/utils";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -76,10 +78,11 @@ export function TrackOrderView() {
     return (
       <div className="space-y-6">
         <PageIntro crumb="Customer / Track Order" title="Follow every bite to your door." subtitle="You have no orders yet." />
-        <Card className="space-y-3">
-          <p className="text-sm text-muted">Place an order and it will appear here with live status updates.</p>
-          <Link href="/customer/explore" className={buttonClass()}>Explore food</Link>
-        </Card>
+        <div className="panel">
+          <EmptyState icon={MapPin} title="Nothing to track yet" action={<Link href="/customer/explore" className={buttonClass()}>Explore food</Link>}>
+            Place an order and it will appear here with live status updates.
+          </EmptyState>
+        </div>
       </div>
     );
   }
@@ -108,20 +111,16 @@ export function TrackOrderView() {
           </select>
         </label>
       )}
-      <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-        <Card>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-bold">{order.id}</h2>
-            <OrderStatusBadge status={order.status} />
-          </div>
-          <div className="mt-4 flex gap-3">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+        <Panel title={order.id} icon={Receipt} actions={<OrderStatusBadge status={order.status} />}>
+          <div className="flex gap-4">
             {first?.image && (
-              <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl">
-                <Image src={first.image} alt="" fill className="object-cover" />
+              <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-surface-2">
+                <SafeImage src={first.image} alt="" fill sizes="80px" className="object-cover" />
               </div>
             )}
-            <div>
-              <p className="font-semibold">{order.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
+            <div className="min-w-0">
+              <p className="font-display font-bold">{order.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>
               <p className="text-sm text-muted capitalize">
                 {order.fulfillment} · {order.vendorName} {order.destination && order.fulfillment === "delivery" ? `→ ${order.destination}` : ""} ·{" "}
                 {formatRs(order.total)}
@@ -149,14 +148,23 @@ export function TrackOrderView() {
               <RefundNotes order={order} />
             </>
           ) : (
-            <ol className="mt-6 space-y-3">
+            <ol className="mt-6 rounded-xl border border-border bg-bg-elevated p-4">
               {steps.map((s, i) => {
                 const done = i <= currentIdx;
+                const now = i === currentIdx && order.status !== "delivered";
                 return (
-                  <li key={s.status} className="flex items-center gap-3 text-sm">
-                    <span className={`h-3 w-3 rounded-full ${done ? "bg-brand" : "bg-border"} ${i === currentIdx && order.status !== "delivered" ? "ring-4 ring-brand/20" : ""}`} />
+                  <li key={s.status} className="relative flex items-center gap-3 pb-4 text-sm last:pb-0">
+                    {i < steps.length - 1 && (
+                      <span aria-hidden className={`absolute left-[11px] top-6 h-[calc(100%-1rem)] w-0.5 rounded-full ${i < currentIdx ? "bg-brand" : "bg-border-strong"}`} />
+                    )}
+                    <span
+                      className={`relative grid h-6 w-6 shrink-0 place-items-center rounded-full ${done ? "bg-brand text-on-brand" : "border-2 border-border-strong bg-surface"} ${now ? "ring-4 ring-brand/20" : ""}`}
+                    >
+                      {done && <Check aria-hidden className="h-3.5 w-3.5" />}
+                    </span>
                     <span className={done ? "font-semibold" : "text-muted"}>{s.label}</span>
-                    {reached.get(s.status) && <span className="ml-auto text-xs text-muted">{formatWhen(reached.get(s.status))}</span>}
+                    {now && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">Now</span>}
+                    {reached.get(s.status) && <span className="num ml-auto text-xs text-muted">{formatWhen(reached.get(s.status))}</span>}
                   </li>
                 );
               })}
@@ -172,23 +180,27 @@ export function TrackOrderView() {
             </p>
           )}
           {order.status !== "cancelled" && order.status !== "delivered" && (order.pickupToken || order.handoverCode) && (
-            <div className="mt-3 flex flex-wrap gap-4 text-sm">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {order.pickupToken && (
-                <p>
-                  Token <span className="text-lg font-bold">#{order.pickupToken}</span>
-                </p>
+                <div className="rounded-xl border border-border bg-surface-2 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Pickup token</p>
+                  <p className="num mt-1 font-display text-3xl font-extrabold text-navy dark:text-text">#{order.pickupToken}</p>
+                </div>
               )}
               {order.fulfillment === "delivery" && order.handoverCode && (
-                <p>
-                  Handover code <span className="text-lg font-bold tracking-widest">{order.handoverCode}</span>
-                  <span className="block text-xs text-muted">Tell it to your rider at drop-off, not before.</span>
-                </p>
+                <div className="rounded-xl bg-navy p-4 text-on-navy">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-white/70">
+                    <KeyRound aria-hidden className="h-3.5 w-3.5 text-[#8fe3a8]" /> Handover code
+                  </p>
+                  <p className="num mt-1 font-display text-3xl font-extrabold tracking-[0.3em] text-white">{order.handoverCode}</p>
+                  <p className="mt-1 text-xs text-white/65">Tell it to your rider at drop-off, not before.</p>
+                </div>
               )}
             </div>
           )}
           {order.courierName && order.fulfillment === "delivery" && (
-            <p className="mt-3 text-sm">
-              Rider · <span className="font-semibold">{order.courierName}</span>
+            <p className="mt-3 flex items-center gap-2 text-sm">
+              <Bike aria-hidden className="h-4 w-4 text-brand" /> Rider · <span className="font-semibold">{order.courierName}</span>
             </p>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
@@ -206,25 +218,23 @@ export function TrackOrderView() {
             {order.status === "delivered" && !order.reviewed && (
               <Link href={`/customer/profile?order=${order.id}`} className={buttonClass({ size: "sm" })}>Rate this meal</Link>
             )}
-            <Link href="/customer/orders" className={buttonClass({ variant: "soft", size: "sm" })}>All orders</Link>
+            <Link href="/customer/orders" className={buttonClass({ variant: "outline", size: "sm" })}>All orders</Link>
           </div>
           {error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{error}</p>}
           {message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{message}</p>}
-        </Card>
+        </Panel>
         {order.fulfillment === "delivery" && trackingAvailable() ? (
-          <Card>
-            <h2 className="text-lg font-bold">Live delivery</h2>
-            <p className="mb-3 mt-1 text-sm text-muted">{order.destination}</p>
+          <Panel title="Live delivery" description={order.destination} icon={Radio}>
             <CustomerLiveTracking order={order} />
-          </Card>
+          </Panel>
         ) : (
-          <Card>
-            <h2 className="text-lg font-bold">{order.fulfillment === "delivery" ? "Campus drop-off" : "Campus pickup"}</h2>
-            <p className="mb-3 mt-1 text-sm text-muted">
-              {order.fulfillment === "delivery" ? order.destination : `${order.vendorName} counter`}
-            </p>
+          <Panel
+            title={order.fulfillment === "delivery" ? "Campus drop-off" : "Campus pickup"}
+            description={order.fulfillment === "delivery" ? order.destination : `${order.vendorName} counter`}
+            icon={MapPin}
+          >
             <CampusOrderMap order={order} />
-          </Card>
+          </Panel>
         )}
       </div>
     </div>

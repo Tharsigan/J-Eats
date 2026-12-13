@@ -1,5 +1,6 @@
 "use client";
 
+import { PageIntro } from "@/components/layout/PageIntro";
 import { EventImage } from "@/components/events/EventImage";
 import { EventStatusBadge } from "@/components/events/EventStatusBadge";
 import { ImageLightbox, Modal } from "@/components/events/Modal";
@@ -60,13 +61,11 @@ export default function AdminEventsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs text-muted">Admin / Events Approval</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight">Events Approval</h1>
-        <p className="mt-1 text-sm text-muted">
-          Student stall and movie registrations. Approved events appear on Campus Events; the student is emailed every decision.
-        </p>
-      </div>
+      <PageIntro
+        crumb="Admin / Events Approval"
+        title="Events Approval"
+        subtitle="Student stall and movie registrations. Approved events appear on Campus Events; the student is emailed every decision."
+      />
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Status">
         {TABS.map((t) => {

@@ -5,6 +5,7 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { CircleX, Percent, Receipt, ShoppingBag } from "lucide-react";
 import { getPlatformStats } from "@/lib/api/admin";
 import {
   downloadCsv,
@@ -97,10 +98,10 @@ export default function AnalyticsPage() {
       {a && (
         <>
           <div className="grid gap-4 md:grid-cols-4">
-            <StatCard label="Order value" value={formatRs(a.totals.revenue)} hint={`${a.totals.orders} orders · ${a.totals.delivered} delivered`} />
-            <StatCard label="Commission charged" value={formatRs(a.totals.commission)} hint={`Food sales ${formatRs(a.totals.foodSales)}`} />
-            <StatCard label="Average order" value={formatRs(a.totals.averageOrder)} hint={`Discounts ${formatRs(a.totals.discounts)}`} />
-            <StatCard label="Cancelled" value={pct(a.totals.cancellationRate)} hint={`${a.totals.cancelled} orders`} />
+            <StatCard icon={ShoppingBag} tone="brand" label="Order value" value={formatRs(a.totals.revenue)} hint={`${a.totals.orders} orders · ${a.totals.delivered} delivered`} />
+            <StatCard icon={Percent} tone="info" label="Commission charged" value={formatRs(a.totals.commission)} hint={`Food sales ${formatRs(a.totals.foodSales)}`} />
+            <StatCard icon={Receipt} label="Average order" value={formatRs(a.totals.averageOrder)} hint={`Discounts ${formatRs(a.totals.discounts)}`} />
+            <StatCard icon={CircleX} tone="danger" label="Cancelled" value={pct(a.totals.cancellationRate)} hint={`${a.totals.cancelled} orders`} />
           </div>
           <Card>
             <p className="mb-6 text-sm text-muted">Revenue by day · {trend.length} days</p>

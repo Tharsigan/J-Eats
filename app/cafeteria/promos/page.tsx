@@ -2,7 +2,7 @@
 
 import { PromoCodes } from "@/components/finance/PromoCodes";
 import { PageIntro } from "@/components/layout/PageIntro";
-import { Card } from "@/components/ui/Card";
+import { ApiRequired } from "@/components/ui/Panel";
 import { isLive } from "@/lib/api/client";
 
 /** A cafeteria's own promo codes (11 Dec 2026): it creates them and pays for the discounts. */
@@ -17,7 +17,7 @@ export default function CafeteriaPromosPage() {
       {isLive("cafeteria") ? (
         <PromoCodes scope="cafeteria" />
       ) : (
-        <Card className="text-sm text-muted">Promo codes need the J Eats API (the browser demo has no ledger).</Card>
+        <ApiRequired>Promo codes need the J Eats API (the browser demo has no ledger).</ApiRequired>
       )}
     </div>
   );

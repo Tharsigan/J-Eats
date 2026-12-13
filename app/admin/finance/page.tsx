@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { HandCoins, History, Landmark, Scale, ShieldCheck, ShoppingBag, Store } from "lucide-react";
+import { ApiRequired, Panel, PillTabs } from "@/components/ui/Panel";
 import {
   approvePayout,
   getFinanceSummary,
@@ -51,27 +53,22 @@ function Summary() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        {RANGES.map((r) => (
-          <Button key={r.id} size="sm" variant={range === r.id ? "soft" : "outline"} onClick={() => setRange(r.id)}>
-            {r.label}
-          </Button>
-        ))}
-      </div>
+      <PillTabs label="Period" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.id, label: r.label }))} />
       {error && <Card className="note-danger text-sm">{error}</Card>}
       {s && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Food sales" value={formatRs(s.sales.total)} hint={`${s.sales.deliveredOrders} delivered order${s.sales.deliveredOrders === 1 ? "" : "s"} · cash ${formatRs(s.sales.cash)}`} />
-            <StatCard
+            <StatCard icon={ShoppingBag} tone="brand" label="Food sales" value={formatRs(s.sales.total)} hint={`${s.sales.deliveredOrders} delivered order${s.sales.deliveredOrders === 1 ? "" : "s"} · cash ${formatRs(s.sales.cash)}`} />
+            <StatCard icon={Landmark} tone="navy"
               label="J Eats revenue"
               value={formatRs(s.platformRevenue)}
               hint={s.commissionEnabled ? `Commission ${formatRs(s.commission)}` : `No commission is charged · net after riders and discounts ${formatRs(s.platformNet)}`}
             />
-            <StatCard label="Owed to cafeterias" value={formatRs(s.balances.owedToCafeterias)} hint={`Settled in range ${formatRs(s.settlements)}`} />
-            <StatCard label="Rider payouts waiting" value={formatRs(s.pending.payoutAmount)} hint={`${s.pending.payoutRequests} request${s.pending.payoutRequests === 1 ? "" : "s"}`} />
+            <StatCard icon={Store} tone="info" label="Owed to cafeterias" value={formatRs(s.balances.owedToCafeterias)} hint={`Settled in range ${formatRs(s.settlements)}`} />
+            <StatCard icon={HandCoins} tone="warn" label="Rider payouts waiting" value={formatRs(s.pending.payoutAmount)} hint={`${s.pending.payoutRequests} request${s.pending.payoutRequests === 1 ? "" : "s"}`} />
           </div>
-          <Card className="grid gap-2 text-sm sm:grid-cols-3">
+          <Panel title="Money breakdown" description="Every figure comes straight from the money ledger" icon={Scale}>
+          <div className="grid gap-x-8 gap-y-2.5 text-sm sm:grid-cols-2 xl:grid-cols-3">
             <p className="flex justify-between gap-2"><span className="text-muted">Discounts J Eats funded (older orders)</span><span>{formatRs(s.discounts)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Discounts cafeterias gave</span><span>{formatRs(s.cafeteriaDiscounts ?? 0)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Rider fees paid in cash (not J Eats money)</span><span>{formatRs(s.riderFeesCash ?? 0)}</span></p>
@@ -84,19 +81,20 @@ function Summary() {
             <p className="flex justify-between gap-2"><span className="text-muted">Customer wallets hold</span><span>{formatRs(s.balances.customerWallets)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Rider wallets hold</span><span>{formatRs(s.balances.riderWallets)}</span></p>
             <p className="flex justify-between gap-2"><span className="text-muted">Cafeterias owe (cash commission)</span><span>{formatRs(s.balances.owedByCafeterias)}</span></p>
-          </Card>
+          </div>
+          </Panel>
         </>
       )}
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-bold">Ledger check</h2>
-            <p className="text-sm text-muted">Checks every wallet, cafeteria, stall and platform balance against the money ledger.</p>
-          </div>
-          <Button size="sm" variant="soft" disabled={action.busy === "check"} onClick={() => void action.run("check", reconcileLedger).then((r) => r && setCheck(r))}>
+      <Panel
+        title="Ledger check"
+        description="Checks every wallet, cafeteria, stall and platform balance against the money ledger."
+        icon={ShieldCheck}
+        actions={
+          <Button size="sm" variant="outline" disabled={action.busy === "check"} onClick={() => void action.run("check", reconcileLedger).then((r) => r && setCheck(r))}>
             {action.busy === "check" ? "Checking…" : "Run check"}
           </Button>
-        </div>
+        }
+      >
         {!check && s && (
           <p className="mt-2 text-sm">
             Last summary: {s.reconciliation.checked} balances checked ·{" "}
@@ -118,7 +116,7 @@ function Summary() {
           </div>
         )}
         <Notes error={action.error} />
-      </Card>
+      </Panel>
     </>
   );
 }
@@ -184,15 +182,18 @@ function Payouts() {
   const decided = (all ?? []).filter((p) => p.status !== "pending");
 
   return (
-    <Card id="payouts">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">Rider payout requests</h2>
+    <Panel
+      id="payouts"
+      title="Rider payout requests"
+      description="Make the bank transfer first, then approve. The amount leaves the rider's wallet when you approve."
+      icon={HandCoins}
+      actions={
         <Button size="sm" variant="outline" onClick={() => setShowAll((v) => !v)}>
-          {showAll ? "Hide history" : "Show history"}
+          <History aria-hidden className="h-4 w-4" /> {showAll ? "Hide history" : "Show history"}
         </Button>
-      </div>
-      <p className="mt-1 text-sm text-muted">Make the bank transfer first, then approve. The amount leaves the rider&apos;s wallet when you approve.</p>
-      <div className="mt-2">
+      }
+    >
+      <div>
         {pending?.length === 0 && <p className="text-sm text-muted">No payout requests waiting.</p>}
         {pending?.map((p) => <PayoutRow key={p.id} p={p} />)}
       </div>
@@ -212,7 +213,7 @@ function Payouts() {
           ))}
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -311,14 +312,16 @@ function Cafeterias() {
   const { data: settlements } = useApi(listSettlements);
   return (
     <>
-      <Card className="overflow-x-auto p-0" id="cafeterias">
-        <div className="px-4 pt-4">
-          <h2 className="font-bold">Cafeteria balances and commission</h2>
-          <p className="text-sm text-muted">A commission change applies to orders placed from now on. Record a payment after you pay a cafeteria.</p>
-        </div>
-        <div className="-mx-1 overflow-x-auto px-1">
-        <table className="mt-3 w-full text-left text-sm">
-          <thead className="bg-bg text-muted">
+      <Panel
+        id="cafeterias"
+        title="Cafeteria balances and commission"
+        description="A commission change applies to orders placed from now on. Record a payment after you pay a cafeteria."
+        icon={Store}
+        flush
+      >
+        <div>
+        <table className="table-flush w-full min-w-[860px] text-left text-sm">
+          <thead>
             <tr>
               <th className="px-4 py-3 font-medium">Cafeteria</th>
               <th className="font-medium">Orders</th>
@@ -337,10 +340,9 @@ function Cafeterias() {
           </tbody>
         </table>
         </div>
-      </Card>
-      <Card>
-        <h2 className="font-bold">Payments to cafeterias</h2>
-        {settlements?.length === 0 && <p className="mt-2 text-sm text-muted">No payments recorded yet.</p>}
+      </Panel>
+      <Panel title="Payments to cafeterias" icon={Landmark}>
+        {settlements?.length === 0 && <p className="text-sm text-muted">No payments recorded yet.</p>}
         <div className="mt-2 space-y-1 text-sm">
           {(settlements ?? []).slice(0, 50).map((s) => (
             <p key={s.id} className="flex flex-wrap justify-between gap-2">
@@ -352,7 +354,7 @@ function Cafeterias() {
             </p>
           ))}
         </div>
-      </Card>
+      </Panel>
     </>
   );
 }
@@ -364,7 +366,7 @@ function Promos() {
 
 export default function FinancePage() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageIntro
         crumb="Admin / Finance"
         title="Who is owed what."
@@ -378,10 +380,10 @@ export default function FinancePage() {
           <Promos />
         </>
       ) : (
-        <Card className="text-sm text-muted">
+        <ApiRequired>
           Finance reads the money ledger in MariaDB, so it needs the J Eats API. Run the Flask server and set
           NEXT_PUBLIC_USE_MOCKS=false in .env.local.
-        </Card>
+        </ApiRequired>
       )}
     </div>
   );

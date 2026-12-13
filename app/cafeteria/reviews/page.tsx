@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
+import { MessageSquare, Star, TriangleAlert } from "lucide-react";
 import { getVendorStats, listMyMenu } from "@/lib/api/cafeteria";
 import { listReviews } from "@/lib/api/menu";
 import { useApi } from "@/lib/hooks/useApi";
@@ -46,13 +47,13 @@ export default function CafeteriaReviewsPage() {
     <div className="space-y-6">
       <PageIntro crumb="Cafeteria / Reviews" title="What customers say." subtitle="Reviews of your food, newest first. Low ratings are worth a look." />
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label="Average food rating" value={mine.length ? `${avg.toFixed(1)} / 5` : "—"} hint={`${mine.length} reviews`} />
-        <StatCard
+        <StatCard icon={Star} tone="warn" label="Average food rating" value={mine.length ? `${avg.toFixed(1)} / 5` : "—"} hint={`${mine.length} reviews`} />
+        <StatCard icon={MessageSquare} tone="info"
           label="Cleanliness"
           value={stats?.cleanlinessRating ? `${stats.cleanlinessRating} / 5` : "—"}
           hint={`${stats?.cleanlinessCount ?? 0} ratings after orders`}
         />
-        <StatCard label="Needs attention" value={String(mine.filter((r) => r.rating <= 3).length)} hint="Reviews of 3 stars or fewer" />
+        <StatCard icon={TriangleAlert} tone="danger" label="Needs attention" value={String(mine.filter((r) => r.rating <= 3).length)} hint="Reviews of 3 stars or fewer" />
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-3">

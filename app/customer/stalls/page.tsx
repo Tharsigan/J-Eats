@@ -54,7 +54,7 @@ export default function CampusEventsPage() {
             <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#8fe3a8]">
               <Sparkles className="h-3.5 w-3.5" /> J Eats · Campus life
             </p>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Campus Events</h1>
+            <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Campus Events</h1>
             <p className="mt-2 max-w-md text-sm text-white/75 sm:text-base">Discover what&apos;s happening around your campus.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

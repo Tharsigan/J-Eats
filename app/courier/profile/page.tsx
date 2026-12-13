@@ -4,7 +4,8 @@ import { NotificationPreferencesCard } from "@/components/layout/NotificationPre
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Panel } from "@/components/ui/Panel";
+import { Bike, LockKeyhole, Star, UserRound, Wallet } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
 import { changePassword, updateProfile } from "@/lib/api/auth";
 import { getRiderStats } from "@/lib/api/courier";
@@ -55,22 +56,34 @@ export default function CourierProfilePage() {
       <PageIntro crumb="Rider / Profile" title="Your rider profile." subtitle="Your details, the mobile customers and J Eats support reach you on, and your account security." />
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard
+          icon={Star}
+          tone="warn"
           label="Delivery rating"
           value={stats?.deliveryRating ? `${stats.deliveryRating} / 5` : "—"}
           hint={`${stats?.deliveryRatingCount ?? 0} customer ratings`}
         />
-        <StatCard label="This week" value={formatRs(stats?.week ?? 0)} hint={`${stats?.weekCount ?? 0} completed deliveries`} />
-        <StatCard label="Recent deliveries" value={String(delivered)} hint="Delivered runs in your recent history" />
+        <StatCard icon={Wallet} tone="brand" label="This week" value={formatRs(stats?.week ?? 0)} hint={`${stats?.weekCount ?? 0} completed deliveries`} />
+        <StatCard icon={Bike} tone="info" label="Recent deliveries" value={String(delivered)} hint="Delivered runs in your recent history" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xl font-semibold">{mounted ? user?.name : ""}</p>
-            <Badge tone="soft">Approved rider</Badge>
+        <Panel title="Account details" icon={UserRound}>
+          <div className="mb-5 flex items-center gap-4 rounded-xl bg-surface-2 p-4">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-navy font-display text-lg font-bold text-on-navy">
+              {(mounted ? user?.name ?? "" : "").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "R"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate font-display text-lg font-bold">{mounted ? user?.name : ""}</p>
+                <Badge tone="soft" dot>Approved rider</Badge>
+              </div>
+              <p className="truncate text-sm text-muted">{mounted ? user?.email : ""}</p>
+              <p className="text-xs text-muted">
+                {mounted && user?.campusId ? `Campus ID ${user.campusId}` : ""}
+                {mounted && user?.campusId && user?.idNumber ? " · " : ""}
+                {mounted && user?.idNumber ? `NIC / Student ID ${user.idNumber}` : ""}
+              </p>
+            </div>
           </div>
-          <p className="text-sm text-muted">{mounted ? user?.email : ""}</p>
-          {mounted && user?.campusId && <p className="text-sm text-muted">Campus ID {user.campusId}</p>}
-          {mounted && user?.idNumber && <p className="text-sm text-muted">NIC / Student ID {user.idNumber}</p>}
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -93,10 +106,10 @@ export default function CourierProfilePage() {
               {profile.busy === "save" ? "Saving…" : "Save profile"}
             </Button>
           </form>
-          {profile.message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{profile.message}</p>}
-          {profile.error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{profile.error}</p>}
-        </Card>
-        <Card>
+          {profile.message && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{profile.message}</p>}
+          {profile.error && <p className="note-danger mt-3 rounded-xl px-3 py-2 text-sm">{profile.error}</p>}
+        </Panel>
+        <Panel title="Change password" description="Changing it signs you out on your other devices." icon={LockKeyhole}>
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -104,7 +117,6 @@ export default function CourierProfilePage() {
               void savePassword();
             }}
           >
-            <p className="font-semibold">Change password</p>
             <label className="block text-sm font-semibold">
               Current password
               <input className="field mt-1" type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
@@ -122,13 +134,13 @@ export default function CourierProfilePage() {
                 onChange={(e) => setNewPassword(e.target.value)}
               />
             </label>
-            <Button size="sm" variant="soft" type="submit" disabled={password.busy === "password"}>
+            <Button size="sm" variant="outline" type="submit" disabled={password.busy === "password"}>
               {password.busy === "password" ? "Saving…" : "Change password"}
             </Button>
             {password.message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{password.message}</p>}
             {password.error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{password.error}</p>}
           </form>
-        </Card>
+        </Panel>
       </div>
       <NotificationPreferencesCard />
     </div>
