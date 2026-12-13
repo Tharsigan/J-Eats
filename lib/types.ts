@@ -21,6 +21,8 @@ export type User = {
   vendorId?: string;
   status?: "active" | "suspended";
   phone?: string;
+  /** Profile picture: "/media/avatars/<file>" from the Flask API, or a data URL in the browser demo. */
+  avatarUrl?: string;
 };
 
 export type VerificationDocument = {

@@ -316,6 +316,8 @@ PROTECTED = [
     # Any signed-in user.
     ("GET", "/api/auth/me", None),
     ("PATCH", "/api/auth/me", None),
+    ("PUT", "/api/auth/me/avatar", None),
+    ("DELETE", "/api/auth/me/avatar", None),
     ("POST", "/api/auth/change-password", None),
     ("GET", "/api/admin/settings", None),
     ("GET", "/api/notifications", None),
@@ -398,7 +400,7 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("GET", "/health"), ("GET", "/health/db"), ("GET", "/health/live"), ("GET", "/locations"), ("GET", "/menu"),
         ("GET", "/menu/<p>"), ("GET", "/menu/<p>/related"), ("GET", "/menu/<p>/reviews"), ("GET", "/reviews"),
         ("GET", "/vendors"), ("GET", "/vendors/<p>"), ("GET", "/vendors/<p>/queue"), ("GET", "/slots"), ("GET", "/favourites"),
-        ("GET", "/stalls"), ("GET", "/dietary-tags"), ("GET", "/ai/status"), ("GET", "/media/menu/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
+        ("GET", "/stalls"), ("GET", "/dietary-tags"), ("GET", "/ai/status"), ("GET", "/media/menu/<p>"), ("GET", "/media/avatars/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
         ("POST", "/auth/forgot-password"), ("POST", "/auth/register"),
         ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),
         ("POST", "/payments/payhere/notify"),  # PayHere's server calls it; checked by its md5sig

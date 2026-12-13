@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfilePhotoField } from "@/components/layout/ProfilePhotoField";
 import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
@@ -67,11 +68,8 @@ export default function CourierProfilePage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Account details" icon={UserRound}>
-          <div className="mb-5 flex items-center gap-4 rounded-xl bg-surface-2 p-4">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-navy font-display text-lg font-bold text-on-navy">
-              {(mounted ? user?.name ?? "" : "").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "R"}
-            </span>
-            <div className="min-w-0 flex-1">
+          <ProfilePhotoField fallback="R" className="mb-5 rounded-xl bg-surface-2 p-4">
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="truncate font-display text-lg font-bold">{mounted ? user?.name : ""}</p>
                 <Badge tone="soft" dot>Approved rider</Badge>
@@ -83,7 +81,7 @@ export default function CourierProfilePage() {
                 {mounted && user?.idNumber ? `NIC / Student ID ${user.idNumber}` : ""}
               </p>
             </div>
-          </div>
+          </ProfilePhotoField>
           <form
             className="space-y-3"
             onSubmit={(e) => {

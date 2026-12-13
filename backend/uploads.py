@@ -257,3 +257,53 @@ def event_image_path(rel: str) -> Path:
     if _root() not in path.parents:
         raise UploadError("Unknown image.")
     return path
+
+
+# ---------------------------------------------------------------- profile pictures
+AVATAR_SUBDIR = "avatars"
+AVATAR_NAME = re.compile(r"^[0-9a-f]{32}\.(png|jpg|webp)$")
+AVATAR_MAX_BYTES = 300 * 1024  # the browser crops and shrinks it to a 320px square JPEG first
+
+
+def save_avatar(image: str | None) -> str:
+    """Check a data:image/... profile picture, save it and return "/media/avatars/<file>"."""
+    import base64
+    import binascii
+
+    value = (image or "").strip()
+    if not value.startswith("data:image/") or ";base64," not in value:
+        raise UploadError("Upload your photo as a JPG, PNG or WebP image.")
+    try:
+        data = base64.b64decode(value.split(";base64,", 1)[1], validate=True)
+    except (binascii.Error, ValueError):
+        raise UploadError("That photo could not be read. Try another file.")
+    if len(data) > AVATAR_MAX_BYTES:
+        raise UploadError("That photo is too large. Choose a smaller image.")
+    ext = _detect(data)
+    if ext not in ("png", "jpg", "webp"):
+        raise UploadError("Upload your photo as a JPG, PNG or WebP image.")
+    folder = _root() / AVATAR_SUBDIR
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"{uuid.uuid4().hex}.{ext}"
+    with open(folder / name, "xb") as fh:
+        fh.write(data)
+    return f"/media/avatars/{name}"
+
+
+def avatar_path(name: str) -> Path:
+    if not AVATAR_NAME.match(name or ""):
+        raise UploadError("Unknown photo.")
+    path = (_root() / AVATAR_SUBDIR / name).resolve()
+    if _root() not in path.parents:
+        raise UploadError("Unknown photo.")
+    return path
+
+
+def remove_avatar(url: str | None) -> None:
+    """Delete a saved profile picture file; anything else is ignored."""
+    if not url or not url.startswith("/media/avatars/"):
+        return
+    try:
+        avatar_path(url.rsplit("/", 1)[-1]).unlink(missing_ok=True)
+    except (OSError, UploadError):
+        pass

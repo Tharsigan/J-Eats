@@ -303,6 +303,26 @@ export async function updateProfile(patch: Partial<Pick<User, "name" | "phone">>
   return apiFetch("/auth/me", { method: "PATCH", body: JSON.stringify(patch) });
 }
 
+/** Set (data URL from imageFileToSquareDataUrl) or remove (null) the signed-in account's profile picture. */
+export async function updateAvatar(image: string | null): Promise<User> {
+  if (!isLive("auth")) {
+    await delay(150);
+    const session = currentSession();
+    if (!session) throw new ApiError(401, "Please sign in again.");
+    if (image && !image.startsWith("data:image/")) throw new ApiError(400, "Upload your photo as a JPG, PNG or WebP image.");
+    return writeDb((db) => {
+      const user = db.users.find((u) => u.id === session.userId);
+      if (!user) throw new ApiError(404, "Account not found.");
+      if (image) user.avatarUrl = image;
+      else delete user.avatarUrl;
+      return strip(user);
+    });
+  }
+  return image
+    ? apiFetch("/auth/me/avatar", { method: "PUT", body: JSON.stringify({ image }) })
+    : apiFetch("/auth/me/avatar", { method: "DELETE" });
+}
+
 export async function logoutRemote() {
   if (!isLive("auth")) {
     await delay(80);

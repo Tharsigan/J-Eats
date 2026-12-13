@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfilePhotoField } from "@/components/layout/ProfilePhotoField";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -157,13 +158,6 @@ export function ProfileView() {
 
   const delivered = (orders ?? []).filter((o) => o.status === "delivered").length;
 
-  const initials = (mounted ? (user?.name ?? "") : "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
-
   return (
     <div>
       <PageIntro
@@ -175,19 +169,14 @@ export function ProfileView() {
         <div className="space-y-5">
           <Panel title="Account details" icon={UserRound}>
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4">
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-brand text-lg font-bold text-white">
-                  {initials || <UserRound className="h-6 w-6" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xl font-semibold">{mounted ? user?.name : ""}</p>
-                    <Badge tone="soft">{mounted && user?.customerSubRole ? SUB_ROLE[user.customerSubRole] : "Customer"}</Badge>
-                  </div>
-                  <p className="truncate text-sm text-muted">{mounted ? user?.email : ""}</p>
-                  <p className="text-sm text-muted">Campus ID {mounted ? user?.campusId : ""}</p>
+              <ProfilePhotoField fallback={<UserRound className="h-6 w-6" />} avatarClassName="bg-brand text-white">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xl font-semibold">{mounted ? user?.name : ""}</p>
+                  <Badge tone="soft">{mounted && user?.customerSubRole ? SUB_ROLE[user.customerSubRole] : "Customer"}</Badge>
                 </div>
-              </div>
+                <p className="truncate text-sm text-muted">{mounted ? user?.email : ""}</p>
+                <p className="text-sm text-muted">Campus ID {mounted ? user?.campusId : ""}</p>
+              </ProfilePhotoField>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-surface-2 px-2 py-3">
                   <Wallet className="mx-auto h-4 w-4 text-muted" />
