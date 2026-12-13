@@ -3,33 +3,32 @@
 import { TrackingMap } from "./TrackingMap";
 import { buttonClass } from "@/components/ui/Button";
 import { useApi } from "@/lib/hooks/useApi";
-import { getCampusGeo, trackingAvailable, vendorPickupPoint } from "@/lib/api/tracking";
+import { getCampusGeo, trackingAvailable, vendorMapPoint } from "@/lib/api/tracking";
 import type { Order } from "@/lib/types";
 import Link from "next/link";
 
 /**
  * The campus map on the tracking page when there is no rider to follow: pickup orders, and
  * delivery orders in the browser demo. It is the same MapLibre campus map as live delivery
- * tracking, with the canteen and drop-off pins only where their positions are verified.
+ * tracking. The canteen pin is its point in the database, else its spot on the university campus map.
  */
 export function CampusOrderMap({ order }: { order: Order }) {
   const { data: geo, error } = useApi(getCampusGeo, [], 300_000);
   const delivery = order.fulfillment === "delivery";
-  const pickup = vendorPickupPoint(geo, order.vendorId);
+  const pickup = vendorMapPoint(geo, order.vendorId);
   const dropoff = delivery && order.dropoff ? { lat: order.dropoff.lat, lng: order.dropoff.lng, name: order.destination } : null;
-  const focus = !delivery && pickup ? pickup : null;
 
   return (
     <div className="space-y-3">
       {error ? (
         <p className="grid h-72 place-items-center rounded-2xl bg-surface-2 p-4 text-center text-sm text-muted">{error}</p>
       ) : (
-        <TrackingMap className="h-72" geo={geo} pickup={pickup} dropoff={dropoff} focus={focus} />
+        <TrackingMap className="h-72" geo={geo} pickup={pickup} dropoff={dropoff} follow={delivery ? "all" : "pickup"} focusVendorId={order.vendorId} />
       )}
       {geo && (
         <ul className="space-y-1 text-xs text-muted">
           {pickup ? (
-            <li>🍽 {order.vendorName} counter</li>
+            <li>{order.vendorName} counter</li>
           ) : (
             !delivery && <li>{order.vendorName}&apos;s spot on the map isn&apos;t verified yet, so it has no pin.</li>
           )}

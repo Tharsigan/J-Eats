@@ -3,6 +3,8 @@
 import { LocationPicker, type PickedLocation } from "./LocationPicker";
 import { OrderChat } from "./OrderChat";
 import { TrackingMap } from "./TrackingMap";
+import { TripSteps } from "./TripSteps";
+import { legTarget } from "@/lib/tracking/mapModel";
 import { Button } from "@/components/ui/Button";
 import {
   changeDropoff,
@@ -60,6 +62,10 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
   const canChangeDrop = BEFORE_PICKUP.includes(order.status);
   const [editingDrop, setEditingDrop] = useState(false);
   const [newDrop, setNewDrop] = useState<PickedLocation | null>(null);
+  const pickedUp = !!v?.pickedUpAt || order.status === "out_for_delivery" || order.status === "delivered";
+  const leg = legTarget(v?.stage, pickedUp);
+  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : null;
+  const dropoff = v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng, name: v.dropoff.name ?? order.destination } : null;
 
   async function call() {
     const c = await run("call", () => getRiderContact(order.id));
@@ -83,19 +89,24 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
 
   return (
     <div className="space-y-3">
+      <TripSteps orderStatus={order.status} stage={v?.stage} hasRider={!!v?.rider} pickedUp={pickedUp} />
       <p className={`${banner.tone === "ok" ? "note-ok" : banner.tone === "warn" ? "note-warn" : "bg-surface-2"} rounded-xl px-3 py-2 text-sm`} role="status">
         {banner.text}
         {live.connection === "polling" && <span className="ml-1 text-xs opacity-70">(reconnecting)</span>}
       </p>
       <TrackingMap
-        className="h-72"
+        className="h-80 sm:h-96"
         geo={geo}
         rider={v?.riderPosition}
-        riderLabel={v?.rider?.initials}
-        pickup={v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : null}
-        dropoff={v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng, name: v.dropoff.name } : null}
+        riderLabel={v?.rider?.name.split(" ")[0] ?? v?.rider?.initials}
+        // Before pickup both pins show, so you see the canteen the rider is heading to and then your spot.
+        pickup={pickedUp ? null : pickup}
+        dropoff={dropoff}
         route={v?.route?.coordinates}
         routeApproximate={v?.route?.approximate}
+        nextRoute={pickedUp ? null : v?.nextRoute?.coordinates}
+        follow={v?.riderPosition ? leg : "all"}
+        focusVendorId={order.vendorId}
       />
       {v && !v.dropoff?.lat && order.status !== "delivered" && (
         <p className="text-xs text-muted">

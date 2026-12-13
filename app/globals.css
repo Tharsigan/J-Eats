@@ -908,3 +908,47 @@ select.auth-input { appearance: none; -webkit-appearance: none; padding-right: 2
 .pill-tab[aria-selected="true"], .pill-tab[aria-pressed="true"], .pill-tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(15, 29, 58, 0.08), 0 4px 10px -6px rgba(15, 29, 58, 0.25); }
 .pill-tab .pill-count { min-width: 1.25rem; height: 1.25rem; padding: 0 0.35rem; border-radius: 999px; background: var(--surface-2); font-size: 0.6875rem; display: inline-grid; place-items: center; }
 .pill-tab[aria-selected="true"] .pill-count, .pill-tab[aria-pressed="true"] .pill-count { background: var(--brand-soft); color: var(--brand); }
+
+/* ---------------------------------------------------------------- live tracking map (TrackingMap.tsx) */
+.jm .maplibregl-ctrl-group { border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgb(0 0 0 / 0.18); }
+.jm[data-theme="dark"] .maplibregl-ctrl-group { background: #1c1f23; }
+.jm[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: #2b2f35; }
+.jm[data-theme="dark"] .maplibregl-ctrl-icon { filter: invert(1) brightness(0.9); }
+.jm[data-theme="dark"] .maplibregl-ctrl-attrib { background: rgb(12 13 15 / 0.7); color: #8b9097; }
+.jm[data-theme="dark"] .maplibregl-ctrl-attrib a { color: #a7acb3; }
+.jm-label {
+  pointer-events: none; display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.1; color: var(--jm-label);
+  text-shadow: 0 0 2px var(--jm-halo), 0 0 3px var(--jm-halo), 0 0 5px var(--jm-halo);
+}
+.jm-label-canteen { font-weight: 650; font-size: 11px; }
+.jm-label-hostel { font-style: italic; opacity: 0.85; }
+.jm-label-dot { width: 9px; height: 9px; border-radius: 9999px; background: #f59e0b; box-shadow: 0 0 0 2px var(--jm-halo); flex: none; }
+.jm-pin { display: flex; flex-direction: column; align-items: center; gap: 4px; filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.28)); }
+.jm-pin-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 2.5px solid #fff; }
+.jm-pickup { border-radius: 9px; background: #111; color: #fff; }
+.jm-dropoff { border-radius: 9999px; background: #111; }
+.jm-square { width: 9px; height: 9px; background: #fff; border-radius: 1px; }
+.jm[data-theme="dark"] .jm-pin-icon { border-color: #0c0d0f; background: #f4f4f2; color: #111; }
+.jm[data-theme="dark"] .jm-square { background: #111; }
+.jm-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; border-radius: 8px; background: #fff; color: #111; padding: 4px 8px; font-size: 11.5px; font-weight: 650;
+}
+.jm[data-theme="dark"] .jm-chip { background: #1c1f23; color: #f4f4f2; }
+.jm-chip-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.55; }
+.jm-rider { position: relative; display: grid; place-items: center; width: 40px; height: 40px; }
+.jm-puck {
+  position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9999px;
+  background: #1f6feb; color: #fff; border: 3px solid #fff; box-shadow: 0 3px 10px rgb(0 0 0 / 0.35);
+}
+.jm-arrow { display: grid; place-items: center; transition: transform 0.6s ease; }
+.jm-pulse { position: absolute; inset: 0; border-radius: 9999px; background: rgb(31 111 235 / 0.28); animation: jm-pulse 2s ease-out infinite; }
+.jm-rider-label {
+  position: absolute; top: 38px; white-space: nowrap; border-radius: 6px; background: #1f6feb; color: #fff;
+  padding: 1px 6px; font-size: 10px; font-weight: 700;
+}
+.jm-me { width: 16px; height: 16px; border-radius: 9999px; background: #0ea5e9; border: 3px solid #fff; box-shadow: 0 0 0 6px rgb(14 165 233 / 0.25); }
+@keyframes jm-pulse { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .jm-pulse { animation: none; } .jm-arrow { transition: none; } }
+.jm-rider-wrap[data-heading="none"] .jm-puck::after { content: ""; position: absolute; width: 8px; height: 8px; border-radius: 9999px; background: #fff; }

@@ -2,6 +2,8 @@
 
 import { OrderChat } from "./OrderChat";
 import { TrackingMap } from "./TrackingMap";
+import { TripSteps } from "./TripSteps";
+import { legTarget } from "@/lib/tracking/mapModel";
 import { Button } from "@/components/ui/Button";
 import {
   getCampusGeo,
@@ -29,7 +31,19 @@ const VEHICLES = [
  * arrival buttons, release before pickup, and the chat with the customer.
  * Sharing is optional (decision D-1): the delivery works the same without it.
  */
-export function RiderLiveSharing({ jobId, orderId, picked, onReleased }: { jobId: string; orderId: string; picked: boolean; onReleased: () => void }) {
+export function RiderLiveSharing({
+  jobId,
+  orderId,
+  picked,
+  onReleased,
+  vendorId,
+}: {
+  jobId: string;
+  orderId: string;
+  picked: boolean;
+  onReleased: () => void;
+  vendorId?: string;
+}) {
   const { data: geo } = useApi(getCampusGeo, [], 300_000);
   const live = useLiveOrder(orderId, () => getRiderTracking(jobId));
   const v = live.view;
@@ -65,9 +79,31 @@ export function RiderLiveSharing({ jobId, orderId, picked, onReleased }: { jobId
 
   const needsConsent = !sharing && agreed !== consentVersion;
   const stage = v?.stage;
+  // First the canteen, then the customer: the map only shows the stop you're heading to now.
+  const leg = legTarget(stage, picked);
+  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : null;
+  const dropoff = v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng, name: v.dropoff.name } : null;
+  const stop = leg === "pickup" ? v?.pickup?.name : v?.dropoff?.name;
 
   return (
     <div className="space-y-3">
+      {v && (
+        <div className="flex items-center gap-3 rounded-xl bg-neutral-950 px-4 py-3 text-white dark:bg-white dark:text-neutral-950">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/15 text-sm font-bold dark:bg-neutral-950/10">{leg === "pickup" ? "1" : "2"}</span>
+          <span className="min-w-0">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider opacity-60">
+              {leg === "pickup" ? (stage === "at_pickup" ? "At the canteen" : "Pick up from") : stage === "at_dropoff" ? "Arrived at" : "Deliver to"}
+            </span>
+            <span className="block truncate text-base font-bold">{stop ?? (leg === "pickup" ? "the canteen" : "the customer")}</span>
+          </span>
+          {v.remainingM != null && (stage === "to_pickup" || stage === "to_dropoff") ? (
+            <span className="ml-auto shrink-0 text-right text-sm font-bold">
+              {v.remainingM >= 1000 ? `${(v.remainingM / 1000).toFixed(1)} km` : `${Math.round(v.remainingM)} m`}
+            </span>
+          ) : null}
+        </div>
+      )}
+      {v && <TripSteps orderStatus={v.orderStatus} stage={stage} hasRider pickedUp={picked} />}
       {!sharing ? (
         <div className="space-y-2 rounded-xl bg-surface-2 p-3 text-sm">
           <p className="font-semibold">Share your live location for this delivery?</p>
@@ -119,21 +155,26 @@ export function RiderLiveSharing({ jobId, orderId, picked, onReleased }: { jobId
       )}
 
       <TrackingMap
-        className="h-72"
+        className="h-80 sm:h-96"
         geo={geo}
         rider={v?.riderPosition}
         riderLabel="You"
-        pickup={v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng } : null}
-        dropoff={v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng } : null}
+        pickup={picked ? null : pickup}
+        dropoff={dropoff}
         customer={v?.customerShared ?? null}
         route={v?.route?.coordinates}
         routeApproximate={v?.route?.approximate}
+        nextRoute={picked ? null : v?.nextRoute?.coordinates}
+        follow={leg}
+        focusVendorId={vendorId}
       />
       {v && !v.routeAvailable && (
         <p className="text-xs text-muted">
-          {v.pickup?.lat == null || v.dropoff?.lat == null
-            ? "No route yet: this canteen or drop-off has no verified map position. Use the written directions."
-            : "Route appears after your first GPS fix on campus."}
+          {(leg === "pickup" ? v.pickup?.lat : v.dropoff?.lat) == null
+            ? `No route yet: ${leg === "pickup" ? "this canteen" : "this drop-off"} has no map position. Use the written directions.`
+            : sharing
+              ? "Your route appears after your first GPS fix on campus."
+              : "Share your location to get a route from where you are."}
         </p>
       )}
       {v?.dropoff?.note && <p className="text-sm">Customer&apos;s note for the drop-off: <span className="font-semibold">{v.dropoff.note}</span></p>}
