@@ -164,3 +164,31 @@ The remaining risk is in what the automated suite does not reach:
 Before any real use, close the gaps in section 4 of the
 [test plan](test-plan.md) exit criteria, starting with frontend CI checks and
 end-to-end tests of the four role journeys.
+
+---
+
+## 13 December 2026 run (system audit branch)
+
+**Software version:** branch `claude/project-thread-0saqf9`, from `main` at `24ff0ad`.
+**Environment:** Linux container, MariaDB 10.11.14 on 127.0.0.1:3307, Python 3.13.18, Node.js 22.23.5.
+Only results that were actually run are listed.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Baseline backend suite at `24ff0ad` | `cd backend && python -m pytest -q` | 839 passed, 0 failed |
+| Full backend suite on the branch | `cd backend && python -m pytest -q` | 880 passed, 1 failed (10 min 13 s) |
+| The one failure | `test_contract.py::test_every_frontend_call_has_a_flask_route` | A frontend URL written as a template with a ternary could not be parsed by the contract test. The call was rewritten as two plain strings (no behaviour change) |
+| Rerun of the failing file | `python -m pytest -q tests/test_contract.py` | 238 passed |
+| Lint | `npm run lint` | exit 0 |
+| Frontend unit tests | `npm test` | exit 0 |
+| Production build | `npm run build` | exit 0 |
+| Type check (after the build, as in CI) | `npx tsc --noEmit` | exit 0 |
+
+New tests: `test_dispatch.py` (13: nearest rider, decline and expiry hand-over, max offers, stale/offline/busy/far
+riders, one live offer per rider, release, manual assignment, settings, privacy, acceptance rate),
+`test_complaints.py` (6: ownership, refund once with a balanced ledger and reconcile, reject, no complaint refund on
+cancelled orders, messages/notes/evidence, filters and CSV), ETA tests in `test_order_rules.py` and
+`test_live_tracking.py`, the review rules and moderation in `test_menu.py`, and
+`test_advanced_admin_analytics_are_database_backed` in `test_analytics_phase6.py`. Existing tests were changed
+only where a rule became stricter on purpose (a meal review now needs a delivered order); none were removed or
+skipped.

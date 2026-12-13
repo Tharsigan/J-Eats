@@ -93,7 +93,7 @@ export async function getComplaintEvidence(id: string, evidenceId: number): Prom
 
 export async function listAdminComplaints(status: "active" | "all" = "active"): Promise<Complaint[]> {
   if (!isLive("admin")) return [];
-  return apiFetch(`/admin/complaints${status === "active" ? "?status=active" : ""}`);
+  return apiFetch(status === "active" ? "/admin/complaints?status=active" : "/admin/complaints");
 }
 
 export async function investigateComplaint(id: string, note = ""): Promise<Complaint> {

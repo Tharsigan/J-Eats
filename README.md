@@ -14,7 +14,7 @@ accounts, run the money side and read analytics.
 | Frontend | Next.js 16 (React 19, TypeScript, Tailwind CSS 4) |
 | Backend | Python Flask 3.1 REST API (`backend/`) |
 | Database | MariaDB 10.5+ / MySQL (XAMPP works), 40 tables |
-| Payments | Simulated by default; PayHere optional |
+| Payments | Wallet and cafeteria-counter cash; PayHere pending deployment (not operational) |
 | Tests | 490 pytest tests on MariaDB, GitHub Actions CI ([testing docs](docs/testing/README.md)) |
 
 ![Architecture](docs/images/architecture.png)
@@ -26,6 +26,7 @@ accounts, run the money side and read analytics.
 | [Architecture](docs/architecture.md) | System diagram and request flows |
 | [Technical document](docs/technical-document.md) | Stack, database, API, workflows, security, limitations |
 | [Test report](docs/test-report.md) | Test approach, results and key test cases |
+| [System audit, Dec 2026](docs/system-audit-2026-12.md) | Feature audit, what was added, test results, limits and configuration |
 | [Project report](docs/project-report.md) | Academic report: problem, objectives, method, design, results |
 | [Slides](docs/slides/J-Eats-presentation.pptx) | Final presentation |
 | [Joe, the AI assistant](docs/joe-assistant.md) | Setup, how answers are checked, privacy, limits, API, testing |
@@ -53,15 +54,28 @@ listed for today and the next seven days); Joe,
 an AI assistant (Gemini) that answers questions about food, orders, wallet
 and how J-Eats works in English and Tamil (Sinhala in beta).
 
-**Needs configuration:** real card payments (`PAYMENT_GATEWAY=payhere` and
-PayHere merchant details) and real email (an SMTP server). Without them,
-online payments are switched off (customers pay by wallet or cash) and emails
-are printed in the API terminal. The browser demo (mock mode) still shows its
-own labelled demo payments.
+**Needs configuration:** real email (an SMTP server); without it emails are
+printed in the API terminal.
 
-**Not built yet:** actions through Joe (it only reads), a real map with GPS or live rider
-tracking (the campus map is a schematic of pins), location-based rider
-matching, an installable mobile app / PWA, and a live deployment. See
+**Pending deployment: PayHere online payment.** The PayHere code is in the
+repository but is **not ready and not operational**: it needs a public HTTPS
+deployment, a PayHere merchant account and sandbox testing first. Until then
+online payments stay switched off; customers pay from their wallet or in cash
+at the cafeteria payment counter. Riders never collect the food payment (only
+their own delivery fee, under the existing rule). The browser demo (mock mode)
+shows its own labelled demo payments.
+
+**Added in the December 2026 audit:** automatic rider assignment (nearest
+online rider with a fresh GPS fix gets a timed offer, then the next, then the
+open board; admin manual assignment), customer complaints with admin
+investigation and cafeteria-funded complaint refunds to the wallet, verified
+meal reviews with admin moderation, an ETA that follows the rider's live
+position, and analytics against the previous period. See
+[docs/system-audit-2026-12.md](docs/system-audit-2026-12.md).
+
+**Not built yet:** actions through Joe (it only reads), an installable mobile
+app / PWA, PayHere in production, and a live deployment. Automatic assignment
+and complaints work against the real API only, not in the browser demo. See
 [future work](docs/project-report.md#12-future-work).
 
 ## Getting started
