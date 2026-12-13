@@ -54,13 +54,13 @@ const at = (px: number, py: number) => ({
   y: (py - ORIGINAL_WINDOW.y0) / (ORIGINAL_WINDOW.y1 - ORIGINAL_WINDOW.y0),
 });
 
-function canteen(id: string, name: string, vendorId: string, px: number, py: number): CampusPlace {
+function canteen(id: string, name: string, vendorId: string, px: number, py: number, photoFile = id): CampusPlace {
   return {
     id,
     name,
     category: "canteen",
     ...at(px, py),
-    photo: `${PHOTOS}${id}.webp`,
+    photo: `${PHOTOS}${photoFile}.webp`,
     vendorId,
     interactive: true,
   };
@@ -87,10 +87,11 @@ export const CAMPUS_PLACES: CampusPlace[] = [
   canteen("gym-canteen", "Gym Canteen", "v_gym", 1100, 1047),
   canteen("sky-cafe", "Sky Cafe", "v_sky", 1302, 591),
   canteen("wala-canteen", "Wala Canteen", "v_walla", 1514, 596),
-  canteen("suziko", "Suziko", "v_suziko", 1389, 990),
+  // "-v2": new file names so browsers and image caches drop the old, swapped photos.
+  canteen("suziko", "Suziko", "v_suziko", 1389, 990, "suziko-v2"),
   canteen("green-canteen", "Green Canteen", "v_green", 1498, 1053),
   canteen("grind-cafe", "Grind Cafe", "v_grind", 1140, 851),
-  canteen("hela-bojuna", "Hela Bojuna", "v_hela", 1464, 985),
+  canteen("hela-bojuna", "Hela Bojuna", "v_hela", 1464, 985, "hela-bojuna-v2"),
 
   // University buildings and grounds.
   building("main-gate", "Main Gate", 1712, 809),
