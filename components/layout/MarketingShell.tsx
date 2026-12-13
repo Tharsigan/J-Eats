@@ -7,29 +7,36 @@ import { BottomDock } from "./BottomDock";
 import { NotificationPopups } from "./NotificationPopups";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { buttonClass } from "@/components/ui/Button";
-import { MARKETING_NAV } from "@/lib/nav";
+import { MARKETING_NAV, WORKSPACE_META } from "@/lib/nav";
+import { initialsOf } from "@/components/ui/Avatar";
+import { useMounted } from "@/lib/hooks/useMounted";
+import { AccountMenu, useSignOut } from "./AccountMenu";
 import { useAuthStore } from "@/lib/stores/auth";
 import { cartCount, useCartStore } from "@/lib/stores/cart";
 import { ROLE_HOME } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
-import { BriefcaseBusiness, Menu, ShoppingBag, X } from "lucide-react";
+import { Menu, ShoppingBag, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 
 export function MarketingShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const user = useAuthStore((s) => s.user);
+  const mounted = useMounted();
+  const signOut = useSignOut();
+  const storedUser = useAuthStore((s) => s.user);
+  const user = mounted ? storedUser : null;
   const lines = useCartStore((s) => s.lines);
-  const count = useMemo(() => cartCount(lines), [lines]);
+  const count = useMemo(() => (mounted ? cartCount(lines) : 0), [lines, mounted]);
   const [open, setOpen] = useState(false);
 
-  const resolve = (item: (typeof MARKETING_NAV)[number]) =>
-    user && item.href === "/login"
-      ? user.role === "customer" && "target" in item && item.target
-        ? item.target
-        : ROLE_HOME[user.role]
-      : item.href;
+  // Signed-in customers go to their own pages (same header as Pre-Orders and My Orders);
+  // other signed-in roles go to their workspace instead of the login page.
+  const resolve = (item: (typeof MARKETING_NAV)[number]) => {
+    if (!user) return item.href;
+    if (user.role === "customer" && "target" in item && item.target) return item.target;
+    return item.href === "/login" ? ROLE_HOME[user.role] : item.href;
+  };
 
   return (
     <div className="min-h-screen bg-bg">
@@ -72,11 +79,19 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
                 </span>
               )}
             </Link>
-            {user ? (
-              <Link href={user.role === "customer" ? "/customer/orders" : ROLE_HOME[user.role]} className={buttonClass({ size: "sm" })}>
-                <BriefcaseBusiness aria-hidden className="h-4 w-4" />
-                Workspace
-              </Link>
+            {/* Signed in: the same account button as every workspace page (avatar, name, account type).
+                Wait for the persisted session to load so the header doesn't flash "Login". */}
+            {!mounted ? (
+              <span aria-hidden className="h-9 w-9 rounded-full border border-border bg-surface sm:w-36" />
+            ) : user ? (
+              <AccountMenu
+                initials={initialsOf(user.name, WORKSPACE_META[user.role].crumb[0])}
+                avatarUrl={user.avatarUrl}
+                name={user.name}
+                account={WORKSPACE_META[user.role].account}
+                profileHref={`/${user.role}/profile`}
+                onSignOut={() => void signOut()}
+              />
             ) : (
               <Link href="/login" className={buttonClass({ size: "sm" })}>
                 Login
