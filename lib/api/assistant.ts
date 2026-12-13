@@ -7,7 +7,9 @@
  * Chat writes use apiFetch's quiet mode: they don't refresh the rest of the app.
  */
 import type {
+  AssistantActionCard,
   AssistantConversation,
+  AssistantHint,
   AssistantConversationSummary,
   AssistantReply,
   AssistantStatus,
@@ -54,12 +56,55 @@ export async function sendAssistantMessage(
   message: string,
   clientMessageId: string,
   page?: string,
+  cart?: JoeCartContext,
 ): Promise<AssistantReply> {
+  const body = { message, clientMessageId, page, context: cart?.length ? { cart } : undefined };
   return apiFetch(
     `/ai/conversations/${encodeURIComponent(conversationId)}/messages`,
-    { method: "POST", body: JSON.stringify({ message, clientMessageId, page }) },
+    { method: "POST", body: JSON.stringify(body) },
     { quiet: true },
   );
+}
+
+/** What Joe may know about the browser cart: item ids and quantities only (the server prices them). */
+export type JoeCartContext = { itemId: string; quantity: number }[];
+
+/** Joe 2.0: the greeting and chips for the page that is open. No AI call. */
+export async function getAssistantHint(page: string, cart: JoeCartContext): Promise<AssistantHint> {
+  const q = new URLSearchParams({ page });
+  if (cart.length) q.set("cart", JSON.stringify(cart.slice(0, 10)));
+  return apiFetch(`/ai/hint?${q.toString()}`);
+}
+
+/** The changes the order card can send; the server re-checks everything and returns the card re-quoted. */
+export type AssistantActionChanges = {
+  quantities?: Record<string, number>;
+  fulfillment?: "pickup" | "delivery";
+  slot?: string;
+  payment?: "wallet" | "cash" | "card";
+  addressId?: string | null;
+  dropLocationId?: string | null;
+  destination?: string | null;
+  date?: string;
+  category?: string;
+  description?: string;
+};
+
+export async function getAssistantAction(id: string): Promise<AssistantActionCard> {
+  return apiFetch(`/ai/actions/${encodeURIComponent(id)}`);
+}
+
+export async function updateAssistantAction(id: string, changes: AssistantActionChanges): Promise<AssistantActionCard> {
+  return apiFetch(`/ai/actions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(changes) }, { quiet: true });
+}
+
+/** The user's own confirmation. Runs the normal J-Eats route as the user; the card comes back with the verified result. */
+export async function confirmAssistantAction(id: string): Promise<AssistantActionCard> {
+  return apiFetch(`/ai/actions/${encodeURIComponent(id)}/confirm`, { method: "POST" });
+}
+
+export async function cancelAssistantAction(id: string): Promise<AssistantActionCard> {
+  return apiFetch(`/ai/actions/${encodeURIComponent(id)}/cancel`, { method: "POST" }, { quiet: true });
 }
 
 export async function getAssistantSuggestions(): Promise<string[]> {

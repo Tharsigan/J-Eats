@@ -12,13 +12,33 @@ import {
   deleteAllAssistantConversations,
   deleteAssistantConversation,
   getAssistantConversation,
+  getAssistantHint,
   getAssistantStatus,
   getAssistantSuggestions,
   listAssistantConversations,
   sendAssistantMessage,
 } from "../api/assistant";
 import { ApiError } from "../api/client";
-import type { AssistantConversationSummary, AssistantMessage, AssistantReply, AssistantStatus } from "../types";
+import type {
+  AssistantCard,
+  AssistantConversationSummary,
+  AssistantHint,
+  AssistantMessage,
+  AssistantReply,
+  AssistantStatus,
+} from "../types";
+import { useCartStore } from "./cart";
+
+/** Joe's face: what the avatar shows. Derived from the chat, never stored on the server. */
+export type JoeMood = "idle" | "greeting" | "thinking" | "responding" | "success" | "error";
+
+/** The browser cart as Joe may see it: item ids and quantities, nothing else. */
+export function cartContext() {
+  return useCartStore
+    .getState()
+    .lines.slice(0, 10)
+    .map((l) => ({ itemId: l.itemId, quantity: l.quantity }));
+}
 
 export type JoeFailure = { clientMessageId: string; text: string; message: string; code?: string; canRetry: boolean };
 
@@ -31,6 +51,9 @@ type JoeState = {
   starters: string[];
   sending: boolean;
   failure: JoeFailure | null;
+  hint: AssistantHint | null;
+  /** A short-lived face after something happened (an action succeeded or failed). */
+  flash: { mood: JoeMood; at: number } | null;
   setOpen: (open: boolean) => void;
   reset: () => void;
   loadStatus: () => Promise<AssistantStatus | null>;
@@ -43,6 +66,10 @@ type JoeState = {
   deleteCurrent: () => Promise<void>;
   deleteAll: () => Promise<void>;
   setFeedback: (messageId: string, rating: "up" | "down") => void;
+  loadHint: (page: string) => Promise<void>;
+  /** Put the server's newer copy of a card (an action after Confirm, Cancel or an edit) in every message that shows it. */
+  replaceCard: (card: AssistantCard) => void;
+  setFlash: (mood: JoeMood) => void;
 };
 
 const EMPTY = {
@@ -54,6 +81,8 @@ const EMPTY = {
   starters: [],
   sending: false,
   failure: null,
+  hint: null,
+  flash: null,
 };
 
 function newId() {
@@ -78,6 +107,7 @@ function replyToMessage(r: AssistantReply): AssistantMessage {
     sources: r.sources,
     redacted: r.redacted,
     feedback: null,
+    mode: r.mode,
   };
 }
 
@@ -161,7 +191,7 @@ export const useJoeStore = create<JoeState>()((set, get) => ({
         conversationId = (await createAssistantConversation()).id;
         set({ conversationId });
       }
-      const reply = await sendAssistantMessage(conversationId, text, clientMessageId, page);
+      const reply = await sendAssistantMessage(conversationId, text, clientMessageId, page, cartContext());
       set((s) => ({
         sending: false,
         messages: [
@@ -200,4 +230,23 @@ export const useJoeStore = create<JoeState>()((set, get) => ({
 
   setFeedback: (messageId, rating) =>
     set((s) => ({ messages: s.messages.map((m) => (m.id === messageId ? { ...m, feedback: rating } : m)) })),
+
+  loadHint: async (page) => {
+    try {
+      set({ hint: await getAssistantHint(page, cartContext()) });
+    } catch {
+      set({ hint: null }); // the starter chips still work
+    }
+  },
+
+  replaceCard: (card) =>
+    set((s) => ({
+      messages: s.messages.map((m) =>
+        m.cards?.some((c) => c.kind === card.kind && c.id === card.id)
+          ? { ...m, cards: m.cards.map((c) => (c.kind === card.kind && c.id === card.id ? card : c)) }
+          : m,
+      ),
+    })),
+
+  setFlash: (mood) => set({ flash: { mood, at: Date.now() } }),
 }));

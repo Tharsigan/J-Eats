@@ -600,12 +600,145 @@ export type AssistantPaymentCard = {
   status?: string;
   createdAt?: string;
 };
+/** Joe 2.0: a line of a prepared order or cart, priced from the database. */
+export type AssistantActionLine = {
+  itemId: string;
+  name: string;
+  vendorId: string;
+  vendorName?: string | null;
+  image: string;
+  unitPrice: number;
+  quantity: number;
+  spice: SpiceLevel;
+  lineTotal: number;
+  stock: number;
+};
+export type AssistantSlotOption = { id: string; label: string; available: boolean; hint?: string | null };
+/** The quote the server stored for an action. Its fields depend on actionKind; every figure comes from the database. */
+export type AssistantActionQuote = {
+  missing: string[];
+  problems: string[];
+  ready: boolean;
+  notes: string[];
+  // place_order and add_to_cart
+  lines?: AssistantActionLine[];
+  vendorName?: string | null;
+  subtotal?: number;
+  riderFee?: number;
+  payNow?: number;
+  fulfillment?: Fulfillment | null;
+  slot?: string | null;
+  slotLabel?: string | null;
+  date?: string;
+  preOrder?: boolean;
+  payment?: PaymentMethod | null;
+  destination?: string | null;
+  addressId?: string | null;
+  dropLocationId?: string | null;
+  walletBalance?: number;
+  options?: {
+    slots: AssistantSlotOption[];
+    payments: PaymentMethod[];
+    addresses: { id: string; label?: string | null; destination?: string | null }[];
+    dropoffs: { id: string; name: string }[];
+  };
+  // complaint
+  orderId?: string;
+  orderStatus?: string;
+  items?: string;
+  category?: string;
+  categoryLabel?: string;
+  description?: string;
+  categories?: { id: string; label: string }[];
+  // job_action
+  jobId?: string;
+  action?: string;
+  actionLabel?: string;
+  from?: string | null;
+  to?: string | null;
+  distanceM?: number | null;
+  cashFee?: number | null;
+  status?: string;
+  // order_step
+  target?: string | null;
+  targetLabel?: string | null;
+};
+export type AssistantActionResult = {
+  message?: string;
+  href?: string;
+  orders?: { id: string; status: string; total: number }[];
+  total?: number;
+  checkout?: { provider: string; url: string; method: string; fields: Record<string, string> };
+  payAtCafeteriaBy?: string;
+  clientAction?: "add_to_cart";
+  lines?: AssistantActionLine[];
+  complaintId?: string;
+  orderId?: string;
+  orderStatus?: string;
+  jobStatus?: string;
+  status?: string;
+};
+export type AssistantActionKind = "place_order" | "add_to_cart" | "complaint" | "job_action" | "order_step";
+/** Joe 2.0: something Joe prepared. Nothing happens until the user presses Confirm (POST /api/ai/actions/<id>/confirm). */
+export type AssistantActionCard = {
+  kind: "action";
+  id: string;
+  actionKind: AssistantActionKind;
+  status: "proposed" | "running" | "succeeded" | "failed" | "cancelled" | "expired";
+  title: string;
+  quote: AssistantActionQuote;
+  result: AssistantActionResult | null;
+  expiresAt: string | null;
+  editable: boolean;
+};
+export type AssistantStatsCard = {
+  kind: "stats";
+  id: string;
+  title: string;
+  range?: string | null;
+  asOf: string;
+  tiles: { label: string; value: string }[];
+  lists: Record<string, string[]>;
+};
+export type AssistantJobsCard = {
+  kind: "jobs";
+  id: string;
+  title: string;
+  href: string;
+  jobs: {
+    id: string;
+    orderId?: string | null;
+    from?: string | null;
+    to?: string | null;
+    status?: string | null;
+    distanceM?: number | null;
+    cashFee?: number | null;
+    items?: string | null;
+    offeredToMe?: boolean;
+  }[];
+};
+export type AssistantKitchenCard = {
+  kind: "kitchen";
+  id: string;
+  title: string;
+  href: string;
+  orders: { id: string; status: OrderStatus; fulfillment: string; slot?: string | null; items: string }[];
+};
 export type AssistantCard =
   | AssistantItemCard
   | AssistantOrderCard
   | AssistantVendorCard
   | AssistantWalletCard
-  | AssistantPaymentCard;
+  | AssistantPaymentCard
+  | AssistantActionCard
+  | AssistantStatsCard
+  | AssistantJobsCard
+  | AssistantKitchenCard;
+
+/** GET /api/ai/hint: the page-aware greeting and chips (no Gemini call). */
+export type AssistantHint = { page: string | null; greeting: string; suggestions: string[] };
+/** How an answer was made: gemini, router (no AI call), or fallback:<reason> (basic mode while Gemini is unavailable). */
+export type AssistantMode = string;
 
 export type AssistantAction = { label: string; href: string };
 export type AssistantSource = { id: string; title: string; section: string };
@@ -623,6 +756,7 @@ export type AssistantReply = {
   sources: AssistantSource[];
   redacted: boolean;
   createdAt: string;
+  mode?: AssistantMode;
 };
 
 export type AssistantMessage = {
@@ -640,6 +774,7 @@ export type AssistantMessage = {
   sources?: AssistantSource[];
   redacted?: boolean;
   feedback?: "up" | "down" | null;
+  mode?: AssistantMode;
 };
 
 /** GET /api/ai/conversations/<id> */
@@ -669,4 +804,14 @@ export type AssistantUsage = {
   tools: Record<string, number>;
   feedback: { up: number; down: number };
   today: { messages: number; tokens: number; messageCap: number; tokenCap: number };
+  /** Joe 2.0: answers by mode (gemini, router, fallback:*), Gemini calls today, and confirmed actions. */
+  byMode?: Record<string, number>;
+  geminiCalls?: {
+    callsToday: number;
+    callsThisMinute: number;
+    callsPerDayLimit: number;
+    callsPerMinuteLimit: number;
+    coolingDownSeconds: number;
+  };
+  actions?: Record<string, Record<string, number>>;
 };

@@ -1,11 +1,12 @@
 "use client";
 
+import { JoeAvatar } from "./JoeAvatar";
 import { JoeActions, JoeCard } from "./JoeCards";
 import { JoePrivacyNotice } from "./JoePrivacyNotice";
 import { JoeText } from "./JoeText";
 import { Button } from "@/components/ui/Button";
 import { sendAssistantFeedback } from "@/lib/api/assistant";
-import { useJoeStore } from "@/lib/stores/assistant";
+import { useJoeStore, type JoeMood } from "@/lib/stores/assistant";
 import type { AssistantMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { History, MessageSquarePlus, Send, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
@@ -80,6 +81,9 @@ function Bubble({ message, last, onAsk, onNavigate }: {
       <div title={time(message.createdAt)} className="max-w-[92%] rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-2.5 text-sm">
         <JoeText text={message.text} />
       </div>
+      {message.mode?.startsWith("fallback") && (
+        <span className="text-[11px] text-muted">Basic mode: Joe&apos;s AI is busy, so this answer came from J-Eats data directly.</span>
+      )}
       {!!message.cards?.length && (
         <div className="flex w-full flex-col gap-2">
           {message.cards.map((c) => (
@@ -118,6 +122,7 @@ function Typing() {
   }, []);
   return (
     <div className="flex items-center gap-2" role="status" aria-live="polite">
+      <JoeAvatar mood="thinking" size={28} />
       <span className="flex gap-1 rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-3">
         {[0, 150, 300].map((d) => (
           <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />
@@ -126,6 +131,29 @@ function Typing() {
       <span className="text-xs text-muted">{slow ? "Still checking…" : "Joe is thinking"}</span>
     </div>
   );
+}
+
+/** What Joe's face shows: thinking while waiting, talking right after an answer, a short flash after an action. */
+function useMood(): JoeMood {
+  const sending = useJoeStore((s) => s.sending);
+  const failure = useJoeStore((s) => s.failure);
+  const flash = useJoeStore((s) => s.flash);
+  const last = useJoeStore((s) => s.messages[s.messages.length - 1]);
+  const empty = useJoeStore((s) => s.messages.length === 0);
+  const [now, setNow] = useState(() => Date.now());
+  const [openedAt] = useState(() => Date.now());
+  const answeredAt = last?.role === "model" && !last.id.startsWith("local-") ? Date.parse(last.createdAt) : 0;
+  // Re-render once the short-lived faces end.
+  useEffect(() => {
+    const t = setTimeout(() => setNow(Date.now()), 2600);
+    return () => clearTimeout(t);
+  }, [flash, answeredAt, sending]);
+  if (sending) return "thinking";
+  if (flash && now - flash.at < 2500) return flash.mood;
+  if (failure) return "error";
+  if (answeredAt && now - answeredAt < 2000) return "responding";
+  if (empty && now - openedAt < 2500) return "greeting";
+  return "idle";
 }
 
 export function JoePanel({ onClose }: { onClose: () => void }) {
@@ -137,13 +165,19 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
   const endRef = useRef<HTMLDivElement>(null);
   const max = s.status?.maxMessageChars ?? 1000;
   const accepted = !!s.status?.noticeAccepted;
-  const { loadStarters, loadRecent } = s;
+  const { loadStarters, loadRecent, loadHint } = s;
+  const mood = useMood();
 
   useEffect(() => {
     if (!accepted) return;
     void loadStarters();
     void loadRecent();
   }, [accepted, loadStarters, loadRecent]);
+
+  // The greeting and chips follow the page that is open (no AI call).
+  useEffect(() => {
+    if (accepted && pathname) void loadHint(pathname);
+  }, [accepted, pathname, loadHint]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -176,13 +210,15 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
       }}
     >
       <header className="flex items-center gap-2 bg-navy px-4 py-3 text-on-navy">
-        <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#45c46c] font-display text-sm font-extrabold text-[#06200f]">
-          J
+        <span className="relative flex h-10 w-10 items-center justify-center">
+          <JoeAvatar mood={mood} size={40} />
           <span aria-hidden className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-navy bg-[#8fe3a8]" />
         </span>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block font-display text-sm font-bold text-white">Joe</span>
-          <span className="block text-xs text-white/65">J-Eats assistant · read-only help</span>
+          <span className="block text-xs text-white/65" aria-live="polite">
+            {mood === "thinking" ? "Checking J-Eats…" : "J-Eats assistant · you confirm every action"}
+          </span>
         </span>
         {accepted && (
           <>
@@ -249,12 +285,17 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
           <>
             {s.messages.length === 0 && (
               <div className="space-y-3">
+                <div className="flex flex-col items-center gap-2 pt-2 text-center motion-safe:animate-[rise-in_.4s_ease-out]">
+                  <JoeAvatar mood={mood} size={72} />
+                  <p className="font-display text-base font-bold">Hi, I&apos;m Joe</p>
+                </div>
                 <p className="rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-3 text-sm">
-                  Hi, I&apos;m Joe. Ask me about food on campus, your orders, payments or how J-Eats works. I answer in
-                  English and Tamil, and Sinhala in beta.
+                  {s.hint?.greeting ??
+                    "Ask me about food on campus, your orders, payments or how J-Eats works."}{" "}
+                  When I get something ready for you, nothing happens until you press Confirm. I answer in English and Tamil, and Sinhala in beta.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {s.starters.map((q) => (
+                  {Array.from(new Set([...(s.hint?.suggestions ?? []), ...s.starters])).slice(0, 6).map((q) => (
                     <button
                       key={q}
                       type="button"

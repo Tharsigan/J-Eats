@@ -1,7 +1,8 @@
+import { JoeActionCard } from "./JoeActionCard";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import type { AssistantAction, AssistantCard } from "@/lib/types";
 import { cn, formatRs } from "@/lib/utils";
-import { Clock, Store, Wallet } from "lucide-react";
+import { Bike, ChefHat, Clock, Store, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -93,6 +94,89 @@ export function JoeCard({ card, onNavigate }: { card: AssistantCard; onNavigate?
           </span>
           {card.amount != null && <span className="font-semibold">{formatRs(card.amount)}</span>}
         </Shell>
+      );
+    case "action":
+      return <JoeActionCard card={card} onNavigate={onNavigate} />;
+    case "stats":
+      return (
+        <div className="w-full space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-semibold">{card.title}</p>
+            <p className="text-[11px] text-muted">
+              {card.range ? `${card.range} · ` : ""}as of {card.asOf}
+            </p>
+          </div>
+          {card.tiles.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              {card.tiles.map((t) => (
+                <div key={t.label} className="rounded-xl bg-surface-2 px-2.5 py-2">
+                  <p className="text-[11px] text-muted">{t.label}</p>
+                  <p className="font-display text-base font-bold">{t.value}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {Object.entries(card.lists).map(([label, rows]) =>
+            rows.length ? (
+              <div key={label}>
+                <p className="text-[11px] font-semibold text-muted">{label}</p>
+                <ol className="list-inside list-decimal text-xs">
+                  {rows.slice(0, 5).map((r) => (
+                    <li key={r} className="truncate">
+                      {r}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null,
+          )}
+        </div>
+      );
+    case "jobs":
+      return (
+        <div className="w-full space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
+          <p className="font-semibold">{card.title}</p>
+          {card.jobs.length === 0 && <p className="text-xs text-muted">Nothing here right now.</p>}
+          {card.jobs.map((j) => (
+            <Shell key={j.id} href={card.href} onNavigate={onNavigate}>
+              <Bike className="h-4 w-4 shrink-0 text-brand" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-semibold">
+                  {j.from} → {j.to}
+                </span>
+                <span className="block truncate text-[11px] text-muted">
+                  {j.orderId}
+                  {j.items ? ` · ${j.items}` : ""}
+                </span>
+              </span>
+              <span className="text-right text-[11px]">
+                {j.distanceM != null && <span className="block">{(j.distanceM / 1000).toFixed(1)} km</span>}
+                {!!j.cashFee && <span className="block font-semibold">{formatRs(j.cashFee)}</span>}
+                {j.offeredToMe && <span className="block font-semibold text-brand">Offered to you</span>}
+              </span>
+            </Shell>
+          ))}
+        </div>
+      );
+    case "kitchen":
+      return (
+        <div className="w-full space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
+          <p className="font-semibold">{card.title}</p>
+          {card.orders.length === 0 && <p className="text-xs text-muted">No orders waiting.</p>}
+          {card.orders.map((o) => (
+            <Shell key={o.id} href={card.href} onNavigate={onNavigate}>
+              <ChefHat className="h-4 w-4 shrink-0 text-brand" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-semibold">
+                  {o.id} · {o.fulfillment}
+                  {o.slot ? ` · ${o.slot}` : ""}
+                </span>
+                <span className="block truncate text-[11px] text-muted">{o.items}</span>
+              </span>
+              <OrderStatusBadge status={o.status} className="px-2 py-0.5 text-[11px]" />
+            </Shell>
+          ))}
+        </div>
       );
   }
 }
