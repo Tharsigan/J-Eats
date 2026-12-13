@@ -51,6 +51,7 @@ from common import (
 )
 import batching
 import dispatch
+import charges
 import finance
 import phone as phones
 import rider_fee
@@ -454,7 +455,7 @@ def my_payouts():
 @bp.post("/courier/jobs/<job_id>/fee-claim")
 @require_role("courier")
 def fee_claim(job_id: str):
-    """The customer didn't pay the rider's cash fee: ask a J Eats admin to take it from their wallet."""
+    """The customer didn't pay the rider's cash fee: an outstanding charge J Eats collects (charges.py)."""
     rider = current_user()
     note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:300] or None
     with transaction() as tx:
@@ -468,20 +469,16 @@ def fee_claim(job_id: str):
             return error(409, "Unpaid fees must be reported within 24 hours of delivery.")
         if tx.query_one("SELECT 1 FROM rider_fee_claims WHERE order_id = %s", (order["id"],)):
             return error(409, "You have already reported this delivery.")
-        cid = new_id("rfc")
-        tx.execute(
-            """INSERT INTO rider_fee_claims (id, order_id, courier_id, customer_id, amount, note, status, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, 'open', %s)""",
-            (cid, order["id"], rider["id"], order["customer_id"], order["delivery_fee"], note, utcnow()),
-        )
+        cid = charges.open_charge(tx, order, rider["id"], finance.dec(order["delivery_fee"]), origin="unpaid_cash",
+                                  note=note or "The customer didn't pay the cash fee at the door.")
         fee = rs(order["delivery_fee"])
         notify(tx, role="admin", title="Rider fee not paid",
                body=f"{rider['name']} says the customer of {order['id']} didn't pay the {fee} cash fee.",
                href="/admin/rider-fees", type="rider_fee_claim")
         notify(tx, user_id=order["customer_id"], title=f"Rider fee for {order['id']}",
                body=f"Your rider reported that the {fee} delivery fee wasn't paid in cash. A J Eats admin will "
-                    f"review it; if it is approved, {fee} is moved from your wallet to the rider.",
-               href="/customer/wallet", type="rider_fee_claim")
+                    "review it and contact you to settle it. Nothing is taken from your wallet automatically.",
+               href="/customer/orders", type="rider_fee_claim")
         log_event(tx, "warn", f"Rider {rider['name']} reported an unpaid {fee} fee on {order['id']} ({cid})")
         out = _job_out(tx, job_id)
     return jsonify(out), 201

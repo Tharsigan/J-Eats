@@ -10,6 +10,27 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Changed (cancellations, refunds, optional wallet, rider compensation, 13 Dec 2026)
+- **Customer cancellation: 100% refund, only before preparation.** A customer can cancel while the order is
+  placed or accepted (acceptance alone does not stop it); once the kitchen presses Start preparing it is refused
+  on the server with "Your cafeteria has started preparing your food. Orders cannot be cancelled once food
+  preparation has started." The old rule (the cafeteria kept 50% after accepting) is removed for every new cancel;
+  cancels already settled under it keep their records and are shown as they were.
+- **Cafeteria cancellation: 100% food refund** by the way it was paid: wallet credit, card refund, or cash handed
+  back at the counter. A cash refund stays Refund pending until cafeteria staff confirm the handover; it is never
+  credited to the wallet. The handover records who, when, the amount and a reference (`CASH-…` when none is typed).
+- **The wallet is optional.** No order (wallet, card or COD, any customer type) needs a wallet balance, and nothing
+  is held in the wallet for the rider's fee (this replaces decision D4 and the planned rule R1). A wallet-paid order
+  needs only its food. Cash-on-delivery no longer waits for wallet top-ups (decision D1 removed).
+- **Rider cancellation compensation by progress.** When an order is cancelled after a rider accepted it, the rider
+  is owed a share of that order's delivery fee by how far they had got (`config.RIDER_CANCEL_COMPENSATION_PCT`,
+  proposed defaults: accepted 25%, travelling to the cafeteria 50%, at the cafeteria 75%, food collected 100%).
+  Cafeteria at fault: paid from the cafeteria's J Eats balance at once. Customer at fault: an outstanding
+  cancellation charge, never taken from the wallet on its own; an admin confirms it (the customer's new orders pause
+  until it is settled), then records it as paid in cash (with a reference), from the wallet (only money already
+  there), or charged to the cafeteria, and the rider is paid once. Unpaid cash fees at the door follow the same
+  flow. Every step is in an audit trail (migration 031, `rider_fee_claim_actions`).
+
 ### Added (reorder, multi-delivery riders, cafeteria promotions, 13 Dec 2026)
 - **Reorder (customers).** Delivered and cancelled orders in My Orders have a Reorder button. It opens the
   original items at today's names, photos and prices (unavailable or discontinued ones are marked), lets the

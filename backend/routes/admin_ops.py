@@ -20,9 +20,12 @@ GET  /api/admin/delivery-problems?status=open|resolved|cancelled|all   riders' d
 POST /api/admin/delivery-problems/<id>/retry  {note}  tell the rider to try again (no money moves).
                             To give up, cancel the order (POST /api/admin/orders/<id>/cancel): that
                             closes the report and settles the order by fault.
-GET  /api/admin/rider-fee-claims?status=open|approved|rejected   riders' unpaid-fee reports
-POST /api/admin/rider-fee-claims/<id>/approve  {note?}  move the fee: customer's wallet -> rider's earnings
-POST /api/admin/rider-fee-claims/<id>/reject   {note}   nothing moves; the customer's guarantee is freed
+GET  /api/admin/rider-fee-claims?status=open|approved|rejected   what customers owe riders: unpaid cash fees and
+                                                cancellation charges (charges.py), with totals and each one's history
+POST /api/admin/rider-fee-claims/<id>/confirm  {note?}  the charge is owed: new orders pause until it is settled
+POST /api/admin/rider-fee-claims/<id>/approve  {via: cash|wallet|cafeteria, reference?, note?}  record how it was
+                                                collected and pay the rider (cash needs a reference)
+POST /api/admin/rider-fee-claims/<id>/reject   {note}   nothing is owed; nothing moves
 POST /api/admin/reset      refused: the browser demo reset never touches MariaDB
 
 The lists (ledger, logs, orders) take the date filters, paging (?limit=&offset=,
@@ -37,6 +40,7 @@ from common import InsufficientFunds, error, has_column, log_event, money, new_i
 import analytics
 import finance
 import payments
+import charges
 import rider_fee
 import settlement
 from db import query, query_one, transaction
@@ -498,15 +502,22 @@ def retry_delivery(problem_id: str):
     return jsonify(out)
 
 
-# ---------------------------------------------------------------- rider fee complaints
-def claim_json(row: dict) -> dict:
-    return {
+# ---------------------------------------------------------------- rider charges (charges.py)
+def claim_json(row: dict, actions: list[dict] | None = None) -> dict:
+    out = {
         "id": row["id"], "orderId": row["order_id"], "amount": money(row["amount"]), "status": row["status"],
         "note": row["note"], "courierId": row["courier_id"], "courierName": row.get("courier_name"),
         "customerId": row["customer_id"], "customerName": row.get("customer_name"),
         "customerBalance": money(row["customer_balance"]) if row.get("customer_balance") is not None else None,
         "createdAt": iso(row["created_at"]), "resolvedAt": iso(row["resolved_at"]), "resolveNote": row["resolve_note"],
+        "origin": row.get("origin") or "unpaid_cash", "payer": row.get("payer_type") or "customer",
+        "riderStage": row.get("rider_stage"), "feeBasis": money(row["fee_basis"]) if row.get("fee_basis") is not None else None,
+        "confirmedAt": iso(row.get("confirmed_at")), "settledVia": row.get("settled_via"),
+        "settleReference": row.get("settle_reference"), "resolvedBy": row.get("resolved_by"),
     }
+    if actions is not None:
+        out["history"] = charges.actions_json(actions)
+    return {k: v for k, v in out.items() if v is not None}
 
 
 _CLAIM_SQL = """SELECT c.*, r.name AS courier_name, u.name AS customer_name, w.balance AS customer_balance
@@ -514,6 +525,16 @@ _CLAIM_SQL = """SELECT c.*, r.name AS courier_name, u.name AS customer_name, w.b
                   LEFT JOIN users r ON r.id = c.courier_id
                   LEFT JOIN users u ON u.id = c.customer_id
                   LEFT JOIN wallets w ON w.user_id = c.customer_id"""
+
+
+def _claims_out(rows: list[dict], q=query) -> list[dict]:
+    hist: dict[str, list[dict]] = {}
+    if rows and charges.ready():
+        marks = ", ".join(["%s"] * len(rows))
+        for a in q(f"SELECT * FROM rider_fee_claim_actions WHERE claim_id IN ({marks}) ORDER BY id",
+                   tuple(r["id"] for r in rows)):
+            hist.setdefault(a["claim_id"], []).append(a)
+    return [claim_json(r, hist.get(r["id"], [])) for r in rows]
 
 
 @bp.get("/admin/rider-fee-claims")
@@ -524,7 +545,24 @@ def rider_fee_claims():
         rows = query(_CLAIM_SQL + " WHERE c.status = %s ORDER BY c.created_at DESC", (status,))
     else:
         rows = query(_CLAIM_SQL + " ORDER BY c.status = 'open' DESC, c.created_at DESC")
-    return jsonify([claim_json(r) for r in rows])
+    return jsonify(_claims_out(rows))
+
+
+@bp.get("/admin/rider-fee-claims/summary")
+@require_role("admin")
+def rider_fee_claims_summary():
+    """Totals for the admin: cancellation charges and unpaid cash fees, outstanding, collected and rejected."""
+    out = {}
+    for origin in ("cancellation", "unpaid_cash"):
+        rows = query("""SELECT status, (confirmed_at IS NOT NULL) AS confirmed, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
+                          FROM rider_fee_claims WHERE origin = %s GROUP BY status, confirmed""", (origin,)) \
+            if charges.ready() else []
+        def pick(status, confirmed=None):  # noqa: E306
+            sel = [r for r in rows if r["status"] == status and (confirmed is None or bool(r["confirmed"]) == confirmed)]
+            return {"count": int(sum(r["n"] for r in sel)), "amount": money(sum(r["total"] for r in sel))}
+        out[origin] = {"pendingReview": pick("open", False), "outstanding": pick("open", True),
+                       "riderPaid": pick("approved"), "rejected": pick("rejected")}
+    return jsonify(out)
 
 
 def _open_claim(tx, claim_id: str):
@@ -536,43 +574,59 @@ def _open_claim(tx, claim_id: str):
     return claim, None
 
 
+def _claim_out(tx, claim_id: str) -> dict:
+    return _claims_out([tx.query_one(_CLAIM_SQL + " WHERE c.id = %s", (claim_id,))], tx.query)[0]
+
+
+@bp.post("/admin/rider-fee-claims/<claim_id>/confirm")
+@require_role("admin")
+def confirm_rider_fee_claim(claim_id: str):
+    """The admin confirms the customer owes this charge. New orders pause until it is settled."""
+    admin = current_user()
+    note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:300] or None
+    with transaction() as tx:
+        claim, refusal = _open_claim(tx, claim_id)
+        if refusal:
+            return refusal
+        if claim.get("confirmed_at"):
+            return error(409, "This charge is already confirmed.")
+        charges.confirm(tx, claim, admin, note)
+        log_event(tx, "warn", f"Admin {admin['name']} confirmed charge {claim_id}: {rs(claim['amount'])} "
+                              f"for {claim['order_id']}")
+        out = _claim_out(tx, claim_id)
+    return jsonify(out)
+
+
 @bp.post("/admin/rider-fee-claims/<claim_id>/approve")
 @require_role("admin")
 def approve_rider_fee_claim(claim_id: str):
-    """The customer didn't pay the rider's cash fee: move it from their wallet to the rider's earnings."""
+    """Record how the charge was collected and pay the rider, once (journal rider-fee-claim:<order>).
+
+    via cash: the customer paid J Eats in cash (reference required). wallet: from money already in the
+    customer's wallet, never more (409 otherwise; the wallet is never made negative). cafeteria: charged to the
+    cafeteria's J Eats balance instead."""
     admin = current_user()
-    note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:300] or None
+    body = request.get_json(silent=True) or {}
+    via = str(body.get("via") or "wallet")
+    reference = str(body.get("reference") or "").strip()[:80] or None
+    note = str(body.get("note") or "").strip()[:300] or None
+    if via not in charges.VIA:
+        return error(400, "Say how it was collected: cash, wallet or cafeteria.")
+    if via == "cash" and not reference:
+        return error(400, "Enter the receipt number or reference for the cash payment.")
     try:
         with transaction() as tx:
             claim, refusal = _open_claim(tx, claim_id)
             if refusal:
                 return refusal
-            amount, oid = finance.dec(claim["amount"]), claim["order_id"]
-            names = {u["id"]: u["name"] for u in tx.query("SELECT id, name FROM users WHERE id IN (%s, %s)",
-                                                            (claim["customer_id"], claim["courier_id"]))}
-            order = tx.query_one("SELECT vendor_id FROM orders WHERE id = %s", (oid,)) or {}
-            link = dict(vendor_id=order.get("vendor_id"), order_id=oid, ref=oid, method="internal")
-            # One balanced journal, wallet to wallet; J Eats neither takes nor adds anything.
-            with finance.journal(tx, f"rider-fee-claim:{oid}", "rider_fee_claim", order_id=oid, created_by=admin["id"]):
-                finance.wallet(tx, claim["customer_id"], "debit", amount, label=f"Rider fee not paid in cash · {oid}",
-                               kind="payment", user_id=claim["customer_id"],
-                               party=names.get(claim["courier_id"], "Rider"), **link)
-                finance.wallet(tx, claim["courier_id"], "credit", amount, label=f"Unpaid cash fee recovered · {oid}",
-                               kind="rider_earning", wallet_kind="earning", ledger_type="payout",
-                               user_id=claim["courier_id"], party=names.get(claim["customer_id"], "Customer"), **link)
-            tx.execute("""UPDATE rider_fee_claims SET status = 'approved', resolved_at = %s, resolved_by = %s,
-                          resolve_note = %s WHERE id = %s""", (utcnow(), admin["id"], note, claim_id))
-            notify(tx, user_id=claim["courier_id"], title=f"Fee recovered · {oid}",
-                   body=f"{rs(amount)} from the customer's wallet is now in your earnings.", href="/courier/earnings",
-                   type="rider_fee_claim")
-            notify(tx, user_id=claim["customer_id"], title=f"Rider fee taken from your wallet · {oid}",
-                   body=f"{rs(amount)} was moved to your rider because the cash fee wasn't paid.",
-                   href="/customer/wallet", type="rider_fee_claim")
-            log_event(tx, "warn", f"Admin {admin['name']} approved rider fee report {claim_id}: {rs(amount)} for {oid}")
-            row = tx.query_one(_CLAIM_SQL + " WHERE c.id = %s", (claim_id,))
+            charges.collect(tx, claim, admin, via, reference, note)
+            log_event(tx, "warn", f"Admin {admin['name']} settled charge {claim_id} via {via}: {rs(claim['amount'])} "
+                                  f"for {claim['order_id']}")
+            out = _claim_out(tx, claim_id)
     except InsufficientFunds:
-        return error(409, "The customer's wallet doesn't hold the fee any more. The report stays open.")
-    return jsonify(claim_json(row))
+        return error(409, "The customer's wallet doesn't hold this amount. Record a cash payment instead, or leave "
+                          "it outstanding.")
+    return jsonify(out)
 
 
 @bp.post("/admin/rider-fee-claims/<claim_id>/reject")
@@ -586,15 +640,15 @@ def reject_rider_fee_claim(claim_id: str):
         claim, refusal = _open_claim(tx, claim_id)
         if refusal:
             return refusal
-        tx.execute("""UPDATE rider_fee_claims SET status = 'rejected', resolved_at = %s, resolved_by = %s,
-                      resolve_note = %s WHERE id = %s""", (utcnow(), admin["id"], note, claim_id))
+        charges.reject(tx, claim, admin, note)
         notify(tx, user_id=claim["courier_id"], title=f"Fee report declined · {claim['order_id']}",
                body=f"J Eats admin: {note}", href="/courier/jobs", type="rider_fee_claim")
-        notify(tx, user_id=claim["customer_id"], title=f"Rider fee report closed · {claim['order_id']}",
-               body="Nothing was taken from your wallet.", href="/customer/wallet", type="rider_fee_claim")
+        notify(tx, user_id=claim["customer_id"], title=f"Charge closed · {claim['order_id']}",
+               body="Nothing is owed and nothing was taken from your wallet.", href="/customer/orders",
+               type="rider_fee_claim")
         log_event(tx, "info", f"Admin {admin['name']} rejected rider fee report {claim_id}: {note}")
-        row = tx.query_one(_CLAIM_SQL + " WHERE c.id = %s", (claim_id,))
-    return jsonify(claim_json(row))
+        out = _claim_out(tx, claim_id)
+    return jsonify(out)
 
 
 @bp.post("/admin/reset")

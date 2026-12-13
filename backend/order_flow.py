@@ -119,8 +119,8 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
 
     `reason` is the cancel reason. `denied` is the message for a change that
     isn't allowed (409). The caller must hold `SELECT ... FOR UPDATE` on the order.
-    `fault` (cancels) is who caused it: customer, cafeteria or system; it decides the
-    refund split and who pays the rider (settlement.py). Customers, cafeterias and the
+    `fault` (cancels) is who caused it: customer, cafeteria or system; it decides who pays a
+    rider who had already accepted the job (settlement.py). The food is always refunded in full. Customers, cafeterias and the
     system default to themselves; an admin must say.
     """
     if target not in STATUSES:
@@ -138,9 +138,9 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
     if target == "cancelled":
         fault = fault or DEFAULT_FAULT.get(actor["role"])
         if fault not in settlement.FAULTS:
-            raise FlowError(400, "Say who caused the cancellation: customer (cafeteria keeps 50% of the food after "
-                                 "accepting, the rider is paid from the customer's wallet), cafeteria (full refund, the "
-                                 "cafeteria pays the rider) or system (full refund, nobody pays the rider).")
+            raise FlowError(400, "Say who caused the cancellation: customer (full food refund, the rider is paid from "
+                                 "the customer's wallet), cafeteria (full food refund, the cafeteria pays the rider) or "
+                                 "system (full food refund, nobody pays the rider).")
     if target == "preparing" and actor["role"] != "admin":
         start = prep_from(order)
         if start and utcnow() < start:

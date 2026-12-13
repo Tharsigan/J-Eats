@@ -3,6 +3,7 @@ import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from 
 import { closesAtMinutes, hoursText, opensAtMinutes, slotOutsideHours } from "../hours";
 import { RIDER_FEES, riderFeeQuote } from "../riderFee";
 import { cancelPreview, isCounterPaid, payBy } from "../settlement";
+import { PREP_STARTED_MESSAGE } from "../cancel";
 import type { CartLine, Fulfillment, Order, OrderStatus, PaymentMethod, Vendor } from "../types";
 import { delay, formatRs, paymentLabel } from "../utils";
 import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSession, type GatewayCheckout } from "./client";
@@ -65,11 +66,9 @@ export function promoDiscount(code: string | undefined): { discount: number; cod
   throw new ApiError(400, `Promo code “${c}” is not valid. ${NO_PLATFORM_PROMOS}`);
 }
 
-/** Rider fees this customer's wallet is guaranteeing in the demo: active cafeteria-prepaid deliveries (decision D4). */
-export function riderFeeHeld(db: MockDb, userId: string): number {
-  return db.orders
-    .filter((o) => o.customerId === userId && o.riderFeeCash && o.counterPayment && !["delivered", "cancelled"].includes(o.status))
-    .reduce((n, o) => n + (o.deliveryFee ?? 0), 0);
+/** Rider fees held in this customer's wallet in the demo: none. The wallet is optional (13 Dec 2026). */
+export function riderFeeHeld(...[]: [MockDb, string]): number {
+  return 0;
 }
 
 /** Preview a promo code at checkout without placing an order. */
@@ -87,14 +86,10 @@ export async function checkPromo(code: string, lines: { itemId: string; quantity
 const sortNewest = (a: Order, b: Order) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
 
 /** Restore stock and settle the money for an order that will not be fulfilled (lib/settlement.ts rules).
- * `fault` is who caused it: the customer (cafeteria keeps 50% after accepting) or the cafeteria (full refund). */
+ * Every cancel refunds 100% of the food paid; `fault` only says who caused it. */
 export function releaseOrder(db: MockDb, order: Order, reason: string, by: string,
                              fault: "customer" | "cafeteria" | "system" = by === "Customer" ? "customer" : "cafeteria") {
   const q = { ...cancelPreview({ ...order, cancelQuote: undefined }), fault };
-  if (fault !== "customer") {
-    q.customerRefund = q.foodPaid;
-    q.cafeteriaKept = 0;
-  }
   order.lines?.forEach((l) => {
     const item = db.menu.find((m) => m.id === l.itemId);
     if (item) item.stock += l.qty;
@@ -117,7 +112,7 @@ export function releaseOrder(db: MockDb, order: Order, reason: string, by: strin
   if (order.paymentStatus !== "paid") return;
   const refund = q.customerRefund;
   const cash = order.payment === "cash";
-  order.paymentStatus = refund <= 0 ? "paid" : cash ? "refund_pending" : q.cafeteriaKept > 0 ? "part_refunded" : "refunded";
+  order.paymentStatus = refund <= 0 ? "paid" : cash ? "refund_pending" : "refunded";
   if (refund <= 0) return;
   order.refunds = [{
     id: `rf_${order.id}`,
@@ -150,7 +145,7 @@ export function cancelNote(order: Order): string {
       ? `${formatRs(s.customerRefund)} is yours to collect in cash at the cafeteria counter`
       : `${formatRs(s.customerRefund)} refunded to your ${order.payment}`);
   }
-  if (s.cafeteriaKept > 0) parts.push(`the cafeteria keeps ${formatRs(s.cafeteriaKept)} (50% of the food) because it had already accepted the order`);
+  if (s.cafeteriaKept > 0) parts.push(`the cafeteria kept ${formatRs(s.cafeteriaKept)} (50% of the food) under the cancellation rule in force then`);
   if (!parts.length) return "No charge was made.";
   const text = parts.join("; ");
   return `${text[0].toUpperCase()}${text.slice(1)}.`;
@@ -286,7 +281,8 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
       let discountLeft = promo.discount;
       const grandTotal =
         [...byVendor.values()].reduce((n, ls) => n + ls.reduce((m, l) => m + l.unitPrice * l.quantity, 0), 0) - promo.discount;
-      const feesTotal = counter ? fee * byVendor.size : 0;
+      // The wallet is optional: nothing is held for the rider's fee (13 Dec 2026).
+      const feesTotal = 0;
       if (feesTotal > 0 || payload.payment === "wallet") {
         const wallet = walletFor(db, user.id);
         const held = riderFeeHeld(db, user.id);
@@ -295,7 +291,7 @@ export async function placeOrder(payload: PlaceOrderPayload): Promise<PlaceOrder
           throw new ApiError(
             402,
             feesTotal
-              ? `Your wallet has ${formatRs(Math.max(0, wallet.balance - held))} free. To order this you need to ${food ? `pay ${formatRs(food)} for the food and ` : ""}keep ${formatRs(feesTotal)} in your wallet for the rider's fee. You pay the rider in cash; the wallet only guarantees it. Top up first.`
+              ? `Your wallet has ${formatRs(Math.max(0, wallet.balance - held))} free. To order this you need to ${food ? `pay ${formatRs(food)} for the food and ` : ""}keep ${formatRs(feesTotal)} in your wallet as the minimum balance for delivery. It secures the rider's fee and is not spent on your food. Top up first.`
               : `Wallet balance ${formatRs(wallet.balance - held)} is too low for ${formatRs(grandTotal)}. Top up first.`,
           );
         }
@@ -477,7 +473,7 @@ export async function cancelOrder(id: string, reason: string): Promise<Order> {
       const order = db.orders.find((o) => o.id === id && o.customerId === session.userId);
       if (!order) throw new ApiError(404, "Order not found.");
       if (!["placed", "accepted"].includes(order.status)) {
-        throw new ApiError(409, "This order is already being prepared and can no longer be cancelled.");
+        throw new ApiError(409, order.status === "cancelled" ? "This order is already cancelled." : PREP_STARTED_MESSAGE);
       }
       releaseOrder(db, order, reason.trim() || "Cancelled by customer", "Customer");
       notifyVendor(db, order.vendorId, `Order ${order.id} cancelled`, `${order.customerName}: ${order.cancelReason}`, "/cafeteria/orders");

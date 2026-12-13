@@ -8,10 +8,9 @@ const when = (iso?: string) =>
 /** What cancelling now would do with the customer's money (food only; the rider fee is never part of it). */
 export function cancelQuoteText(o: Order): string {
   const q = cancelPreview(o);
-  if (q.foodPaid <= 0) return "No charge has been made yet, so nothing is kept.";
+  if (q.foodPaid <= 0) return "No charge has been made yet, so there is nothing to refund.";
   const to = o.payment === "cash" ? "in cash at the cafeteria counter" : o.payment === "wallet" ? "to your wallet" : "to your card";
-  const parts = [`You get ${formatRs(q.customerRefund)} back ${to}.`];
-  if (q.cafeteriaKept > 0) parts.push(`The cafeteria keeps ${formatRs(q.cafeteriaKept)} (50% of the food) because it already accepted the order.`);
+  const parts = [`100% of the food amount is refunded: you get ${formatRs(q.customerRefund)} back ${to}.`];
   if (q.riderFee > 0 && q.riderPayer === "customer") parts.push(`${formatRs(q.riderFee)} from your wallet goes to the rider who accepted the delivery.`);
   return parts.join(" ");
 }
@@ -47,7 +46,8 @@ export function RefundNotes({ order }: { order: Order }) {
   return (
     <div className="mt-2 space-y-1 text-sm">
       {(s?.cafeteriaKept ?? 0) > 0 && (
-        <p className="text-muted">The cafeteria kept {formatRs(s!.cafeteriaKept)} (50% of the food) because it had already accepted the order.</p>
+        // Only cancels made under the old 50% rule (before 13 Dec 2026) have a kept share.
+        <p className="text-muted">The cafeteria kept {formatRs(s!.cafeteriaKept)} (50% of the food) under the cancellation rule in force then.</p>
       )}
       {order.refunds?.map((r) => (
         <p key={r.id}>

@@ -3,7 +3,7 @@
  * promo codes) and the cafeteria's own earnings. These read the real money ledger in MariaDB, so they need
  * the Flask API; the browser demo has no ledger of its own and says so.
  */
-import type { Refund, RiderFeeClaim } from "../types";
+import type { Refund, RiderFeeClaim, RiderFeeClaimSummary } from "../types";
 import { ApiError, apiFetch, isLive } from "./client";
 
 const NEEDS_API = "Finance needs the J Eats API. Run the Flask server and set NEXT_PUBLIC_USE_MOCKS=false.";
@@ -250,10 +250,24 @@ export async function listRiderFeeClaims(status?: RiderFeeClaim["status"]): Prom
   return apiFetch(`/admin/rider-fee-claims${status ? `?status=${status}` : ""}`);
 }
 
-/** Move the fee from the customer's wallet to the rider's earnings. */
-export async function approveRiderFeeClaim(id: string, note = ""): Promise<RiderFeeClaim> {
+/** Record how the charge was collected (cash with a reference, the customer's wallet, or the cafeteria) and pay the rider. */
+export async function approveRiderFeeClaim(id: string, via: "cash" | "wallet" | "cafeteria", reference = "", note = ""): Promise<RiderFeeClaim> {
   needsApi("admin");
-  return apiFetch(`/admin/rider-fee-claims/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ note }) });
+  return apiFetch(`/admin/rider-fee-claims/${encodeURIComponent(id)}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ via, reference, note }),
+  });
+}
+
+/** Confirm the customer owes the charge: their new orders pause until it is settled. */
+export async function confirmRiderFeeClaim(id: string, note = ""): Promise<RiderFeeClaim> {
+  needsApi("admin");
+  return apiFetch(`/admin/rider-fee-claims/${encodeURIComponent(id)}/confirm`, { method: "POST", body: JSON.stringify({ note }) });
+}
+
+export async function riderFeeClaimSummary(): Promise<RiderFeeClaimSummary> {
+  needsApi("admin");
+  return apiFetch("/admin/rider-fee-claims/summary");
 }
 
 export async function rejectRiderFeeClaim(id: string, note: string): Promise<RiderFeeClaim> {

@@ -94,7 +94,7 @@ def test_customer_cancel_goes_through_the_flow(client, customer_headers, caf, sq
     o = place(client, customer_headers)
     advance(client, caf, o["id"], 2)  # preparing
     res = client.post(f"/api/orders/{o['id']}/cancel", json={}, headers=customer_headers)
-    assert res.status_code == 409 and "already being prepared" in res.get_json()["error"]
+    assert res.status_code == 409 and "started preparing your food" in res.get_json()["error"]
     # Nothing changed: still preparing, still paid, no refund.
     assert sql("SELECT status, payment_status FROM orders WHERE id=%s", (o["id"],)) == [
         {"status": "preparing", "payment_status": "paid"}]

@@ -533,7 +533,21 @@ export type RiderFeeClaim = {
   createdAt?: string;
   resolvedAt?: string;
   resolveNote?: string;
+  /** unpaid_cash: fee not paid at the door; cancellation: the rider's cancellation compensation. */
+  origin?: "unpaid_cash" | "cancellation";
+  payer?: "customer" | "cafeteria";
+  riderStage?: string;
+  feeBasis?: number;
+  confirmedAt?: string;
+  settledVia?: "cash" | "wallet" | "cafeteria";
+  settleReference?: string;
+  resolvedBy?: string;
+  history?: { action: string; by?: string; amount: number; via?: string; reason?: string; from?: string; to: string; at?: string }[];
 };
+
+export type ChargeTotals = { count: number; amount: number };
+export type RiderFeeClaimSummary = Record<"cancellation" | "unpaid_cash",
+  { pendingReview: ChargeTotals; outstanding: ChargeTotals; riderPaid: ChargeTotals; rejected: ChargeTotals }>;
 
 // ---------------------------------------------------------------- Joe, the AI assistant (/api/ai)
 /** GET /api/ai/status. noticeAccepted only when signed in. */

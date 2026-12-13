@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { isLive } from "@/lib/api/client";
-import { approveRiderFeeClaim, listRiderFeeClaims, rejectRiderFeeClaim } from "@/lib/api/finance";
+import { approveRiderFeeClaim, confirmRiderFeeClaim, listRiderFeeClaims, rejectRiderFeeClaim, riderFeeClaimSummary } from "@/lib/api/finance";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { RiderFeeClaim } from "@/lib/types";
 import { formatRs, formatWhen } from "@/lib/utils";
@@ -20,20 +20,42 @@ const FILTERS: { id: RiderFeeClaim["status"] | undefined; label: string }[] = [
   { id: undefined, label: "All" },
 ];
 
-/** Riders' reports that a customer didn't pay the cash rider fee (11 Dec 2026). */
+const STAGE: Record<string, string> = {
+  assigned: "offered to the rider", accepted: "rider accepted", to_pickup: "rider on the way to the cafeteria",
+  at_pickup: "rider at the cafeteria", picked: "food collected", at_dropoff: "rider at the drop-off",
+};
+const VIA: Record<string, string> = { cash: "paid in cash", wallet: "from the customer's wallet", cafeteria: "charged to the cafeteria" };
+
+/** What customers owe riders: unpaid cash fees at the door and cancellation charges (charges.py, 13 Dec 2026).
+ * Nothing is taken from a wallet on its own: an admin confirms the charge and records how it was collected. */
 export default function RiderFeesPage() {
   const [status, setStatus] = useState<RiderFeeClaim["status"] | undefined>("open");
   const { data: claims, error: loadError, reload } = useApi(() => listRiderFeeClaims(status), [status]);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [refs, setRefs] = useState<Record<string, string>>({});
+  const { data: totals, reload: reloadTotals } = useApi(() => riderFeeClaimSummary(), []);
+  const done = (r: unknown) => {
+    if (r) {
+      reload();
+      reloadTotals();
+    }
+  };
   const { busy, error, message, run } = useAction();
 
   return (
     <div className="space-y-4">
       <PageIntro
-        crumb="Admin / Unpaid rider fees"
+        crumb="Admin / Rider charges"
         title="Riders who weren't paid."
-        subtitle="Customers pay the rider fee in cash. If a rider reports it wasn't paid, approve to move the fee from the customer's wallet to the rider. J Eats adds and keeps nothing."
+        subtitle="Unpaid cash fees at the door and cancellation charges (a share of the delivery fee, by how far the rider had got). Nothing is taken from a wallet automatically: confirm the charge, then record how it was collected. Confirmed charges pause the customer's new orders until settled."
       />
+      {totals && (
+        <p className="text-sm text-muted">
+          Cancellation charges: {totals.cancellation.pendingReview.count} to review · {totals.cancellation.outstanding.count} outstanding (
+          {formatRs(totals.cancellation.outstanding.amount)}) · {formatRs(totals.cancellation.riderPaid.amount)} paid to riders. Unpaid cash fees:{" "}
+          {totals.unpaid_cash.pendingReview.count + totals.unpaid_cash.outstanding.count} open · {formatRs(totals.unpaid_cash.riderPaid.amount)} recovered.
+        </p>
+      )}
       {!isLive("admin") && (
         <ApiRequired>Unpaid fee reports need the J Eats API (the browser demo has no ledger).</ApiRequired>
       )}
@@ -56,38 +78,76 @@ export default function RiderFeesPage() {
             </p>
             <p className="text-xs text-muted">{formatWhen(c.createdAt ?? "")}</p>
           </div>
-          <p className="text-sm">
-            Rider <b>{c.courierName ?? c.courierId}</b> says <b>{c.customerName ?? c.customerId}</b> didn&apos;t pay the cash fee.
-            {c.note ? ` “${c.note}”` : ""}
-          </p>
+          {c.origin === "cancellation" ? (
+            <p className="text-sm">
+              Cancellation charge: <b>{c.customerName ?? c.customerId}</b> owes rider <b>{c.courierName ?? c.courierId}</b>{" "}
+              {formatRs(c.amount)}
+              {c.feeBasis !== undefined ? ` of the ${formatRs(c.feeBasis)} delivery fee` : ""} ({STAGE[c.riderStage ?? ""] ?? c.riderStage}).
+            </p>
+          ) : (
+            <p className="text-sm">
+              Rider <b>{c.courierName ?? c.courierId}</b> says <b>{c.customerName ?? c.customerId}</b> didn&apos;t pay the cash fee.
+              {c.note ? ` “${c.note}”` : ""}
+            </p>
+          )}
+          {c.confirmedAt && c.status === "open" && <Badge tone="warn">Confirmed · new orders paused</Badge>}
           {c.status === "open" ? (
             <>
-              <p className="text-xs text-muted">Customer&apos;s wallet now: {formatRs(c.customerBalance ?? 0)}</p>
+              <p className="text-xs text-muted">Customer&apos;s wallet now: {formatRs(c.customerBalance ?? 0)} (only used if the customer agrees)</p>
               <input
                 className="field"
                 placeholder="Note (needed to reject)"
                 value={notes[c.id] ?? ""}
                 onChange={(e) => setNotes({ ...notes, [c.id]: e.target.value })}
               />
+              <input
+                className="field"
+                placeholder="Cash receipt / reference (needed for cash)"
+                value={refs[c.id] ?? ""}
+                onChange={(e) => setRefs({ ...refs, [c.id]: e.target.value })}
+              />
               <div className="flex flex-wrap gap-2">
+                {!c.confirmedAt && (
+                  <Button
+                    variant="outline"
+                    disabled={!!busy}
+                    onClick={() => void run(`c${c.id}`, () => confirmRiderFeeClaim(c.id, notes[c.id] ?? ""), "Charge confirmed.").then(done)}
+                  >
+                    Confirm owed
+                  </Button>
+                )}
                 <Button
-                  disabled={!!busy}
+                  disabled={!!busy || !(refs[c.id] ?? "").trim()}
                   onClick={() =>
-                    void run(c.id, () => approveRiderFeeClaim(c.id, notes[c.id] ?? ""), `${formatRs(c.amount)} moved to the rider.`).then(
-                      (r) => r && reload(),
-                    )
+                    void run(c.id, () => approveRiderFeeClaim(c.id, "cash", refs[c.id] ?? "", notes[c.id] ?? ""), `${formatRs(c.amount)} paid to the rider.`).then(done)
                   }
                 >
-                  Approve · move {formatRs(c.amount)} to the rider
+                  Paid in cash · pay the rider
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={!!busy || !(notes[c.id] ?? "").trim()}
+                  disabled={!!busy || (c.customerBalance ?? 0) < c.amount}
                   onClick={() =>
-                    void run(`r${c.id}`, () => rejectRiderFeeClaim(c.id, notes[c.id] ?? ""), "Report rejected. Nothing moved.").then(
-                      (r) => r && reload(),
-                    )
+                    void run(`w${c.id}`, () => approveRiderFeeClaim(c.id, "wallet", "", notes[c.id] ?? ""), `${formatRs(c.amount)} paid to the rider.`).then(done)
                   }
+                >
+                  From wallet (customer agreed)
+                </Button>
+                {c.origin === "cancellation" && (
+                  <Button
+                    variant="outline"
+                    disabled={!!busy}
+                    onClick={() =>
+                      void run(`f${c.id}`, () => approveRiderFeeClaim(c.id, "cafeteria", "", notes[c.id] ?? ""), "Charged to the cafeteria.").then(done)
+                    }
+                  >
+                    Charge the cafeteria
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  disabled={!!busy || !(notes[c.id] ?? "").trim()}
+                  onClick={() => void run(`r${c.id}`, () => rejectRiderFeeClaim(c.id, notes[c.id] ?? ""), "Rejected. Nothing moved.").then(done)}
                 >
                   Reject
                 </Button>
@@ -95,10 +155,23 @@ export default function RiderFeesPage() {
             </>
           ) : (
             <p className="text-xs text-muted">
-              {c.status === "approved" ? "Fee moved to the rider" : "Rejected, nothing moved"}
+              {c.status === "approved" ? `Paid to the rider${c.settledVia ? ` · ${VIA[c.settledVia]}` : ""}${c.settleReference ? ` (${c.settleReference})` : ""}` : "Rejected, nothing moved"}
               {c.resolvedAt ? ` · ${formatWhen(c.resolvedAt)}` : ""}
               {c.resolveNote ? ` · ${c.resolveNote}` : ""}
             </p>
+          )}
+          {!!c.history?.length && (
+            <details className="text-xs text-muted">
+              <summary>History</summary>
+              {c.history.map((h, i) => (
+                <p key={i}>
+                  {h.at ? formatWhen(h.at) : ""} · {h.action} · {formatRs(h.amount)}
+                  {h.via ? ` · ${VIA[h.via] ?? h.via}` : ""} · {h.from ?? "new"} → {h.to}
+                  {h.by ? ` · by ${h.by}` : ""}
+                  {h.reason ? ` · ${h.reason}` : ""}
+                </p>
+              ))}
+            </details>
           )}
         </Card>
       ))}

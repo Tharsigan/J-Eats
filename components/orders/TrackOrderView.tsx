@@ -10,7 +10,7 @@ import { Bike, Check, KeyRound, MapPin, Radio, Receipt } from "lucide-react";
 import { getVendorQueue } from "@/lib/api/menu";
 import { listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
-import { canCancel, cancelSummary } from "@/lib/cancel";
+import { PREP_STARTED_MESSAGE, canCancel, cancelSummary, preparationStarted } from "@/lib/cancel";
 import { CampusOrderMap } from "@/components/tracking/CampusOrderMap";
 import { CustomerLiveTracking } from "@/components/tracking/CustomerLiveTracking";
 import { liveMapAvailable } from "@/lib/api/tracking";
@@ -218,9 +218,9 @@ export function TrackOrderView() {
             )}
             <Link href="/customer/orders" className={buttonClass({ variant: "outline", size: "sm" })}>All orders</Link>
           </div>
-          {["preparing", "ready", "out_for_delivery"].includes(order.status) && (
+          {preparationStarted(order) && (
             <p className="mt-2 text-xs text-muted">
-              The kitchen has started on this order, so it can no longer be cancelled here. Contact {order.vendorName ?? "the cafeteria"} or J Eats support if something is wrong.
+              {PREP_STARTED_MESSAGE} Contact {order.vendorName ?? "the cafeteria"} or J Eats support if something is wrong.
             </p>
           )}
           {cancelled && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{cancelled}</p>}
