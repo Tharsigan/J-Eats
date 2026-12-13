@@ -70,6 +70,7 @@ TYPES: dict[str, str] = {
     "order_confirmed": "orders", "order_update": "orders", "order_cancelled": "orders", "order_declined": "orders",
     "rider_assigned": "orders", "order_on_the_way": "orders", "order_delivered": "orders",
     "delivery_problem": "orders",  # the rider can't complete the delivery (customer side of a report)
+    "complaint_update": "orders",  # J Eats support's answers to the customer's complaint
     "finding_rider": "orders", "preorder_reminder": "orders",
     "rider_arrived": "orders", "chat_message": "orders",  # live tracking: rider at the drop-off, new chat message
     # customer money
@@ -90,12 +91,14 @@ TYPES: dict[str, str] = {
     "delivery_earning": "payouts", "payout_approved": "payouts", "payout_rejected": "payouts",
     "rider_fee_claim": "payouts",  # a rider says a cash fee was not paid, and the admin's answer
     "settlement_paid": "payouts", "commission_updated": "payouts",
+    "complaint_refund": "payouts",  # a complaint refund came off the cafeteria's balance
     # broadcasts
     "queue_update": "announcements", "ordering_status": "announcements",
     # admins
     "application_new": "admin", "payout_request": "admin", "refund_to_send": "admin", "handover_locked": "admin",
     "assistant_alert": "admin",
     "no_rider_alert": "admin",  # a ready order has waited too long for a rider
+    "complaint_new": "admin", "complaint_message": "admin",  # customer complaints
     "delivery_problem_report": "admin",  # a rider reported a delivery problem
     "delivery_problem_resolved": "deliveries",  # the admin's answer to the rider
     "event_submitted": "admin",
