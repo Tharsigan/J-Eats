@@ -9,7 +9,8 @@ import { buttonClass } from "@/components/ui/Button";
 import { StatCard } from "@/components/ui/StatCard";
 import { anyLive, paymentMode } from "@/lib/api/client";
 import { awaitingEmail, canApprove } from "@/lib/admin/categories";
-import { getLogs, getPlatformStats, getSettings, listAllOrders, listPendingApprovals } from "@/lib/api/admin";
+import { getDispatch, getLogs, getPlatformStats, getSettings, listAllOrders, listPendingApprovals } from "@/lib/api/admin";
+import { simulatedGps } from "@/lib/api/tracking";
 import type { StatsRange } from "@/lib/api/cafeteria";
 import { useApi } from "@/lib/hooks/useApi";
 import { formatRs, formatWhen, timeAgo } from "@/lib/utils";
@@ -38,6 +39,8 @@ export default function AdminHome() {
   const [assigning, setAssigning] = useState<Order | null>(null);
   const [cancelledMsg, setCancelledMsg] = useState("");
   const { data: settings } = useApi(getSettings);
+  const { data: dispatch } = useApi(getDispatch, [], 15_000);
+  const offerFor = (jobId?: string) => dispatch?.jobs.find((j) => j.id === jobId && j.status === "open" && j.offeredTo);
   // Pending counts come from the same list the Pending Approvals page shows, so the two always agree.
   const { data: applications } = useApi(listPendingApprovals);
   const ready = (applications ?? []).filter(canApprove);
@@ -69,7 +72,14 @@ export default function AdminHome() {
         : mode === "demo"
           ? { label: "Payments", value: "Browser demo", tone: "warn" }
           : { label: "Payments", value: "Simulated", tone: "warn", note: "No money is charged yet. Set PAYMENT_GATEWAY=payhere in backend/.env to take real card payments." },
-    { label: "Maps & matching", value: "Schematic", tone: "warn", note: "Tracking is schematic; riders accept open jobs from the delivery job board." },
+    dispatch?.settings.autoDispatch === false
+      ? { label: "Rider assignment", value: "Job board only", tone: "warn", note: "Automatic assignment is off. Turn it on in System Settings." }
+      : {
+          label: "Rider assignment",
+          value: dispatch ? "Automatic" : "…",
+          tone: "ok",
+          note: `Nearest rider with a fresh location gets each new delivery first, then the job board.${simulatedGps() ? " Riders' positions are simulated in the browser demo." : ""}`,
+        },
   ];
   const dot = { ok: "bg-brand", warn: "bg-warn", danger: "bg-danger", off: "bg-subtle" } as const;
   const custRows = [
@@ -164,6 +174,9 @@ export default function AdminHome() {
                       <OrderStatusBadge status={o.status} />
                     </td>
                     <td className="space-x-1.5 text-right">
+                      {offerFor(o.jobId) && !o.courierId && (
+                        <span className="text-xs text-muted">Offered to {offerFor(o.jobId)?.offeredToName ?? "a rider"}</span>
+                      )}
                       {o.fulfillment === "delivery" && o.jobId && !o.courierId &&
                         ["accepted", "preparing", "ready"].includes(o.status) && (
                         <button

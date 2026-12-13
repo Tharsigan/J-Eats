@@ -76,6 +76,7 @@ export function simulatedTrip(db: MockDb, order: Order, geo: CampusGeo, now = Da
     pickup: pickup ? { name: pickup.name, lat: pickup.lat, lng: pickup.lng } : null,
     dropoff: { name: drop.name, lat: drop.lat, lng: drop.lng },
     destinationName: order.destination ?? drop.name,
+    items: (order.items ?? []).reduce((n, i) => n + i.qty, 0),
     routeAvailable: Boolean(leg2),
     nextRoute: leg2,
     simulated: true,
