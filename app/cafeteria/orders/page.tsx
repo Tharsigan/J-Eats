@@ -21,12 +21,15 @@ import { formatRs, formatWhen, timeAgo } from "@/lib/utils";
 import { useState } from "react";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
 import { canCancel, cancelSummary } from "@/lib/cancel";
+import { DIRECT_PAY_LEAD_MINUTES } from "@/lib/settlement";
 
-const TABS: { id: string; label: string; statuses: OrderStatus[]; preOrder?: boolean }[] = [
+const TABS: { id: string; label: string; statuses: OrderStatus[]; preOrder?: boolean; counter?: boolean }[] = [
   { id: "new", label: "New", statuses: ["placed"] },
   { id: "kitchen", label: "In kitchen", statuses: ["accepted", "preparing"] },
   { id: "ready", label: "Ready / out", statuses: ["ready", "out_for_delivery"] },
   { id: "later", label: "Pre-orders", statuses: ["placed", "accepted", "preparing", "ready"], preOrder: true },
+  // Cash on Delivery: food paid at this counter. Split below into due, verified and expired.
+  { id: "counter", label: "Counter payments", statuses: [], counter: true },
   { id: "done", label: "Completed", statuses: ["delivered"] },
   { id: "cancelled", label: "Cancelled", statuses: ["cancelled"] },
   { id: "all", label: "All", statuses: [] },
@@ -53,7 +56,24 @@ function lineNotes(o: Order) {
     .map((l) => `${l.name}: ${[l.spice && l.spice !== "medium" ? `${l.spice} spice` : "", l.notes ? `“${l.notes}”` : ""].filter(Boolean).join(" · ")}`);
 }
 
+const PAY_VIEWS = [
+  { value: "due", label: "Awaiting payment" },
+  { value: "verified", label: "Verified" },
+  { value: "expired", label: "Expired / rejected" },
+] as const;
+type PayView = (typeof PAY_VIEWS)[number]["value"];
+
+/** Where a counter payment belongs: still to take (before its deadline), verified, or past it / rejected. */
+function payView(o: Order): PayView | null {
+  const cp = o.counterPayment;
+  if (!cp) return null;
+  if (cp.status === "verified") return "verified";
+  const late = cp.payBy ? Date.parse(cp.payBy) < new Date().getTime() : false;
+  return cp.status === "awaiting" && o.status === "placed" && !late ? "due" : "expired";
+}
+
 function inTab(o: Order, t: (typeof TABS)[number]) {
+  if (t.counter) return payView(o) === "due";
   if (t.preOrder) return Boolean(o.preOrder) && t.statuses.includes(o.status);
   return !t.statuses.length || t.statuses.includes(o.status);
 }
@@ -84,14 +104,26 @@ function CounterPayment({ o, busy, run }: { o: Order; busy: string | null; run: 
   const [amount, setAmount] = useState(String(o.total));
   const [why, setWhy] = useState("Customer did not pay at the counter");
   const cp = o.counterPayment;
-  if (!cp || cp.status !== "awaiting" || o.status !== "placed") return null;
+  if (!cp) return null;
+  if (cp.status !== "awaiting" || o.status !== "placed") {
+    if (cp.status === "verified") return null; // shown on the order line ("paid at your counter, receipt …")
+    return (
+      <p className="text-xs text-danger">
+        Counter payment {cp.status === "rejected" ? "rejected" : cp.status === "expired" ? "expired: not verified in time" : "closed: order cancelled"}
+        {cp.status === "rejected" && cp.note ? ` · ${cp.note}` : ""}
+      </p>
+    );
+  }
   const late = cp.payBy ? Date.parse(cp.payBy) < new Date().getTime() : false;
+  const minutes = cp.verifyMinutes ?? DIRECT_PAY_LEAD_MINUTES;
   return (
     <div className="rounded-xl border border-border p-3 text-sm">
-      <p className="font-semibold">Waiting for the food payment at your counter: {formatRs(cp.amount)}</p>
+      <p className="font-semibold">Cash on Delivery · waiting for the food payment at your counter: {formatRs(cp.amount)}</p>
       <p className="text-muted">
-        Take the full amount in cash and record the receipt {cp.payBy ? `by ${clock(cp.payBy)}` : ""}. The rider will collect only
-        the delivery fee. Unconfirmed orders are cancelled an hour before the slot.
+        {o.customerName} pays {o.id}
+        {o.pickupToken ? ` (#${o.pickupToken})` : ""}. Payment deadline: {cp.payBy ? clock(cp.payBy) : "before the slot"}. Take the
+        full amount in cash and record the receipt. Don&apos;t start preparing before the payment is confirmed. The rider collects
+        only the delivery fee. Unconfirmed orders are cancelled {minutes} minutes before the slot.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input className="field h-9 w-40" placeholder="Receipt number" value={receipt} onChange={(e) => setReceipt(e.target.value)} aria-label="Receipt number" />
@@ -109,7 +141,7 @@ function CounterPayment({ o, busy, run }: { o: Order; busy: string | null; run: 
           Not paid
         </Button>
       </div>
-      {late && <p className="mt-1 text-danger">Too late to confirm: the hour before the slot has started.</p>}
+      {late && <p className="mt-1 text-danger">Too late to confirm: the payment deadline has passed. The order is cancelled automatically.</p>}
     </div>
   );
 }
@@ -117,6 +149,7 @@ function CounterPayment({ o, busy, run }: { o: Order; busy: string | null; run: 
 export default function CafeteriaOrdersPage() {
   const { data, loading, reload } = useApi(incomingOrders);
   const [tab, setTab] = useState("new");
+  const [payTab, setPayTab] = useState<PayView>("due");
   const [cancelling, setCancelling] = useState<Order | null>(null);
   const [cancelledMsg, setCancelledMsg] = useState("");
   const [q, setQ] = useState("");
@@ -125,7 +158,7 @@ export default function CafeteriaOrdersPage() {
   const orders = data ?? [];
   const current = TABS.find((t) => t.id === tab)!;
   const needle = q.trim().toLowerCase();
-  const rows = orders.filter((o) => inTab(o, current) && matches(o, needle));
+  const rows = orders.filter((o) => (current.counter ? payView(o) === payTab : inTab(o, current)) && matches(o, needle));
 
   return (
     <div className="space-y-4">
@@ -157,6 +190,17 @@ export default function CafeteriaOrdersPage() {
           />
         </div>
       </div>
+      {current.counter && (
+        <div className="max-w-full overflow-x-auto">
+          <PillTabs
+            label="Counter payments"
+            className="w-max flex-nowrap"
+            value={payTab}
+            onChange={setPayTab}
+            options={PAY_VIEWS.map((v) => ({ value: v.value, label: v.label, count: orders.filter((o) => payView(o) === v.value).length }))}
+          />
+        </div>
+      )}
       {error && <p className="note-danger rounded-xl px-3 py-2 text-sm">{error}</p>}
       {(cancelledMsg || message) && <p className="note-ok rounded-xl px-3 py-2 text-sm">{cancelledMsg || message}</p>}
       {loading && !data && (

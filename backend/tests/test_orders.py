@@ -100,8 +100,10 @@ def test_cash_cutoff(client, customer_headers, sql):
     sql("UPDATE platform_settings SET cash_cutoff_hour = 0")
     res = place(client, customer_headers, [line("m_kottu")], payment="cash")
     assert res.status_code == 400 and "Cash orders close" in res.get_json()["error"]
-    # Pre-orders are still allowed.
-    assert place(client, customer_headers, [line("m_kottu")], payment="cash", preOrder=True, scheduledFor="2026-12-01").status_code == 201
+    # Pre-orders are still allowed (for a later day: a date already gone is refused).
+    from datetime import date, timedelta
+    later = (date.today() + timedelta(days=2)).isoformat()
+    assert place(client, customer_headers, [line("m_kottu")], payment="cash", preOrder=True, scheduledFor=later).status_code == 201
 
 
 def test_not_enough_wallet_rolls_everything_back(client, customer_headers, sql):

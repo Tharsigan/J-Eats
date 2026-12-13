@@ -1,4 +1,4 @@
-import { REFUND_SOURCE, cancelPreview } from "@/lib/settlement";
+import { DIRECT_PAY_LEAD_MINUTES, REFUND_SOURCE, cancelPreview } from "@/lib/settlement";
 import type { Order } from "@/lib/types";
 import { formatRs } from "@/lib/utils";
 
@@ -23,15 +23,19 @@ export function CounterPaymentNote({ order }: { order: Order }) {
   if (cp.status === "verified") {
     return (
       <p className="note-ok mt-2 rounded-xl px-3 py-2 text-sm">
-        Food paid at the cafeteria counter{cp.receipt ? ` (receipt ${cp.receipt})` : ""}. Pay the rider only the delivery fee.
+        Cash on Delivery · payment verified: food paid at the cafeteria counter{cp.receipt ? ` (receipt ${cp.receipt})` : ""}.
+        Pay the rider only the delivery fee.
       </p>
     );
   }
+  const minutes = cp.verifyMinutes ?? DIRECT_PAY_LEAD_MINUTES;
   return (
     <p className="note-warn mt-2 rounded-xl px-3 py-2 text-sm">
-      Pay {formatRs(cp.amount)} for the food at {order.vendorName ?? "the cafeteria"}&apos;s counter
-      {cp.payBy ? ` by ${when(cp.payBy)}` : ""}. If the cafeteria hasn&apos;t confirmed it an hour before your slot, the order is
-      cancelled. The rider never takes money for the food.
+      Cash on Delivery · pay at the cafeteria counter. Payment: waiting. Pay {formatRs(cp.amount)} for the food at{" "}
+      {order.vendorName ?? "the cafeteria"}&apos;s counter{order.vendorLocation ? ` (${order.vendorLocation})` : ""}
+      {cp.payBy ? ` by ${when(cp.payBy)}` : ""}. If the cafeteria hasn&apos;t confirmed it {minutes} minutes before your slot, the
+      order is cancelled. The kitchen starts preparing only after your payment is confirmed. The rider never takes money for
+      the food.
     </p>
   );
 }

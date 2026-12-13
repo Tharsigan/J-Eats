@@ -59,7 +59,8 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
     people = {r["customer_id"] for r in rows} | {r["courier_id"] for r in rows if r["courier_id"]}
     pmarks = ", ".join(["%s"] * len(people))
     names = {u["id"]: u["name"] for u in q(f"SELECT id, name FROM users WHERE id IN ({pmarks})", tuple(people))}
-    vendors = {v["id"]: v["name"] for v in q("SELECT id, name FROM vendors")}
+    vendor_rows = {v["id"]: v for v in q("SELECT id, name, location FROM vendors")}
+    vendors = {vid: v["name"] for vid, v in vendor_rows.items()}
     by_order: dict[str, dict] = {i: {"lines": [], "timeline": [], "job": None} for i in ids}
     for l in lines:
         by_order[l["order_id"]]["lines"].append(l)
@@ -91,6 +92,8 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "customerName": names.get(r["customer_id"], "Customer"),
             "vendorId": r["vendor_id"],
             "vendorName": vendor_name,
+            # Where the cafeteria is: cash delivery customers go there to pay for the food.
+            "vendorLocation": (vendor_rows.get(r["vendor_id"]) or {}).get("location"),
             "items": [{"name": l["name"], "qty": l["qty"], "price": money(l["unitPrice"] * l["qty"])} for l in olines],
             "lines": olines,
             "total": money(r["total"]),
@@ -116,8 +119,9 @@ def orders_json(rows: list[dict], q=query, show_code: bool = False) -> list[dict
             "slot": r["slot"],
             "scheduledFor": iso(r["scheduled_for"]),
             "preOrder": bool(r["pre_order"]),
-            # When the kitchen may start a pre-order (UTC). Before then "Start preparing" is refused.
-            "prepFrom": iso(prep_from(r)) if r["pre_order"] else None,
+            # When the kitchen may start a pre-order or a cash delivery order (UTC). Before then
+            # "Start preparing" is refused.
+            "prepFrom": iso(prep_from(r)),
             "notes": r["notes"],
             "cancelReason": r["cancel_reason"],
             # Who cancelled: customer, cafeteria, admin or system (the last cancel in the history).

@@ -142,7 +142,7 @@ def test_background_jobs_still_see_due_at(app, client, customer_headers):
 # ---------------------------------------------------------------- 30-minute slot lead
 def test_slot_lead_rule_on_its_own():
     now = datetime(2026, 12, 10, 12, 0, tzinfo=TZ)
-    assert catalog.SLOT_LEAD_MINUTES == 30
+    assert catalog.SAME_DAY_SLOT_LEAD_MINUTES == 30 and catalog.SLOT_LEAD_MINUTES == 60  # 60: pre-orders, counter-paid
     real = __import__("conftest").REAL_SLOT_TOO_SOON
     assert real("12:30", None, now) is False            # exactly 30 minutes ahead is fine
     assert real("12:29", now.date(), now) is True       # 29 minutes is too soon

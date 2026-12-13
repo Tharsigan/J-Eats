@@ -207,6 +207,8 @@ export type Order = {
   createdAt?: string;
   /** Cash delivery: the food is paid at the cafeteria counter and verified there before delivery. */
   counterPayment?: CounterPayment;
+  /** Where the cafeteria is (live API): pay-at-the-counter customers go there to pay for the food. */
+  vendorLocation?: string;
   /** Every refund on this order, with where it came from and where it goes back. */
   refunds?: Refund[];
   /** What a cancel did with the money. */
@@ -226,10 +228,13 @@ export type Order = {
 };
 
 export type CounterPayment = {
-  status: "awaiting" | "verified" | "rejected";
+  /** expired: not verified by the deadline (the order was cancelled); cancelled: the order was cancelled first. */
+  status: "awaiting" | "verified" | "rejected" | "expired" | "cancelled";
   amount: number;
-  /** ISO time: the cafeteria must confirm the payment by then (an hour before the slot). */
+  /** ISO time: the cafeteria must confirm the payment by then (DIRECT_PAY_LEAD_MINUTES before the slot). */
   payBy?: string;
+  /** How many minutes before the slot that deadline is (live API). */
+  verifyMinutes?: number;
   receipt?: string;
   verifiedAt?: string;
   note?: string;

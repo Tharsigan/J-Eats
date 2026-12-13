@@ -224,7 +224,7 @@ for testing.
   (`cash_cutoff_hour`, default 11); cash pre-orders for later days remain
   possible. For delivery the rider never carries food money: the food is paid
   online, from the wallet, or at the cafeteria counter, where staff confirm it
-  at least an hour before the slot; the rider collects only the delivery fee.
+  at least 30 minutes before the slot (orders are placed at least 60 minutes ahead); the rider collects only the delivery fee.
 - **Handover code.** A delivery is only completed when the rider enters a
   4-digit code that only the customer sees, which protects both sides.
 - **A ledger, not just balances.** Each wallet, cafeteria, the platform and

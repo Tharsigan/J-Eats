@@ -40,7 +40,7 @@ accounts, run the money side and read analytics.
 menu with live stock, dietary labels and queue times; cart, pickup or
 delivery, time slots and pre-orders; wallet and card payments, cash at the
 counter for pickup (before the 11 AM cutoff), and cash delivery where the
-food is paid at the cafeteria counter and verified at least an hour before
+food is paid at the cafeteria counter and verified at least 30 minutes before
 the slot, so the rider collects only the delivery fee (off until wallet
 top-ups are switched on); cancellation rules (50% of the food to the
 cafeteria after it accepts, when the customer cancels) and refund records; order tracking with handover codes; peer-to-peer

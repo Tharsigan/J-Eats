@@ -1,4 +1,5 @@
 import { readDb, writeDb } from "../mock-db/db";
+import { SAME_DAY_SLOT_LEAD_MINUTES, SLOT_LEAD_MINUTES } from "../orderTiming";
 import { logEvent, notifyVendor } from "../mock-db/events";
 import type { MenuItem, Review, TimeSlot, Vendor, VendorQueue } from "../types";
 import { delay, uid } from "../utils";
@@ -59,16 +60,17 @@ export async function listReviews(itemId?: string): Promise<Review[]> {
   return apiFetch(itemId ? `/menu/${itemId}/reviews` : "/reviews");
 }
 
-/** Orders must be placed at least this many minutes before their slot (same rule as the API). */
-export const SLOT_LEAD_MINUTES = 30;
+/** Orders must be placed at least this many minutes before their slot (same rule as the API);
+ * pre-orders and pay-at-the-cafeteria delivery need SLOT_LEAD_MINUTES (lib/orderTiming.ts). */
+export { SAME_DAY_SLOT_LEAD_MINUTES, SLOT_LEAD_MINUTES };
 
-/** True when `slot` ("HH:MM") on `day` (yyyy-mm-dd, default today) starts less than SLOT_LEAD_MINUTES from now. */
-export function slotTooSoon(slot: string, day?: string | null, now = new Date()): boolean {
+/** True when `slot` ("HH:MM") on `day` (yyyy-mm-dd, default today) starts less than `lead` minutes from now. */
+export function slotTooSoon(slot: string, day?: string | null, now = new Date(), lead = SAME_DAY_SLOT_LEAD_MINUTES): boolean {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const d = day || today;
   if (d !== today) return d < today;
   const [h, m] = slot.split(":").map(Number);
-  return h * 60 + m - (now.getHours() * 60 + now.getMinutes()) < SLOT_LEAD_MINUTES;
+  return h * 60 + m - (now.getHours() * 60 + now.getMinutes()) < lead;
 }
 
 const SLOT_TIMES = ["08:30", "10:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"];
@@ -101,7 +103,7 @@ export async function listSlots(date?: string): Promise<TimeSlot[]> {
       return {
         id: t,
         label: slotLabel(t),
-        hint: past ? "Past" : tooSoon ? `Order ${SLOT_LEAD_MINUTES} min ahead` : full ? "Fully booked" : booked ? `${6 - booked} left` : "Available",
+        hint: past ? "Past" : tooSoon ? `Order ${SAME_DAY_SLOT_LEAD_MINUTES} min ahead` : full ? "Fully booked" : booked ? `${6 - booked} left` : "Available",
         available: !past && !tooSoon && !full,
       };
     });

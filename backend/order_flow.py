@@ -20,6 +20,7 @@ import rider_fee
 import notifier
 import settlement
 from common import has_column, local_now, new_id, notify, rs, settings, utcnow
+from config import PREP_LEAD_MINUTES
 from inventory import move_stock
 
 SYSTEM = {"id": None, "role": "system", "name": "J Eats"}
@@ -54,7 +55,8 @@ TRANSITIONS: dict[str, dict[str, frozenset[str]]] = {
 
 
 DEFAULT_SLOT = "12:00"  # a pre-order saved without a slot is treated as due at noon
-PREP_LEAD_MINUTES = 60  # a pre-order can go into the kitchen this long before its slot
+# PREP_LEAD_MINUTES (config.py): a scheduled order can go into the kitchen this long before its slot.
+KITCHEN_STEPS = ("accepted", "preparing", "ready", "out_for_delivery", "delivered")  # behind the payment gate
 
 
 def due_at(order: dict) -> datetime | None:
@@ -69,8 +71,10 @@ def due_at(order: dict) -> datetime | None:
 
 
 def prep_from(order: dict) -> datetime | None:
-    """Earliest time (naive UTC) the kitchen may start a pre-order. None for a normal order."""
-    due = due_at(order)
+    """Earliest time (naive UTC) the kitchen may start a pre-order or a cash delivery order (whose slot
+    is booked like a pre-order's). None for a normal order."""
+    direct = settlement.is_direct(order) and order.get("money_model") == "v2"
+    due = due_at(order) or (settlement.scheduled_at(order) if direct else None)
     return due - timedelta(minutes=PREP_LEAD_MINUTES) if due else None
 
 
@@ -126,9 +130,11 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
                                        f"{target.replace('_', ' ')}.")
     if (target == "accepted" and order["payment_method"] == "card" and order["payment_status"] == "pending"):
         raise FlowError(409, "This order is waiting for its card payment. It can be accepted once it is paid.")
-    if target == "accepted" and settlement.ready() and settlement.awaiting_direct_pay(tx.query_one, order):
-        raise FlowError(409, f"The customer pays {rs(order['total'])} for this food at your counter. Confirm the payment "
-                             "before accepting the order.")
+    if target in KITCHEN_STEPS and settlement.ready():
+        # Payment gate (every role, every step): cash delivery food is paid and verified at the counter first.
+        blocked = settlement.food_payment_block(tx.query_one, order)
+        if blocked:
+            raise FlowError(409, blocked)
     if target == "cancelled":
         fault = fault or DEFAULT_FAULT.get(actor["role"])
         if fault not in settlement.FAULTS:
@@ -151,6 +157,8 @@ def change_status(tx, order: dict, target: str, actor: dict, *, note: str | None
     if target == "cancelled":
         cancel_reason = (reason or "Cancelled")[:255]
         payment_status = _release(tx, order, actor, job, fault)
+        if settlement.ready():
+            settlement.close_direct_payment(tx, order, actor)
         if job and job["status"] != "delivered":
             tx.execute("UPDATE courier_jobs SET status = 'cancelled' WHERE id = %s", (job["id"],))
             if job["courier_id"] and job["status"] in ("accepted", "picked"):
