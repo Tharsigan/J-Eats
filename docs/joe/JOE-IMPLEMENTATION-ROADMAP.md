@@ -3,6 +3,12 @@
 Each phase is one commit on the Joe 2.0 branch, with its tests passing before
 the next starts. Existing behaviour is kept unless a phase says otherwise.
 
+**Status (14 Dec 2026): all seven phases are built.** Follow-ups that are not
+part of this work: a drawn Joe character to replace the SVG one, Sinhala
+review by native speakers, wallet top-ups and order cancellation through Joe
+(they wait for the counter top-up routes and PR 77's cancellation rules), and
+a real-key evaluation run of the new intents with `evals/run_joe_eval.py`.
+
 | Phase | Scope | Files |
 | --- | --- | --- |
 | 1 | Audit and documents | `docs/joe/*` |

@@ -6,15 +6,34 @@ user's own orders, wallet and payments, and how J-Eats works, in English and
 Tamil, with Sinhala in beta. It uses Google's Gemini API through the
 `google-genai` Python SDK.
 
-Joe **reads only**. It cannot place, change or cancel orders, move money or
-change settings. For "cancel my order" it checks the J-Eats rules and points
-to the existing Cancel button.
+**Joe 2.0** knows the user's role and the page they have open, and can do a
+small set of things for them, always with the user's own confirmation:
+
+- customers: place an order, add food to the cart, report a problem with an order;
+- riders: accept, decline, hand back or pick up a delivery job;
+- cafeteria staff: move one of their orders to its next kitchen step.
+
+Joe only *prepares* an action: the panel shows a card with the server's prices
+and checks, the user can change it, and nothing happens until they press
+Confirm. Confirm runs the normal J-Eats route as the user (the same validation
+as the app's own buttons) and the result is checked in the database before Joe
+says it worked. Joe still cannot cancel orders, move money or change
+settings. For "cancel my order" it checks the rules and points to the
+existing Cancel button.
+
+Joe 2.0 is built to run on the **Gemini free tier**: a deterministic router
+answers common questions (balance, orders, jobs, kitchen, sales, stats) with no
+AI call, Gemini calls are metered per minute and per day, and when Gemini is
+rate-limited or down Joe answers in *basic mode* from J-Eats data instead of
+failing. The design is in `docs/joe/` (`JOE-ARCHITECTURE.md`,
+`JOE-CAPABILITIES.md`, `JOE-IMPLEMENTATION-ROADMAP.md`, and the app audit in
+`J-EATS-KNOWLEDGE-BASE.md`).
 
 - Backend: `backend/assistant/` (the package) and `backend/routes/assistant.py`,
   `backend/routes/admin_ai.py` (thin HTTP layers)
 - Frontend: `components/assistant/`, `lib/api/assistant.ts`,
   `lib/stores/assistant.ts`, `components/admin/JoeUsageCard.tsx`
-- Database: `database/migrations/010_assistant.sql`
+- Database: `database/migrations/010_assistant.sql`, `032_assistant_actions.sql` (Joe 2.0 actions)
 - Tests: `backend/tests/test_assistant_*.py` (Gemini is always faked)
 - Real-model evaluation: `backend/evals/run_joe_eval.py`
 
@@ -61,6 +80,18 @@ imported.
 | `AI_NOTICE_VERSION` | `1` | Bump when the privacy notice text changes: everyone sees it again. |
 | `AI_PRICE_INPUT_PER_M`, `AI_PRICE_OUTPUT_PER_M` | `0` | US$ per million tokens, for the admin cost estimate. |
 
+Joe 2.0 settings (read by `backend/assistant/settings.py`, also from `backend/.env`):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GEMINI_FALLBACK_MODEL` | empty | Tried once when the main model answers 429 or 404 (for example `gemini-3.5-flash-lite` behind a Flash main model). |
+| `AI_GEMINI_RPM` | `10` | Gemini calls a minute, all users. Keep it under your key's free-tier limit. |
+| `AI_GEMINI_RPD` | `900` | Gemini calls a day (the free tier resets at midnight Pacific time). |
+| `AI_GEMINI_COOLDOWN_SECONDS` | `30` | After a 429 from Google, no Gemini calls for this long (basic mode meanwhile). |
+| `AI_ROUTER_ENABLED` | `true` | Answer common questions without Gemini, and fall back to basic mode. `false` behaves like Joe 1 (503 when Gemini fails). |
+| `AI_CACHE_SECONDS` | `600` | How long a general help answer (no personal data) is reused. `0` turns the cache off. |
+| `AI_ACTION_TTL_MINUTES` | `10` | How long a prepared action can be confirmed. |
+
 `RATE_LIMITS_ENABLED=false` (already used by sign-in limits) also turns Joe's
 per-user and platform message limits off, for development.
 
@@ -77,8 +108,18 @@ browser ── POST /api/ai/conversations/<id>/messages ──> Flask
                                      12 save, count tokens, log metrics
 ```
 
+**Before Gemini (Joe 2.0).** `assistant/router.py` matches short English and
+Tamil questions it is sure about ("my wallet balance", "my orders", "available
+jobs", "today's sales", "platform stats") to a tool and a fixed template, so
+they cost no Gemini call. A first message that is a general help question is
+answered from the cache when the same question was asked recently. Everything
+else goes to Gemini, through the call meter (`assistant/quota.py`). When the
+meter is full, Google answers 429, or Gemini fails, the message gets a basic
+mode answer from the router instead of an error. The reply's `mode` says
+which path answered (`gemini`, `router`, `cache`, `fallback:<reason>`).
+
 **Tools.** Gemini never writes SQL. It may only ask for one of these
-read-only tools; the server runs them as the signed-in user (identity comes
+tools; the server runs them as the signed-in user (identity comes
 from the token, never from the model's arguments) and checks every argument
 against a strict schema first.
 
@@ -93,8 +134,49 @@ against a strict schema first.
 | `get_my_active_job`, `get_my_earnings` | riders | Their own job and earnings |
 | `get_my_kitchen_summary` | cafeteria staff | Their own cafeteria's orders, queue and low stock |
 
-Admins get the public tools only. Another user's order id answers "not found",
-and the reply never confirms it exists.
+Joe 2.0 adds role tools (`assistant/role_tools.py`), each limited to the
+user's own data:
+
+| Tool | Who | What it returns |
+| --- | --- | --- |
+| `get_cart`, `get_delivery_options`, `get_my_complaints` | customers | The cart the widget sent (ids and quantities, priced from the database); slots, fee and drop-off points; their reports |
+| `get_available_jobs`, `get_my_deliveries`, `get_delivery_history` | riders | Open jobs they can take; what they carry now; past deliveries |
+| `get_incoming_orders`, `get_kitchen_order`, `get_sales_summary`, `get_menu_status` | cafeteria staff | Their own cafeteria only |
+| `get_platform_stats`, `get_operations_now`, `get_delivery_stats`, `get_operational_issues`, `get_user_activity` | admins | Aggregates from the existing analytics code (no raw SQL, no personal details) |
+| `prepare_order`, `prepare_add_to_cart`, `prepare_complaint` | customers | Store a proposal and return it as a card. Never acts. |
+| `prepare_job_action` | riders | Same, for accept, decline, release or pickup |
+| `prepare_order_step` | cafeteria staff | Same, for the order's next kitchen step |
+
+Another user's order id answers "not found", and the reply never confirms it
+exists.
+
+**Confirmed actions** (`assistant/actions.py`, table `ai_actions`). A prepare
+tool validates the request with the same rules as checkout (ordering open,
+one cafeteria per cart, live-order limit, cafeteria open, slot list and lead
+time, cash cutoff, wallet balance, card gateway, delivery destination) and
+stores a quote. The card shows the quote; edits (`PATCH`) re-quote it with no
+Gemini call. Confirm:
+
+1. re-quotes (prices and stock may have changed) and refuses if anything is now wrong;
+2. moves the action from `proposed` to `running` with one conditional `UPDATE`,
+   so a double click or a second tab can't run it twice;
+3. calls the existing route as the user (`assistant/bridge.py`: an in-process
+   request with the user's own token to an allow-list of routes, so ownership,
+   roles and validation are exactly the app's);
+4. checks the result in the database (for an order: a new order of this user
+   since the confirm) and only then marks it `succeeded`;
+5. writes a system log entry and adds the outcome to the conversation.
+
+An action expires after `AI_ACTION_TTL_MINUTES`. Gemini is told that a
+prepared action is not done, and the answer contract shows the action card
+whatever the reply text says.
+
+**Page awareness.** The widget sends the path of the open page; the server
+maps it to a page kind from an allow-list for the user's role (other paths are
+ignored) and adds one line to Gemini's context. `GET /api/ai/hint` gives the
+greeting and chips for that page with no AI call. Nothing from the page itself
+is sent, only the path and, for customers, the cart as item ids and
+quantities.
 
 **Answer contract: Gemini picks ids, J-Eats supplies every value.** Gemini must
 finish by calling `answer(reply, refs, follow_ups, language)`:
@@ -120,11 +202,13 @@ for delivery), category or "spicy" (matched in descriptions only), a fixed
 ranking (`WEIGHTS`), and relaxing one constraint at a time (category,
 cafeteria, then budget +20%; never a dietary label), reported in the result.
 
-**Knowledge base** (`backend/assistant/knowledge/*.md`, 14 files): written from
+**Knowledge base** (`backend/assistant/knowledge/*.md`, 19 files): written from
 the code. Each file's front matter lists the `source_files` it describes;
 a test fails if one is deleted, and another fails if an order status in
 `06-order-tracking.md` disappears from `order_flow.STATUSES`. When you change
-a feature, update its knowledge file in the same pull request. Search is BM25
+a feature, update its knowledge file in the same pull request, and set its
+`last_verified` date. `python backend/evals/knowledge_freshness.py` lists the
+files whose source files changed after they were last verified. Search is BM25
 in pure Python, built at startup; queries are written in English, which also
 covers Tamil and Sinhala questions.
 
@@ -181,7 +265,12 @@ covers Tamil and Sinhala questions.
 | `GET /api/ai/conversations/<id>` | owner | messages, with cards rebuilt from the database now |
 | `DELETE /api/ai/conversations/<id>` | owner | hard delete |
 | `DELETE /api/ai/conversations` | signed in | delete all of mine: `{ok, deleted}` |
-| `POST /api/ai/conversations/<id>/messages` | owner, notice accepted | `{message, clientMessageId, page?}` → `{messageId, reply, language, cards, actions, suggestions, sources, redacted, status}` |
+| `POST /api/ai/conversations/<id>/messages` | owner, notice accepted | `{message, clientMessageId, page?, context?: {cart: [{itemId, quantity}]}}` → `{messageId, reply, language, cards, actions, suggestions, sources, redacted, status, mode}` |
+| `GET /api/ai/hint` | signed in | `?page=&cart=` the page-aware greeting and chips (no Gemini call) |
+| `GET /api/ai/actions/<id>` | owner | the action card now |
+| `PATCH /api/ai/actions/<id>` | owner, Joe on | change a proposed action; returns the card re-quoted |
+| `POST /api/ai/actions/<id>/confirm` | owner, Joe on | the user's confirmation; returns the card with the verified result (a repeat returns the recorded outcome) |
+| `POST /api/ai/actions/<id>/cancel` | owner | cancel a proposed action |
 | `GET /api/ai/suggestions` | signed in | starter questions for my role |
 | `POST /api/ai/messages/<id>/feedback` | owner | `{rating: "up"\|"down", comment?}` |
 | `GET /api/admin/ai/usage` | admin | `?range=today\|week\|month` usage, errors, latency, tools, feedback, cost estimate, today's caps |
@@ -202,7 +291,12 @@ reaches the browser.
   (503) instead of hammering Google. A busy-model 503 is retried once.
 - Admins get in-app alerts (and email if they chose it) at 80% and 100% of a
   daily cap, and when more than 20% of the last 50 requests failed.
-- Admin > Reports shows messages, people, failures, p50/p95 response time,
+- Joe 2.0 also meters Gemini calls themselves (`AI_GEMINI_RPM`, `AI_GEMINI_RPD`)
+  and pauses Gemini for `AI_GEMINI_COOLDOWN_SECONDS` after a 429; the router
+  answers in basic mode meanwhile. A 5xx is retried once and a 429 or 404 tries
+  `GEMINI_FALLBACK_MODEL` once.
+- Admin > Reports shows Gemini calls against the free-tier limits, answers by
+  mode (Gemini, without AI, basic mode), action outcomes, messages, people, failures, p50/p95 response time,
   tokens, a cost estimate (set `AI_PRICE_*`), tool use and feedback.
 - Rough cost: a message uses about 4,000 to 6,000 tokens (instructions, tool
   declarations, tool results and history). Check current prices on Google's
@@ -216,6 +310,10 @@ unscripted call fail, so tests never reach Google even with a real key in
 `.env`. Files: `test_assistant_chat.py` (flow, answer contract, history,
 failures, privacy, logs), `test_assistant_access.py` (auth, other users'
 data, roles, injection, switches, limits, concurrency, feedback, admin),
+`test_joe2_agent.py` (router, Tamil, role tools, cross-role refusals, quota and
+basic mode, cache, page hints), `test_joe2_actions.py` (prepare, edit,
+confirm, double confirm, expiry, other users' actions, verification, every
+action kind),
 `test_assistant_data.py` (recommendations, availability, payments,
 redaction, deletion, retention, knowledge base), plus the contract test and
 `test_import_layers.py`.
@@ -237,10 +335,14 @@ message takes 2 or 3.
 
 ## 8. Known limits
 
-- Joe reads only; there are no write actions (a confirm-before-acting flow is
-  future work).
+- Joe acts only through the five confirmed action kinds above. It never
+  cancels orders, moves money, tops up wallets or changes settings.
 - There is no nutrition data, so Joe gives no calorie or protein figures for
-  menu items. There is no live rider location.
+  menu items.
+- The router understands short, common phrasings; anything else needs Gemini,
+  so in basic mode Joe can answer fewer questions.
+- Joe's face is an SVG drawing (`components/assistant/JoeAvatar.tsx`); a
+  drawn character can replace it there alone.
 - The panel's own labels are English; Joe answers in the user's language.
   Order status words inside a Tamil or Sinhala reply are filled in English.
 - Sinhala is beta until native speakers review it (average 4 of 5 or better).
