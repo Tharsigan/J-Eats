@@ -60,6 +60,9 @@ def jobs_json(rows: list[dict], q=query) -> list[dict]:
             # Paid to this rider because the order was cancelled after they accepted it.
             "compensation": ((order.get("settlement") or {}).get("riderPaid") or None)
             if order and r["status"] == "cancelled" and r["courier_id"] else None,
+            # Automatic assignment: the rider this open job is offered to right now, and until when.
+            "offeredTo": r.get("offered_to") if r["status"] == "open" else None,
+            "offerExpiresAt": iso(r.get("offer_expires_at")) if r["status"] == "open" and r.get("offered_to") else None,
             "order": order,
         }
         out.append({k: v for k, v in job.items() if v is not None})

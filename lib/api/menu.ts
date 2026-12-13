@@ -139,6 +139,7 @@ export async function addReview(input: {
       const verified = db.orders.some(
         (o) => o.customerId === userId && o.status === "delivered" && o.lines?.some((l) => l.itemId === item.id),
       );
+      if (!verified) throw new ApiError(403, `You can review ${item.name} after an order with it has been delivered or collected.`);
       const at = new Date().toISOString();
       const parts = user.name.split(" ");
       const review: Review = {

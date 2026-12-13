@@ -10,6 +10,33 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (system audit: dispatch, complaints, ratings, ETA, analytics, 13 Dec 2026)
+- **Automatic rider assignment.** A new delivery job is offered to the nearest eligible rider (Online, fresh
+  GPS fix, no other order, within 3 km, ranked by distance plus workload) for 60 seconds; only that rider sees
+  it. Declining, letting it expire or going Offline passes it on; after 3 offers or with nobody eligible it goes
+  to the open board as before. Admins can assign a rider by hand from Live orders and change the settings.
+  Migration `027_auto_dispatch.sql`. Riders see "Offered to you · Ns left" on the job card.
+- **Customer complaints.** "Report a problem" on My Orders (category, description, optional amount, up to 3
+  photos); an admin Complaints page with filters, replies, internal notes, investigate / resolve / reject and CSV;
+  cafeterias see complaints about their orders. Migration `028_complaints_refunds.sql`.
+- **Complaint refunds (approved rule):** only when the admin finds the cafeteria at fault on a delivered order,
+  up to the food paid minus earlier refunds, once per order; paid to the customer's wallet and taken from the
+  cafeteria's J Eats balance in one balanced ledger journal. Customers can see their refund history.
+- **Review moderation:** admins can remove a meal review with a reason; the item's average is recomputed.
+- **Analytics:** comparison with the previous period, registrations, repeat customers, rider supply and
+  acceptance (expired offers count), refunds and what cafeterias are owed, complaints, live operations, and two
+  new CSV downloads (summary vs previous period, riders).
+
+### Fixed (same audit)
+- Meal reviews needed no purchase; now a review needs a delivered order with that item, once per order and item.
+- The delivery ETA treated any assigned rider as already at the counter. It now adds the rider's travel to the
+  cafeteria (live position when fresh, else the rider's vehicle speed) and returns ready, pickup and arrival times.
+
+### Unchanged on purpose
+- PayHere online payment remains **pending deployment and not operational**. Cash is paid only at the cafeteria
+  counter; riders never collect the food payment. Cancellation refunds, rider compensation and settlement rules
+  are as approved. No screen was redesigned; new controls reuse existing components.
+
 ### Added (order cancellation and hideable bars, 13 Dec 2026)
 - **Cancel an order from every account.** Customers get a clear red "Cancel" on each order they can still
   cancel (My Orders list and the tracking page), with a dialog that shows the refund first. The rules are the

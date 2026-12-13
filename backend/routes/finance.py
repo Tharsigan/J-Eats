@@ -322,7 +322,9 @@ def refund_json(r: dict) -> dict:
     out = {"id": r["id"], "orderId": r["order_id"], "customerId": r["customer_id"], "customerName": r.get("customer_name"),
            "source": r["source"], "destination": r["destination"], "amount": money(r["amount"]), "status": r["status"],
            "paymentRef": r["payment_ref"], "reference": r["reference"], "failureReason": r["failure_reason"],
-           "createdAt": iso(r["created_at"]), "resolvedAt": iso(r["resolved_at"])}
+           "createdAt": iso(r["created_at"]), "resolvedAt": iso(r["resolved_at"]),
+           # cancellation (settlement.py) or complaint (complaints.py, migration 028)
+           "kind": r.get("kind"), "complaintId": r.get("complaint_id")}
     return {k: v for k, v in out.items() if v is not None}
 
 

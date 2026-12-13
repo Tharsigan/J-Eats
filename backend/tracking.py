@@ -81,7 +81,7 @@ def _bump_after_commit(tx) -> None:
 # ------------------------------------------------------------------ assignments and sessions
 def assignment_no(q, job_id: str) -> int:
     """1 for the first rider who accepted the job, 2 after a reassignment, ..."""
-    row = q("SELECT COUNT(*) AS n FROM job_offers WHERE job_id = %s AND response = 'accepted'", (job_id,))
+    row = q("SELECT COUNT(*) AS n FROM job_offers WHERE job_id = %s AND response IN ('accepted', 'assigned')", (job_id,))
     return max(1, int(row["n"] if row else 1))
 
 

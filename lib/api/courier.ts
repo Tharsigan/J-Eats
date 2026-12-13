@@ -187,7 +187,10 @@ export async function setOnline(online: boolean): Promise<boolean> {
       return online;
     });
   }
-  return apiFetch("/courier/status", { method: "POST", body: JSON.stringify({ online }) });
+  const out = await apiFetch<boolean>("/courier/status", { method: "POST", body: JSON.stringify({ online }) });
+  // RiderPresence starts or stops sharing the waiting position with this (a tap counts as the go-ahead).
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("jeats:rider-online", { detail: online }));
+  return out;
 }
 
 export type RiderStats = {
@@ -309,4 +312,18 @@ export async function reportDeliveryProblem(id: string, reason: DeliveryProblemR
     });
   }
   return apiFetch(`/courier/jobs/${id}/problem`, { method: "POST", body: JSON.stringify({ reason, note }) });
+}
+
+/**
+ * My position while I'm online and waiting for jobs (live mode only), so the nearest rider is
+ * offered new deliveries first. Only the latest position is kept, and only to choose riders.
+ */
+export async function sendPresence(fix: { lat: number; lng: number; accuracy: number; t?: number }): Promise<{ used: boolean; reason?: string }> {
+  if (!isLive("courier")) return { used: false, reason: "demo" };
+  return apiFetch("/courier/presence", { method: "POST", body: JSON.stringify(fix) });
+}
+
+export async function clearPresence(): Promise<{ ok: boolean }> {
+  if (!isLive("courier")) return { ok: true };
+  return apiFetch("/courier/presence", { method: "DELETE" });
 }

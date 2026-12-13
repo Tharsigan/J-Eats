@@ -6,6 +6,18 @@ import { isLive } from "@/lib/api/client";
 import { jobDistanceText } from "@/lib/api/tracking";
 import type { JobView } from "@/lib/api/courier";
 import { formatRs, timeAgo } from "@/lib/utils";
+import { useEffect, useState } from "react";
+
+/** Seconds left on a delivery request offered to this rider (automatic assignment), ticking. */
+function useSecondsLeft(until?: string) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [until]);
+  return until ? Math.max(0, Math.ceil((Date.parse(until) - now) / 1000)) : undefined;
+}
 
 export function JobCard({
   job,
@@ -21,6 +33,7 @@ export function JobCard({
   onDecline: () => void;
 }) {
   const ready = job.order?.status === "ready";
+  const offerLeft = useSecondsLeft(job.offeredTo ? job.offerExpiresAt : undefined);
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow)] transition-shadow hover:shadow-[var(--shadow-raised)]">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border bg-[color-mix(in_srgb,var(--surface-2)_45%,transparent)] px-5 py-4">
@@ -32,6 +45,11 @@ export function JobCard({
             <Badge tone={ready ? "soft" : "info"} dot>
               Eligible · {timeAgo(job.createdAt)}
             </Badge>
+            {offerLeft !== undefined && offerLeft > 0 && (
+              <Badge tone="warn" dot>
+                Offered to you · {offerLeft}s left
+              </Badge>
+            )}
           </div>
         </div>
         <div className="text-right">

@@ -11,7 +11,7 @@ returns plain dicts ready for JSON. Definitions used throughout:
     delivery time    rider accepts -> delivered    (courier_jobs.accepted_at -> completed_at)
     trip time        rider collects -> delivered   (courier_jobs.picked_at -> completed_at)
     on time          delivered within platform_settings.delivery_target_minutes of accepting
-    acceptance rate  accepted / (accepted + declined) answers in job_offers
+    acceptance rate  accepted / (accepted + declined + expired) answers in job_offers
     new customer     their first order ever falls in the period; returning: ordered before too
     waste            stock the cafeteria recorded as thrown away (inventory reason 'waste')
     sell-through     units sold / (stock at the start of the period + stock added in it)
@@ -355,7 +355,7 @@ def courier_rows(q, p: Period, courier_id: str | None = None) -> list[dict]:
                         COALESCE(d.n, 0) AS deliveries, COALESCE(d.earned, 0) AS earned,
                         d.deliver_s, d.trip_s, COALESCE(d.on_time, 0) AS on_time, COALESCE(d.timed, 0) AS timed,
                         COALESCE(x.accepted, 0) AS accepted, COALESCE(x.declined, 0) AS declined,
-                        COALESCE(x.released, 0) AS released,
+                        COALESCE(x.released, 0) AS released, COALESCE(x.expired, 0) AS expired,
                         s.avg AS rating, COALESCE(s.n, 0) AS rating_n
                  FROM users u
                  LEFT JOIN (SELECT j.courier_id, COUNT(*) AS n, SUM(j.payout) AS earned,
@@ -366,7 +366,8 @@ def courier_rows(q, p: Period, courier_id: str | None = None) -> list[dict]:
                             FROM courier_jobs j WHERE j.status = 'delivered' AND {jw} GROUP BY j.courier_id) d
                         ON d.courier_id = u.id
                  LEFT JOIN (SELECT x.courier_id, SUM(x.response = 'accepted') AS accepted,
-                                   SUM(x.response = 'declined') AS declined, SUM(x.response = 'released') AS released
+                                   SUM(x.response = 'declined') AS declined, SUM(x.response = 'released') AS released,
+                                   SUM(x.response = 'expired') AS expired
                             FROM job_offers x WHERE {ow} GROUP BY x.courier_id) x ON x.courier_id = u.id
                  LEFT JOIN (SELECT s.courier_id, AVG(s.delivery_rating) AS avg, COUNT(s.delivery_rating) AS n
                             FROM service_ratings s WHERE s.delivery_rating IS NOT NULL AND {sw} GROUP BY s.courier_id) s
@@ -375,13 +376,15 @@ def courier_rows(q, p: Period, courier_id: str | None = None) -> list[dict]:
                  ORDER BY u.name""", (target, *jp, *op, *sp, *((courier_id,) if courier_id else ())))
     out = []
     for r in rows:
-        answered = int(r["accepted"]) + int(r["declined"])
+        # A delivery request left unanswered until it expired counts like a decline.
+        answered = int(r["accepted"]) + int(r["declined"]) + int(r["expired"])
         out.append({
             "courierId": r["id"], "name": r["name"], "online": bool(r["is_online"]), "status": r["status"],
             "deliveries": int(r["deliveries"]), "earnings": money(r["earned"]),
             "avgDeliveryMinutes": _minutes(r["deliver_s"]), "avgTripMinutes": _minutes(r["trip_s"]),
             "onTimeRate": _rate(r["on_time"], int(r["timed"])), "targetMinutes": target,
             "accepted": int(r["accepted"]), "declined": int(r["declined"]), "released": int(r["released"]),
+            "expired": int(r["expired"]),
             "acceptanceRate": _rate(r["accepted"], answered),
             "deliveryRating": _avg(r["rating"]), "deliveryRatingCount": int(r["rating_n"]),
         })
@@ -399,3 +402,214 @@ def rank_couriers(rows: list[dict], sort: str = "deliveries") -> list[dict]:
     }
     ranked = sorted(rows, key=keys.get(sort, keys["deliveries"]))
     return [{**r, "rank": i + 1} for i, r in enumerate(ranked)]
+
+
+# ---------------------------------------------------------------- advanced (Phase 10)
+def previous(p: Period) -> Period | None:
+    """The period of the same length just before `p` (None for "all time")."""
+    if p.first_day is None:
+        return None
+    from listing import _utc
+
+    days = (p.last_day - p.first_day).days + 1
+    first = p.first_day - timedelta(days=days)
+    last = p.first_day - timedelta(days=1)
+    return Period(_utc(first), _utc(p.first_day), first, last)
+
+
+def change(now_value, before_value) -> float | None:
+    """Relative change from the previous period (0.25 = +25%); None when there is no base."""
+    if before_value in (None, 0) or now_value is None:
+        return None
+    return round((float(now_value) - float(before_value)) / float(before_value), 3)
+
+
+def compare(q, p: Period, vendor_id: str | None = None) -> dict | None:
+    """Headline numbers for the previous period of the same length, and the change."""
+    prev = previous(p)
+    if prev is None:
+        return None
+    now_t, then_t = totals(q, p, vendor_id), totals(q, prev, vendor_id)
+    keys = ("orders", "delivered", "cancelled", "revenue", "foodSales", "averageOrder")
+    out = {"period": prev.json(), "totals": {k: then_t[k] for k in keys},
+           "change": {k: change(now_t[k], then_t[k]) for k in keys}}
+    if vendor_id is None:
+        now_c, then_c = customers(q, p), customers(q, prev)
+        out["activeCustomers"] = then_c["active"]
+        out["change"]["activeCustomers"] = change(now_c["active"], then_c["active"])
+    return out
+
+
+def registrations(q, p: Period) -> dict:
+    """Accounts: everyone registered, and new sign-ups in the period, by role."""
+    where, params = p.where("u.created_at")
+    rows = q(f"""SELECT u.role, COUNT(*) AS total, SUM({where}) AS new_n,
+                        SUM(u.verification_status = 'approved' AND u.status = 'active') AS active_n
+                 FROM users u WHERE u.role <> 'admin' GROUP BY u.role""", params)
+    by = {r["role"]: r for r in rows}
+    return {role: {"total": int((by.get(role) or {}).get("total") or 0), "new": int((by.get(role) or {}).get("new_n") or 0),
+                   "approved": int((by.get(role) or {}).get("active_n") or 0)}
+            for role in ("customer", "courier", "cafeteria")}
+
+
+def retention(q, p: Period) -> dict:
+    """Repeat ordering in the period, and how many of the previous period's customers came back."""
+    where, params = _orders_where(p)
+    r = q(f"""SELECT COUNT(*) AS customers, SUM(n >= 2) AS repeaters, COALESCE(SUM(n), 0) AS orders
+              FROM (SELECT o.customer_id, COUNT(*) AS n FROM orders o WHERE o.status <> 'cancelled' AND {where}
+                    GROUP BY o.customer_id) x""", params)[0]
+    out = {"customers": int(r["customers"] or 0), "repeatCustomers": int(r["repeaters"] or 0),
+           "repeatRate": _rate(r["repeaters"] or 0, int(r["customers"] or 0)),
+           "ordersPerCustomer": _avg(float(r["orders"]) / int(r["customers"]), 2) if r["customers"] else None,
+           "retained": None, "retentionRate": None}
+    prev = previous(p)
+    if prev is not None:
+        pw, pp = _orders_where(prev, "a")
+        cw, cp = _orders_where(p, "b")
+        row = q(f"""SELECT COUNT(DISTINCT a.customer_id) AS before_n,
+                           COUNT(DISTINCT IF(EXISTS (SELECT 1 FROM orders b WHERE b.customer_id = a.customer_id
+                                                      AND b.status <> 'cancelled' AND {cw}), a.customer_id, NULL)) AS kept
+                    FROM orders a WHERE a.status <> 'cancelled' AND {pw}""", (*cp, *pp))[0]
+        out["retained"] = int(row["kept"] or 0)
+        out["retentionRate"] = _rate(row["kept"] or 0, int(row["before_n"] or 0))
+    return out
+
+
+def riders_overview(q, p: Period) -> dict:
+    """Riders now (online, free, sharing a fresh location) and in the period (active, pickup and trip times,
+    completion rate)."""
+    from common import has_column, utcnow
+
+    now = q("""SELECT COUNT(*) AS approved, SUM(u.is_online) AS online,
+                      SUM(u.is_online AND NOT EXISTS (SELECT 1 FROM courier_jobs j WHERE j.courier_id = u.id
+                                                       AND j.status IN ('accepted', 'picked'))) AS available
+               FROM users u WHERE u.role = 'courier' AND u.verification_status = 'approved' AND u.status = 'active'""")[0]
+    located = 0
+    if has_column("courier_jobs", "offered_to"):
+        located = q("""SELECT COUNT(*) AS n FROM rider_presence p JOIN users u ON u.id = p.courier_id
+                       WHERE u.is_online AND p.received_at >= %s""", (utcnow() - timedelta(minutes=2),))[0]["n"]
+    jw, jp = p.where("j.accepted_at")
+    r = q(f"""SELECT COUNT(DISTINCT IF(j.status = 'delivered', j.courier_id, NULL)) AS active,
+                     SUM(j.status = 'delivered') AS completed,
+                     COUNT(*) AS taken,
+                     AVG(IF(j.picked_at IS NOT NULL, TIMESTAMPDIFF(SECOND, j.accepted_at, j.picked_at), NULL)) AS pickup_s,
+                     AVG(IF(j.status = 'delivered', TIMESTAMPDIFF(SECOND, j.picked_at, j.completed_at), NULL)) AS trip_s
+              FROM courier_jobs j WHERE j.accepted_at IS NOT NULL AND j.courier_id IS NOT NULL AND {jw}""", jp)[0]
+    ow, op = p.where("x.created_at")
+    o = q(f"""SELECT SUM(x.response = 'offered') AS offered, SUM(x.response = 'accepted') AS accepted,
+                     SUM(x.response = 'assigned') AS assigned, SUM(x.response = 'expired') AS expired,
+                     SUM(x.response = 'declined') AS declined, SUM(x.response = 'released') AS released
+              FROM job_offers x WHERE {ow}""", op)[0]
+    answered = int(o["accepted"] or 0) + int(o["declined"] or 0) + int(o["expired"] or 0)
+    return {
+        "approved": int(now["approved"] or 0), "onlineNow": int(now["online"] or 0),
+        "availableNow": int(now["available"] or 0), "sharingLocationNow": int(located),
+        "activeInPeriod": int(r["active"] or 0), "completed": int(r["completed"] or 0),
+        "completionRate": _rate(r["completed"] or 0, int(r["taken"] or 0)),
+        "avgPickupMinutes": _minutes(r["pickup_s"]), "avgTripMinutes": _minutes(r["trip_s"]),
+        "acceptanceRate": _rate(o["accepted"] or 0, answered),
+        "offers": {k: int(o[k] or 0) for k in ("offered", "accepted", "assigned", "expired", "declined", "released")},
+    }
+
+
+def finance_overview(q, p: Period) -> dict:
+    """Money in the period from the ledger and refund records, plus balances outstanding now."""
+    from common import has_column
+
+    tw, tp = p.where("t.created_at")
+    led = q(f"""SELECT
+                  COALESCE(SUM(IF(t.account_type = 'wallet' AND t.kind = 'topup' AND t.direction = 'credit', t.amount, 0)), 0) AS topups,
+                  COALESCE(SUM(IF(t.account_type = 'wallet' AND t.kind = 'payment' AND t.direction = 'debit', t.amount, 0)), 0) AS wallet_spend,
+                  COALESCE(SUM(IF(t.account_type = 'vendor' AND t.kind = 'vendor_earning', t.amount, 0)), 0) AS cafe_earned,
+                  COALESCE(SUM(IF(t.account_type = 'wallet' AND t.kind IN ('rider_earning', 'rider_compensation')
+                                  AND t.direction = 'credit', t.amount, 0)), 0) AS rider_wallet,
+                  COALESCE(SUM(IF(t.account_type = 'vendor' AND t.kind = 'settlement', t.amount, 0)), 0) AS settled,
+                  COUNT(*) AS rows_n, COALESCE(SUM(t.amount), 0) AS volume
+                FROM financial_transactions t WHERE {tw}""", tp)[0]
+    rw, rp = p.where("r.created_at")
+    kind = "r.kind" if has_column("refunds", "kind") else "'cancellation'"
+    ref = q(f"""SELECT COALESCE(SUM(IF(r.status = 'completed', r.amount, 0)), 0) AS done,
+                       COALESCE(SUM(IF(r.status = 'completed' AND {kind} = 'complaint', r.amount, 0)), 0) AS complaint,
+                       SUM(r.status = 'failed') AS failed_n
+                FROM refunds r WHERE {rw}""", rp)[0]
+    pending = q("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amt FROM refunds WHERE status = 'pending'")[0]
+    bal = q("""SELECT COALESCE(SUM(IF(balance > 0, balance, 0)), 0) AS owed_to, COALESCE(SUM(IF(balance < 0, -balance, 0)), 0) AS owed_by
+               FROM finance_accounts WHERE kind = 'vendor'""")[0]
+    wallets = q("SELECT COALESCE(SUM(balance), 0) AS n FROM wallets")[0]["n"]
+    ow, op = _orders_where(p)
+    fees = q(f"""SELECT COALESCE(SUM(o.delivery_fee), 0) AS n FROM orders o
+                 WHERE o.status = 'delivered' AND o.fulfillment = 'delivery' AND o.money_model = 'v2' AND {ow}""", op)[0]["n"] \
+        if has_column("orders", "money_model") else 0
+    payouts = q("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amt FROM payout_requests WHERE status = 'pending'")[0]
+    return {
+        "transactionVolume": money(led["volume"]), "ledgerRows": int(led["rows_n"] or 0),
+        "walletTopups": money(led["topups"]), "walletSpend": money(led["wallet_spend"]),
+        "cafeteriaEarnings": money(led["cafe_earned"]), "riderWalletEarnings": money(led["rider_wallet"]),
+        "riderCashFees": money(fees), "settlementsPaid": money(led["settled"]),
+        "refundsCompleted": money(ref["done"]), "complaintRefunds": money(ref["complaint"]),
+        "refundsFailed": int(ref["failed_n"] or 0),
+        "pendingRefunds": {"count": int(pending["n"] or 0), "amount": money(pending["amt"])},
+        "pendingPayouts": {"count": int(payouts["n"] or 0), "amount": money(payouts["amt"])},
+        "owedToCafeterias": money(bal["owed_to"]), "owedByCafeterias": money(bal["owed_by"]),
+        "walletBalances": money(wallets),
+    }
+
+
+def complaints_overview(q, p: Period) -> dict | None:
+    from common import has_column
+
+    if not has_column("complaints", "category"):
+        return None
+    cw, cp = p.where("c.created_at")
+    rows = q(f"SELECT c.status, c.category, COUNT(*) AS n FROM complaints c WHERE {cw} GROUP BY c.status, c.category", cp)
+    by_status: dict[str, int] = {}
+    by_cat: dict[str, int] = {}
+    for r in rows:
+        by_status[r["status"]] = by_status.get(r["status"], 0) + int(r["n"])
+        by_cat[r["category"]] = by_cat.get(r["category"], 0) + int(r["n"])
+    t = q(f"""SELECT AVG(TIMESTAMPDIFF(SECOND, c.created_at, c.resolved_at)) AS s FROM complaints c
+              WHERE c.resolved_at IS NOT NULL AND {cw}""", cp)[0]["s"]
+    return {"total": sum(by_status.values()), "byStatus": by_status,
+            "byCategory": sorted(({"category": k, "count": v} for k, v in by_cat.items()), key=lambda x: -x["count"]),
+            "avgResolutionHours": None if t is None else round(float(t) / 3600, 1)}
+
+
+def operations_now(q) -> dict:
+    """Right now: orders waiting at each stage and delivery bottlenecks."""
+    r = q("""SELECT SUM(status = 'placed') AS placed, SUM(status = 'accepted') AS accepted,
+                    SUM(status = 'preparing') AS preparing, SUM(status = 'ready') AS ready,
+                    SUM(status = 'out_for_delivery') AS on_the_way
+             FROM orders WHERE status IN ('placed', 'accepted', 'preparing', 'ready', 'out_for_delivery')""")[0]
+    waiting = q("""SELECT COUNT(*) AS n FROM courier_jobs j JOIN orders o ON o.id = j.order_id
+                   WHERE j.status = 'open' AND o.status = 'ready'""")[0]["n"]
+    open_jobs = q("SELECT COUNT(*) AS n FROM courier_jobs WHERE status = 'open'")[0]["n"]
+    return {"placed": int(r["placed"] or 0), "accepted": int(r["accepted"] or 0), "preparing": int(r["preparing"] or 0),
+            "ready": int(r["ready"] or 0), "onTheWay": int(r["on_the_way"] or 0),
+            "openJobs": int(open_jobs), "readyWithoutRider": int(waiting)}
+
+
+def summary_rows(data: dict) -> list[dict]:
+    """The headline metrics as CSV rows: metric, value, previous, change."""
+    t, prev = data["totals"], (data.get("compare") or {})
+    rows = []
+    for key, label in (("orders", "Orders"), ("delivered", "Delivered"), ("cancelled", "Cancelled"),
+                       ("revenue", "Revenue (Rs)"), ("foodSales", "Food sales (Rs)"), ("averageOrder", "Average order (Rs)")):
+        rows.append({"metric": label, "value": t[key], "previous": (prev.get("totals") or {}).get(key),
+                     "change": (prev.get("change") or {}).get(key)})
+    rows.append({"metric": "Active customers", "value": data["customers"]["active"],
+                 "previous": prev.get("activeCustomers"), "change": (prev.get("change") or {}).get("activeCustomers")})
+    for k, label in (("repeatRate", "Repeat customer rate"), ("retentionRate", "Retention from previous period")):
+        rows.append({"metric": label, "value": data["retention"][k]})
+    for k, label in (("onlineNow", "Riders online now"), ("availableNow", "Riders available now"),
+                     ("completed", "Deliveries completed"), ("avgPickupMinutes", "Average pickup (min)"),
+                     ("avgTripMinutes", "Average trip (min)"), ("acceptanceRate", "Rider acceptance rate"),
+                     ("completionRate", "Delivery completion rate")):
+        rows.append({"metric": label, "value": data["riders"][k]})
+    f = data["finance"]
+    for k, label in (("transactionVolume", "Ledger volume (Rs)"), ("walletTopups", "Wallet top-ups (Rs)"),
+                     ("cafeteriaEarnings", "Cafeteria earnings (Rs)"), ("riderCashFees", "Rider cash fees (Rs)"),
+                     ("refundsCompleted", "Refunds completed (Rs)"), ("complaintRefunds", "Complaint refunds (Rs)"),
+                     ("owedToCafeterias", "Owed to cafeterias now (Rs)"), ("owedByCafeterias", "Owed by cafeterias now (Rs)")):
+        rows.append({"metric": label, "value": f[k]})
+    rows.append({"metric": "Pending refunds (Rs)", "value": f["pendingRefunds"]["amount"]})
+    return rows

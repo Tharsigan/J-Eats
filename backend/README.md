@@ -199,7 +199,7 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | GET / POST / PATCH / DELETE | `/api/me/addresses`, `/api/me/addresses/<id>` | customer | saved delivery addresses `{label, locationId?, destination?, note?, isDefault?}`, up to 10, always one default |
 | POST | `/api/orders/<id>/rating` | customer | `{deliveryRating?, cleanlinessRating?, comment?}` once per delivered order; shows on the order as `serviceRating` |
 | GET / POST / PATCH / DELETE | `/api/admin/stalls`, `/admin/stalls/<id>`, GET `/admin/stalls/<id>/donations` | admin | fundraising stalls with donation counts; open, edit, close (`active`, `endsOn`); delete only if it never received money |
-| GET / POST | `/api/menu/<id>/reviews`, GET `/api/reviews` | anyone / customer | reviews (posting updates the item's rating) |
+| GET / POST | `/api/menu/<id>/reviews`, GET `/api/reviews` | anyone / customer | reviews (posting updates the item's rating); posting needs a delivered order with that item (403 otherwise) and allows one review per order and item (409) |
 | GET | `/api/vendors`, `/api/vendors/<id>` | anyone | cafeterias with their live queue (`queue`), `waitMinutes` and `cleanlinessRating` / `cleanlinessCount` |
 | GET | `/api/vendors/<id>/queue?orderId=` | anyone | `{walkIn, activeOrders, queueLength, waitMinutes}`; with your own `orderId`, also `ordersAhead` and `orderWaitMinutes` |
 | GET | `/api/slots?date=yyyy-mm-dd` | anyone | pickup / delivery slots (6 orders per slot) |
@@ -227,7 +227,7 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | GET / PUT | `/api/notifications/preferences` | signed in | my in-app and email switches per category; PUT `{preferences: [{category, inApp?, email?}]}` |
 | POST / GET | `/api/notifications/stream-ticket`, `/api/notifications/stream?ticket=` | signed in / ticket | live updates by Server-Sent Events (see Phase 5) |
 | GET | `/api/admin/ledger`, `/admin/logs`, `/admin/stats`, `/admin/analytics/peak`, `/admin/orders` | admin | dashboards; the lists take date filters, `?limit=&offset=` and `?format=csv` (see Phase 6) |
-| GET | `/api/admin/analytics?range=\|from=&to=` | admin | totals, commission, daily trend, top items and categories, cancellations, prep and delivery times, ratings by cafeteria, new vs returning customers; `?format=csv` downloads the daily trend |
+| GET | `/api/admin/analytics?range=\|from=&to=` | admin | totals, commission, daily trend, top items and categories, cancellations, prep and delivery times, ratings by cafeteria, new vs returning customers, plus `compare` (the same totals for the previous period of equal length and the change), `registrations`, `retention`, `riders`, `finance`, `complaints` and `operations` (right now); `?format=csv` downloads the daily trend, `&report=summary` the totals against the previous period, `&report=riders` the rider table |
 | GET | `/api/cafeteria/analytics?range=` | cafeteria | my totals, prep times, stock sold / wasted / sell-through per item, ratings with star counts, busiest hours and days |
 | GET | `/api/courier/performance?range=` | rider | my deliveries, earnings, accept-to-deliver and trip times, on-time and acceptance rates, delivery rating |
 | GET | `/api/admin/couriers/performance?range=&sort=` | admin | every approved rider ranked (`deliveries`, `onTime`, `speed`, `rating`, `acceptance`, `earnings`); `?format=csv` |
@@ -250,6 +250,17 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | POST | `/api/courier/jobs/<id>/fee-claim {note?}`, `/problem {reason, note?}` | courier | report an unpaid cash fee (within 24 h of delivery), or a delivery that can't be completed (`no_answer`, `address`, `refused`, `other`) |
 | POST | `/api/admin/reset` | admin | always refused: the demo reset never touches MariaDB |
 | GET | `/api/locations`, `/api/locations?kind=pickup` | anyone | campus map pins (cafeterias, pickup points) from `campus_locations` |
+| POST / DELETE | `/api/courier/presence {lat, lng, accuracy}` | rider | while Online, the app sends the rider's GPS fix every 30 s for automatic assignment; answers `{used, reason?}` (`low_accuracy`, `outside_campus`, `offline` are not stored). DELETE forgets it; going Offline does too. Never shown to customers |
+| GET | `/api/admin/dispatch` | admin | auto-assignment settings, online riders with a fresh location, open offers and jobs waiting on the board |
+| GET / POST | `/api/admin/jobs/<id>/candidates`, `/api/admin/jobs/<id>/assign {courierId}` | admin | riders ranked by distance and workload, with the reason a rider can't take it; manual assignment (the rider, customer and cafeteria are told) |
+| PUT | `/api/admin/dispatch/settings` | admin | `{autoDispatch?, offerSeconds? (15–600), maxOffers? (1–20), presenceFreshSeconds? (30–1800), radiusM? (100–20000)}` |
+| POST | `/api/orders/<id>/complaints {category, description, requestedAmount?}` | customer | report a problem with my own order once the cafeteria has accepted it (categories: `missing_item`, `wrong_item`, `food_quality`, `late_delivery`, `rider_conduct`, `refund_issue`, `payment_issue`, `other`); one open complaint per order |
+| GET | `/api/complaints/mine`, `/api/complaints/<id>` | customer / admin | my complaints; one complaint with its history, evidence and (for admins) internal notes and the refundable amount |
+| POST | `/api/complaints/<id>/messages {body, internal?}`, `/evidence` (multipart, up to 3 photos); GET `/evidence/<n>` | customer / admin | replies; admins may add internal notes the customer never sees |
+| GET | `/api/admin/complaints?status=&category=&from=&to=&format=csv` | admin | every complaint with filters and CSV export |
+| POST | `/api/admin/complaints/<id>/investigate {note?}`, `/resolve {response, fault, refundAmount?}`, `/reject {response}` (the reason) | admin | a refund is allowed only with `fault = cafeteria`, on a delivered order, up to the food paid minus earlier refunds, once per order; it goes to the customer's wallet and comes off the cafeteria's balance in one balanced journal |
+| GET | `/api/cafeteria/complaints`, `/api/me/refunds` | cafeteria / customer | complaints about my cafeteria; my refund history (cancellation and complaint refunds) |
+| DELETE | `/api/admin/reviews/<id> {reason}` | admin | remove a meal review (the item's average is recomputed) |
 
 Send the token as `Authorization: Bearer <token>`. Tokens expire after
 `JWT_EXPIRES_MINUTES`. Every request re-reads the user from the database, so

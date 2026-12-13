@@ -9,6 +9,10 @@ Every minute (BACKGROUND_POLL_SECONDS):
                 accepting, whichever is later) loses it; the job goes back to
                 the other riders. Never while the kitchen is still preparing,
                 nor while the rider's tracking shows them at the counter.
+* offers        a delivery request offered to one rider (automatic assignment,
+                dispatch.py) and not answered within dispatch_offer_seconds goes
+                to the next nearest rider, or to the job board. Rider locations
+                older than an hour are forgotten.
 * no rider      a ready delivery order still without a rider after
                 no_rider_alert_minutes (10): the canteen and admins hear once.
 * retention     raw GPS points older than location_retention_days (7) are
@@ -229,6 +233,8 @@ def run_once(now: datetime | None = None, today=None) -> dict:
                           ("reopened", lambda: reopen_abandoned_jobs(now)),
                           ("reminded", lambda: preorder_reminders(now)),
                           ("noRider", lambda: no_rider_alerts(now)),
+                          ("offersExpired", lambda: dispatch.expire_offers(transaction, now)),
+                          ("presenceCleaned", lambda: dispatch.clean_presence(transaction, now)),
                           ("trackingRetention", lambda: tracking_retention(now)),
                           ("openingStock", lambda: apply_opening_stock(today)),
                           *((n, (lambda f=f: f(now))) for n, f in list(EXTRA_JOBS.items()))):

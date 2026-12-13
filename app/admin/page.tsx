@@ -7,7 +7,7 @@ import { Activity, ArrowRight, Banknote, BarChart3, Bike, ClipboardCheck, Scroll
 import { Badge } from "@/components/ui/Badge";
 import { buttonClass } from "@/components/ui/Button";
 import { StatCard } from "@/components/ui/StatCard";
-import { anyLive, paymentMode } from "@/lib/api/client";
+import { anyLive, isLive, paymentMode } from "@/lib/api/client";
 import { awaitingEmail, canApprove } from "@/lib/admin/categories";
 import { getLogs, getPlatformStats, getSettings, listAllOrders, listPendingApprovals } from "@/lib/api/admin";
 import type { StatsRange } from "@/lib/api/cafeteria";
@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
+import { AssignRiderDialog } from "@/components/orders/AssignRiderDialog";
 import { canCancel } from "@/lib/cancel";
 import type { Order } from "@/lib/types";
 
@@ -34,6 +35,7 @@ export default function AdminHome() {
   const { data: logs } = useApi(getLogs);
   const { data: orders, reload: reloadOrders } = useApi(listAllOrders);
   const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [assigning, setAssigning] = useState<Order | null>(null);
   const [cancelledMsg, setCancelledMsg] = useState("");
   const { data: settings } = useApi(getSettings);
   // Pending counts come from the same list the Pending Approvals page shows, so the two always agree.
@@ -161,7 +163,17 @@ export default function AdminHome() {
                     <td>
                       <OrderStatusBadge status={o.status} />
                     </td>
-                    <td className="text-right">
+                    <td className="space-x-1.5 text-right">
+                      {isLive("admin") && o.fulfillment === "delivery" && o.jobId && !o.courierId &&
+                        ["accepted", "preparing", "ready"].includes(o.status) && (
+                        <button
+                          type="button"
+                          className="rounded-full border border-brand/40 px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand-soft"
+                          onClick={() => setAssigning(o)}
+                        >
+                          Assign rider
+                        </button>
+                      )}
                       {canCancel(o, "admin") && (
                         <button
                           type="button"
@@ -280,6 +292,16 @@ export default function AdminHome() {
           </Panel>
         </div>
       </div>
+      {assigning && (
+        <AssignRiderDialog
+          order={assigning}
+          onClose={() => setAssigning(null)}
+          onAssigned={(name) => {
+            setCancelledMsg(`${assigning.id} assigned to ${name}. The rider, customer and cafeteria were told.`);
+            void reloadOrders();
+          }}
+        />
+      )}
       {cancelling && (
         <CancelOrderDialog
           order={cancelling}

@@ -438,6 +438,58 @@ on-time rate against `deliveryTargetMinutes` (30), new versus returning
 customers, rider acceptance rate from `job_offers`, stock sold, wasted and
 sell-through per item. Definitions are documented at the top of the file.
 
+### 6.9 Automatic rider assignment
+
+When a delivery job opens (`order_flow._open_job`), `dispatch.offer_next` offers it to one rider instead of
+broadcasting it. A rider is eligible when they are approved, Online, have a verified phone (when the setting
+requires it), carry no other order, hold no other live offer, have not declined or been offered this job, and
+sent a GPS fix (`POST /api/courier/presence`, every 30 s from the rider app while Online) that is fresher than
+`dispatch_presence_fresh_s` (120 s), accurate and inside campus. Riders are ranked by walking/route distance to
+the cafeteria's pickup point (campus router, haversine fallback) plus 500 m per active job, and must be within
+`dispatch_radius_m` (3 km).
+
+The offer lasts `dispatch_offer_seconds` (60 s). Only that rider sees the job while the offer is live; anyone else
+who tries to accept gets 409. Declining, letting it expire (`dispatch.expire_offers`, run by the background worker
+and lazily on the jobs list) or going Offline passes it to the next rider. After `dispatch_max_offers` (3) offers,
+or when no rider is eligible, the job goes to the open board as before, so nothing waits on GPS. A unique
+generated column (`courier_jobs.live_offer_courier`) makes "one live offer per rider" hold under concurrency;
+accept locks the rider row, then the order and the job. Admins can switch it off, change the numbers and assign a
+rider by hand from Live orders (`/api/admin/jobs/<id>/candidates`, `/assign`). Every offer, decline, expiry and
+manual assignment is a `job_offers` row, and the acceptance rate counts expired offers.
+
+Privacy: `rider_presence` holds only the latest fix, is never sent to customers or cafeterias, is deleted when the
+rider goes Offline and is purged after an hour. Customers still see a rider only on their own active order through
+the live tracking session, which stops at delivery. The browser demo (mock mode) has no auto-assignment.
+
+### 6.10 Complaints and complaint refunds
+
+Customers report a problem on an accepted order (`POST /api/orders/<id>/complaints`), choose a category, describe it,
+may ask for an amount and add up to 3 photos. One open complaint per order is enforced by a unique generated column.
+Admins see all complaints (filters, CSV), move them to investigating, reply, add internal notes, and resolve or
+reject with a reason. Cafeterias see complaints about their own orders. Every step is a `complaint_events` row and
+the customer is notified.
+
+Refund rule (approved 13 Dec 2026): a complaint refund is allowed only when the admin finds the **cafeteria at
+fault** on a **delivered** order, for at most the food paid minus earlier refunds, once per order
+(`refunds.complaint_id` unique, plus a cap of one complaint refund per order). It is paid to the customer's wallet
+and taken from the cafeteria's J Eats balance in one balanced journal (`complaint-refund:<id>`, kind
+`complaint_refund`), so `/api/admin/finance/reconcile` still balances. Cancelled orders keep the cancellation rules
+in `settlement.py`; rider and platform compensation are unchanged. No refund ever goes out as cash from a rider.
+
+### 6.11 Ratings, ETA and analytics additions
+
+- **Meal reviews** need a delivered order containing the item and are limited to one per order and item; they are
+  marked verified. Admins can remove a review with a reason (`DELETE /api/admin/reviews/<id>`), which recomputes the
+  item's average.
+- **ETA** (`order_eta.window`): the rider travels to the cafeteria while the kitchen cooks, so pickup is the later
+  of "food ready" and "rider arrives". Rider arrival uses the live tracking session (distance left at the rider's
+  vehicle speed, with a fix under 2 minutes old); with no live fix a fixed pickup allowance is added. The
+  window is marked `approximate` when the cafeteria-to-drop-off route is unknown and a default trip time stood in. Answers include `readyAt`, `pickupAt` and `arriveAt`.
+- **Analytics** adds the previous period of equal length with change percentages, registrations, repeat-customer
+  retention, rider supply and acceptance (with expired offers), finance totals from the ledger (refunds, complaint
+  refunds, what is owed to cafeterias), complaint counts and resolution time, and a "right now" operations block.
+  CSV: `report=summary` and `report=riders`. Every number is a SQL query over real rows; nothing is estimated.
+
 ## 7. Frontend implementation
 
 - **Routing:** `app/` directories map to URLs. Each role has a `layout.tsx`
@@ -508,11 +560,11 @@ version control and CI.
 | Proposal item | Status |
 | --- | --- |
 | Gemini AI assistant chatbot | Built as Joe (read-only): answers about food, the user's own orders, wallet and payments, and how J-Eats works, in English and Tamil (Sinhala in beta). It cannot place or cancel orders or move money. See [joe-assistant.md](joe-assistant.md). |
-| Interactive map with live tracking | Partly. A schematic SVG map of campus pins from the database; no real map tiles, no GPS, no live rider position. |
-| Courier matching "based on location and availability" | Partly. Matching uses availability (online, approved, one active job); location is not used. |
+| Interactive map with live tracking | Built: street basemap, live rider position during an active delivery (own order only), stops at delivery. |
+| Courier matching "based on location and availability" | Built (§6.9): the nearest eligible rider with a fresh GPS fix gets a timed offer; the open board is the fallback. Not in the browser demo. |
 | Mobile application | Not built. The web app is responsive and works in phone browsers; it is not an installable PWA or native app. |
 | Live deployment (Vercel + Render/AWS) | Not done. The system runs locally; nothing is deployed. |
-| Real card payments | Implemented for PayHere but not exercised against the live sandbox; the default is `unavailable` (card payments, top-ups and cash delivery off). |
+| Real card payments | **Pending deployment.** PayHere code exists but is not ready: it needs a public HTTPS deployment, a merchant account and sandbox testing before it can be switched on. Until then online payment is not operational; the default is `unavailable`. Food is paid by wallet or in cash at the cafeteria counter only; riders never collect the food payment. |
 | Real emails | Need an SMTP server (`SMTP_*`); otherwise emails are printed in the API log. |
 | Production server | `python app.py` is Flask's development server. Production runs gunicorn with threads plus separate `background.py` and `mailer.py` processes (`backend/Procfile`, `docs/deployment.md`). |
 | Frontend automated tests | Unit tests for the money helpers (`npm test`, `tests/frontend/`); screens are checked by TypeScript, ESLint and a production build. |

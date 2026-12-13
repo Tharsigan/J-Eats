@@ -31,6 +31,13 @@ export type EtaWindow = {
   readyNow: boolean;
   basis: "kitchen" | "slot" | "live";
   late: boolean;
+  /** Live API only: when the kitchen should finish, when the food leaves the counter, expected arrival. */
+  readyAt?: string;
+  pickupAt?: string;
+  arriveAt?: string;
+  /** The canteen-to-drop-off route isn't known, so a default walk stands in. */
+  approximate?: boolean;
+  riderAssigned?: boolean;
 };
 
 export type EtaInput = {

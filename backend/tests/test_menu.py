@@ -51,10 +51,11 @@ def test_reviews(client):
 
 
 def test_adding_a_review_updates_rating_and_notifies_the_vendor(client, customer_headers, sql):
+    sql("UPDATE orders SET status='delivered' WHERE id='JE-1043'")  # only completed orders can be reviewed
     res = client.post("/api/menu/m_kottu/reviews", json={"rating": 5, "body": "Great!", "orderId": "JE-1043"}, headers=customer_headers)
     assert res.status_code == 201
     review = res.get_json()
-    assert review["author"] == "Mira S." and review["rating"] == 5 and review["verified"] is False
+    assert review["author"] == "Mira S." and review["rating"] == 5 and review["verified"] is True
     [item] = sql("SELECT rating, review_count FROM menu_items WHERE id='m_kottu'")
     assert item["review_count"] == 89 and float(item["rating"]) == round((4.6 * 88 + 5) / 89, 1)
     assert sql("SELECT reviewed FROM orders WHERE id='JE-1043'") == [{"reviewed": 1}]
@@ -62,13 +63,19 @@ def test_adding_a_review_updates_rating_and_notifies_the_vendor(client, customer
     assert client.get("/api/menu/m_kottu/reviews").get_json()[0]["body"] == "Great!"
 
 
-def test_review_rules(client, customer_headers, admin_headers):
+def test_review_rules(client, customer_headers, admin_headers, sql):
     assert client.post("/api/menu/m_kottu/reviews", json={"rating": 5, "body": "x"}).status_code == 401
     assert client.post("/api/menu/m_kottu/reviews", json={"rating": 5, "body": "x"}, headers=admin_headers).status_code == 403
     assert client.post("/api/menu/m_kottu/reviews", json={"rating": 5, "body": "  "}, headers=customer_headers).status_code == 400
     assert client.post("/api/menu/nope/reviews", json={"rating": 5, "body": "x"}, headers=customer_headers).status_code == 404
+    # Only a customer whose order with the meal was delivered may review it (JE-1043 is still placed).
+    res = client.post("/api/menu/m_kottu/reviews", json={"rating": 5, "body": "Never had it"}, headers=customer_headers)
+    assert res.status_code == 403
+    sql("UPDATE orders SET status='delivered' WHERE id='JE-1043'")
     res = client.post("/api/menu/m_kottu/reviews", json={"rating": 9, "body": "Too good"}, headers=customer_headers)
     assert res.get_json()["rating"] == 5
+    # One review per meal per order: the only order with kottu is reviewed now.
+    assert client.post("/api/menu/m_kottu/reviews", json={"rating": 4, "body": "Again"}, headers=customer_headers).status_code == 409
 
 
 def test_review_is_verified_after_a_delivered_order(client, customer_headers, sql):
@@ -109,3 +116,15 @@ def test_works_on_an_older_database_without_the_migration_columns(client, sql, a
     sql("ALTER TABLE menu_items DROP COLUMN tag, DROP COLUMN featured")
     rice = client.get("/api/menu/m_rice_curry").get_json()
     assert rice["tags"] == [] and rice["favourite"] is False
+
+
+def test_admin_removes_a_review_and_the_rating_follows(client, customer_headers, admin_headers, sql):
+    sql("UPDATE orders SET status='delivered' WHERE id='JE-1043'")
+    rid = client.post("/api/menu/m_kottu/reviews", json={"rating": 1, "body": "spam spam"}, headers=customer_headers).get_json()["id"]
+    assert client.delete(f"/api/admin/reviews/{rid}", json={"reason": "x"}, headers=admin_headers).status_code == 400
+    assert client.delete(f"/api/admin/reviews/{rid}", json={"reason": "Spam"}, headers=customer_headers).status_code == 403
+    res = client.delete(f"/api/admin/reviews/{rid}", json={"reason": "Spam"}, headers=admin_headers)
+    assert res.status_code == 200 and res.get_json()["reviewCount"] == 88 and res.get_json()["rating"] == 4.6
+    assert sql("SELECT COUNT(*) n FROM reviews WHERE id=%s", (rid,))[0]["n"] == 0
+    assert sql("SELECT reviewed FROM orders WHERE id='JE-1043'") == [{"reviewed": 0}]
+    assert client.delete(f"/api/admin/reviews/{rid}", json={"reason": "Spam"}, headers=admin_headers).status_code == 404

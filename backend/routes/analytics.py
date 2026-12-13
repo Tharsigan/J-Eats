@@ -5,7 +5,12 @@ or ?from=yyyy-mm-dd&to=yyyy-mm-dd (campus dates, both included).
 
 GET /api/admin/analytics                 platform totals, daily trend, top items and categories,
                                          cancellations, kitchen and delivery times, ratings by
-                                         cafeteria, new vs returning customers. ?format=csv: the daily trend
+                                         cafeteria, new vs returning customers; previous-period
+                                         comparison, registrations, retention, riders now and in the
+                                         period, finance (ledger, refunds, balances), complaints and
+                                         live operations. ?format=csv: the daily trend;
+                                         &report=summary: headline metrics vs the previous period;
+                                         &report=riders: the rider table
 GET /api/cafeteria/analytics             my kitchen: totals, prep times, stock turnover and waste,
                                          food / cleanliness / delivery ratings, busiest hours and days
 GET /api/courier/performance             my deliveries, times, on-time and acceptance rates, rating
@@ -29,10 +34,30 @@ bp = Blueprint("analytics", __name__)
 def admin_analytics():
     p = period("week")
     trend = a.trend(query, p)
-    if wants_csv():
+    if wants_csv() and request.args.get("report") not in ("summary", "riders"):
         return csv_response(trend, [("date", "Date"), ("orders", "Orders"), ("delivered", "Delivered"),
                                     ("cancelled", "Cancelled"), ("revenue", "Revenue (Rs)")], "daily-trend")
+    extra = dict(
+        compare=a.compare(query, p),
+        registrations=a.registrations(query, p),
+        retention=a.retention(query, p),
+        riders=a.riders_overview(query, p),
+        finance=a.finance_overview(query, p),
+        complaints=a.complaints_overview(query, p),
+        operations=a.operations_now(query),
+    )
+    if wants_csv() and request.args.get("report") == "riders":
+        return csv_response(a.rank_couriers(a.courier_rows(query, p)), [
+            ("rank", "Rank"), ("name", "Rider"), ("deliveries", "Deliveries"), ("earnings", "Earnings (Rs)"),
+            ("avgDeliveryMinutes", "Avg delivery (min)"), ("avgTripMinutes", "Avg trip (min)"),
+            ("onTimeRate", "On-time rate"), ("acceptanceRate", "Acceptance rate"), ("deliveryRating", "Rating")],
+            "riders")
+    if wants_csv():
+        rows = a.summary_rows({"totals": a.totals(query, p), "customers": a.customers(query, p), **extra})
+        return csv_response(rows, [("metric", "Metric"), ("value", "Value"), ("previous", "Previous period"),
+                                   ("change", "Change")], "summary")
     return jsonify(
+        **extra,
         period=p.json(),
         totals=a.totals(query, p),
         trend=trend,
@@ -66,6 +91,7 @@ def cafeteria_analytics():
         topItems=a.top_items(query, p, vid, limit=5),
         cancellations=a.cancellations(query, p, vid),
         busiest=a.busiest(query, p, vid),
+        compare=a.compare(query, p, vid),
     )
 
 

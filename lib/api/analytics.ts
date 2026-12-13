@@ -49,7 +49,32 @@ export type Busiest = {
   peakDay: string | null;
 };
 
+/** Phase 10 additions to the admin analytics (all from the database). */
+export type AnalyticsCompare = {
+  period: AnalyticsPeriod;
+  totals: Pick<AnalyticsTotals, "orders" | "delivered" | "cancelled" | "revenue" | "foodSales" | "averageOrder">;
+  activeCustomers?: number;
+  /** Relative change vs the previous period (0.25 = +25%), null when there is no base. */
+  change: Record<string, number | null>;
+};
+
 export type PlatformAnalytics = {
+  compare?: AnalyticsCompare | null;
+  registrations?: Record<"customer" | "courier" | "cafeteria", { total: number; new: number; approved: number }>;
+  retention?: { customers: number; repeatCustomers: number; repeatRate: number | null; ordersPerCustomer: number | null; retained: number | null; retentionRate: number | null };
+  riders?: {
+    approved: number; onlineNow: number; availableNow: number; sharingLocationNow: number; activeInPeriod: number;
+    completed: number; completionRate: number | null; avgPickupMinutes: number | null; avgTripMinutes: number | null;
+    acceptanceRate: number | null; offers: Record<string, number>;
+  };
+  finance?: {
+    transactionVolume: number; walletTopups: number; cafeteriaEarnings: number; riderCashFees: number;
+    refundsCompleted: number; complaintRefunds: number; refundsFailed: number;
+    pendingRefunds: { count: number; amount: number }; pendingPayouts: { count: number; amount: number };
+    owedToCafeterias: number; owedByCafeterias: number; walletBalances: number;
+  };
+  complaints?: { total: number; byStatus: Record<string, number>; avgResolutionHours: number | null } | null;
+  operations?: { placed: number; accepted: number; preparing: number; ready: number; onTheWay: number; openJobs: number; readyWithoutRider: number };
   period: AnalyticsPeriod;
   totals: AnalyticsTotals;
   trend: TrendDay[];
@@ -144,7 +169,7 @@ export async function getCourierLeaderboard(range: AnalyticsRange = "month", sor
   return apiFetch(`/admin/couriers/performance?range=${range}&sort=${sort}`);
 }
 
-export type CsvExport = "orders" | "ledger" | "users" | "riders" | "trend" | "payouts";
+export type CsvExport = "orders" | "ledger" | "users" | "riders" | "trend" | "payouts" | "summary";
 
 /** Download an admin list as a CSV file (live API only). */
 export async function downloadCsv(kind: CsvExport, range: AnalyticsRange = "month"): Promise<string> {
@@ -168,6 +193,9 @@ export async function downloadCsv(kind: CsvExport, range: AnalyticsRange = "mont
       break;
     case "payouts":
       blob = await apiFetchBlob(`/admin/payouts?format=csv&range=${range}`);
+      break;
+    case "summary":
+      blob = await apiFetchBlob(`/admin/analytics?format=csv&report=summary&range=${range}`);
       break;
   }
   const name = `j-eats-${kind}-${range}.csv`;

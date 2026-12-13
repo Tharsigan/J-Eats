@@ -35,16 +35,24 @@ LATE_AFTER_MINUTES = 5    # the kitchen estimate passes the slot by more than th
 
 def window(*, now: datetime, status: str, fulfillment: str, slot_at: datetime | None,
            prep_minutes: float, queue_minutes: float = 0, walk_minutes: float | None = None,
-           rider_at_counter: bool = False, live_eta: datetime | None = None) -> dict | None:
+           rider_at_counter: bool = False, live_eta: datetime | None = None,
+           rider_arrival_minutes: float | None = None) -> dict | None:
     """The arrival (delivery) or ready (pickup) window for one order, or None when it's finished.
 
     prep_minutes: the order's own prep left (its slowest item's middle prep time, less time spent
     preparing). queue_minutes: kitchen time ahead of it (placed: the cafeteria's wait; accepted:
     the order's place in the queue, own prep included, so pass prep_minutes=0 with it).
+    rider_arrival_minutes: when the assigned rider's live position is known, how long until they
+    reach the counter. The rider travels while the kitchen cooks, so pickup is at the later of the
+    two (not their sum).
+
+    Also returns the milestones: readyAt (kitchen done), pickupAt (food leaves the counter) and the
+    target arrival, so the customer sees each step, not one fixed estimate.
     """
     if status not in SPREAD:
         return None
     walk = DEFAULT_WALK_MINUTES if walk_minutes is None else max(1.0, walk_minutes)
+    ready_at = pickup_at = None
     if status == "placed":
         kitchen = ACCEPT_MINUTES + queue_minutes + prep_minutes
     elif status == "accepted":
@@ -61,12 +69,19 @@ def window(*, now: datetime, status: str, fulfillment: str, slot_at: datetime | 
             else:
                 asap = now + timedelta(minutes=walk)
         else:
-            pickup_wait = 0 if rider_at_counter else RIDER_PICKUP_MINUTES
-            asap = now + timedelta(minutes=kitchen + pickup_wait + walk)
+            if rider_arrival_minutes is not None:
+                pickup_in = max(kitchen, max(0.0, rider_arrival_minutes))
+                if rider_arrival_minutes > kitchen:
+                    basis = "live"  # the rider, not the kitchen, decides when the food leaves
+            else:
+                pickup_in = kitchen + (0 if rider_at_counter else RIDER_PICKUP_MINUTES)
+            ready_at, pickup_at = now + timedelta(minutes=kitchen), now + timedelta(minutes=pickup_in)
+            asap = now + timedelta(minutes=pickup_in + walk)
     else:
         if status == "ready":
             return {"kind": "pickup", "from": now, "to": now, "readyNow": True, "basis": "kitchen", "late": False}
         asap = now + timedelta(minutes=kitchen)
+        ready_at = asap
     target = asap
     held_by_slot = slot_at is not None and status != "out_for_delivery"
     late = False
@@ -79,7 +94,11 @@ def window(*, now: datetime, status: str, fulfillment: str, slot_at: datetime | 
     earliest = max(now + timedelta(minutes=1), target - timedelta(minutes=spread // 3))
     latest = max(earliest + timedelta(minutes=3), target + timedelta(minutes=spread))
     return {"kind": fulfillment if fulfillment == "pickup" else "delivery", "from": _floor(earliest),
-            "to": _ceil(latest), "readyNow": False, "basis": basis, "late": late}
+            "to": _ceil(latest), "readyNow": False, "basis": basis, "late": late,
+            "readyAt": ready_at, "pickupAt": pickup_at, "target": target,
+            # True when the canteen-to-drop-off route isn't known and DEFAULT_WALK_MINUTES stood in.
+            "approximate": fulfillment == "delivery" and walk_minutes is None and status != "out_for_delivery"
+                           or (status == "out_for_delivery" and basis != "live" and walk_minutes is None)}
 
 
 def _floor(t: datetime) -> datetime:
@@ -141,27 +160,47 @@ def live_orders(q, customer_id: str, now: datetime | None = None) -> list[dict]:
                 own = float(qinfo.get("orderWaitMinutes", own))
                 ahead = qinfo.get("ordersAhead")
         job = jobs.get(r["id"])
+        rider_id = job.get("courier_id") if job and job.get("status") in ("accepted", "picked") else None
+        # Metres a minute: the assigned rider's vehicle (walk, bicycle, motorbike), else walking.
+        per_min = WALK_M_PER_MIN
+        if rider_id and has_column("users", "vehicle_mode"):
+            mode = (_one(q)("SELECT vehicle_mode FROM users WHERE id = %s", (rider_id,)) or {}).get("vehicle_mode")
+            per_min = tracking.campus_geo.MODE_SPEED.get(mode or "walk", 1.3) * 60
         walk = None
         if job and job.get("route_distance_m"):
-            walk = math.ceil(int(job["route_distance_m"]) / WALK_M_PER_MIN)
-        live_eta = None
-        if r["status"] == "out_for_delivery" and has_column("tracking_sessions", "eta_at"):
+            walk = math.ceil(int(job["route_distance_m"]) / per_min)
+        live_eta, arrival, at_counter = None, None, False
+        if rider_id and has_column("tracking_sessions", "eta_at"):
             try:
                 s = tracking.active_session(_one(q), r["id"])
-                live_eta = s.get("eta_at") if s else None
             except Exception:  # noqa: BLE001 - tracking tables missing: fall back to the walk
-                live_eta = None
+                s = None
+            if s and r["status"] == "out_for_delivery":
+                live_eta = s.get("eta_at")
+            elif s and s.get("stage") == "at_pickup":
+                at_counter, arrival = True, 0.0
+            elif (s and s.get("stage") == "to_pickup" and s.get("remaining_m") is not None
+                  and s.get("last_received_at") and now - s["last_received_at"] <= timedelta(minutes=2)):
+                # A fresh position on the way to the canteen: how long until they're at the counter.
+                arrival = int(s["remaining_m"]) / per_min + 1
         w = window(now=now, status=r["status"], fulfillment=r["fulfillment"], slot_at=slot_at, prep_minutes=own,
                    queue_minutes=queue_minutes, walk_minutes=walk,
-                   rider_at_counter=bool(job and job.get("courier_id")), live_eta=live_eta)
+                   rider_at_counter=at_counter, live_eta=live_eta, rider_arrival_minutes=arrival)
         if not w:
             continue
         out.append({
             "orderId": r["id"], "status": r["status"], "fulfillment": r["fulfillment"],
             "vendorId": r["vendor_id"], "vendorName": vendor["name"], "pickupToken": r["pickup_token"],
             "preOrder": bool(r["pre_order"]), "slot": r["slot"], "ordersAhead": ahead,
-            "eta": {"from": _iso(w["from"]), "to": _iso(w["to"]), "readyNow": w["readyNow"],
-                    "basis": w["basis"], "late": w["late"]},
+            "eta": {k: v for k, v in {
+                "from": _iso(w["from"]), "to": _iso(w["to"]), "readyNow": w["readyNow"],
+                "basis": w["basis"], "late": w["late"],
+                # Milestones (delivery): kitchen done, food leaves the counter, expected arrival.
+                "readyAt": _iso(w["readyAt"]) if w.get("readyAt") else None,
+                "pickupAt": _iso(w["pickupAt"]) if w.get("pickupAt") else None,
+                "arriveAt": _iso(w["target"]) if w.get("target") else None,
+                "approximate": w.get("approximate") or None,
+                "riderAssigned": bool(rider_id) or None}.items() if v is not None},
         })
     return out
 

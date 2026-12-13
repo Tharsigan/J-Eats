@@ -251,6 +251,13 @@ def _open_job(tx, order: dict, now) -> None:
     )
     if distance and has_column("courier_jobs", "route_distance_m"):
         tx.execute("UPDATE courier_jobs SET route_distance_m = %s WHERE order_id = %s", (distance, order["id"]))
+    import dispatch
+    job = tx.query_one("SELECT * FROM courier_jobs WHERE order_id = %s AND status = 'open' ORDER BY created_at DESC LIMIT 1",
+                       (order["id"],))
+    # Automatic assignment: the nearest eligible rider gets it first (dispatch.py). Nobody near with a
+    # fresh location: every online rider sees it on the job board, as before.
+    if job and dispatch.offer_next(tx, order, job, now):
+        return
     notify(tx, role="courier", title="New delivery job",
            body=f"{vendor['name']} → {drop} · {earn}", href="/courier/jobs", type="job_new")
 

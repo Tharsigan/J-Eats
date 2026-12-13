@@ -8,6 +8,7 @@ GET  /api/menu/<id>/related        -> up to 3 similar items
 GET  /api/menu/<id>/reviews        -> reviews for one item (newest first)
 POST /api/menu/<id>/reviews        {rating, body, orderId?}  (customers)
 GET  /api/reviews                  -> every review
+DELETE /api/admin/reviews/<id>    {reason}  admins remove a review (moderation); the rating is recomputed
 GET  /api/vendors                  -> vendors with their live queue (walk-in line + orders in the kitchen)
                                       and average cleanliness rating
 GET  /api/vendors/<id>             -> one vendor (with its cleanliness rating)
@@ -149,22 +150,28 @@ def add_review(item_id: str):
         item = tx.query_one("SELECT * FROM menu_items WHERE id = %s FOR UPDATE", (item_id,))
         if not item:
             return error(404, "Menu item not found.")
-        verified = bool(
-            tx.query_one(
-                """SELECT 1 FROM orders o JOIN order_lines l ON l.order_id = o.id
-                   WHERE o.customer_id = %s AND o.status = 'delivered' AND l.item_id = %s LIMIT 1""",
-                (user["id"], item["id"]),
-            )
+        # Only customers who received this meal may review it (completed orders only), once per order.
+        delivered = tx.query(
+            """SELECT o.id, EXISTS (SELECT 1 FROM reviews r WHERE r.order_id = o.id AND r.item_id = %s) AS done
+               FROM orders o JOIN order_lines l ON l.order_id = o.id
+               WHERE o.customer_id = %s AND o.status = 'delivered' AND l.item_id = %s
+               GROUP BY o.id ORDER BY MAX(o.created_at) DESC""",
+            (item["id"], user["id"], item["id"]),
         )
-        # Only link the review to one of your orders that had this meal in it.
-        if order_id and not tx.query_one(
-            """SELECT 1 FROM orders o JOIN order_lines l ON l.order_id = o.id
-               WHERE o.id = %s AND o.customer_id = %s AND l.item_id = %s LIMIT 1""",
-            (order_id, user["id"], item["id"]),
-        ):
-            order_id = None
-        if order_id and tx.query_one("SELECT 1 FROM reviews WHERE order_id = %s AND item_id = %s", (order_id, item["id"])):
-            return error(409, f"You have already reviewed {item['name']} from order {order_id}.")
+        if not delivered:
+            return error(403, f"You can review {item['name']} after an order with it has been delivered or collected.")
+        if order_id:
+            mine = next((o for o in delivered if o["id"] == order_id), None)
+            if not mine:
+                return error(409, f"Order {order_id} isn't a completed order of yours with {item['name']} in it.")
+            if mine["done"]:
+                return error(409, f"You have already reviewed {item['name']} from order {order_id}.")
+        else:
+            todo = next((o for o in delivered if not o["done"]), None)
+            if not todo:
+                return error(409, f"You have already reviewed {item['name']} for every order you had it in.")
+            order_id = todo["id"]
+        verified = True
         review_id = new_id("r")
         author = short_name(user["name"])
         now = utcnow()
@@ -189,6 +196,37 @@ def add_review(item_id: str):
         log_event(tx, "info", f"{author} rated {item['name']} {rating}/5")
         row = tx.query_one("SELECT * FROM reviews WHERE id = %s", (review_id,))
     return jsonify(review_json(row)), 201
+
+
+@bp.delete("/admin/reviews/<review_id>")
+@require_role("admin")
+def remove_review(review_id: str):
+    """Moderation: remove an abusive or off-topic review. {reason} is required and logged.
+
+    The item's rating is updated by taking the review back out of its running average, and the
+    order can be reviewed again."""
+    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:200]
+    if len(reason) < 3:
+        return error(400, "Say why the review is removed.")
+    admin = current_user()
+    with transaction() as tx:
+        row = tx.query_one("SELECT * FROM reviews WHERE id = %s", (review_id,))
+        if not row:
+            return error(404, "Review not found.")
+        item = tx.query_one("SELECT * FROM menu_items WHERE id = %s FOR UPDATE", (row["item_id"],))
+        tx.execute("DELETE FROM reviews WHERE id = %s", (review_id,))
+        count = int(item["review_count"])
+        if count <= 1:
+            new_rating, new_count = 0.0, 0
+        else:
+            new_rating = round(max(0.0, min(5.0, (float(item["rating"]) * count - row["rating"]) / (count - 1))), 1)
+            new_count = count - 1
+        tx.execute("UPDATE menu_items SET rating = %s, review_count = %s WHERE id = %s", (new_rating, new_count, item["id"]))
+        if row["order_id"] and not tx.query_one("SELECT 1 FROM reviews WHERE order_id = %s", (row["order_id"],)):
+            tx.execute("UPDATE orders SET reviewed = FALSE WHERE id = %s", (row["order_id"],))
+        log_event(tx, "warn", f"Admin {admin['name']} removed a {row['rating']}★ review of {item['name']} "
+                              f"by {row['author_name']}: {reason}")
+    return jsonify(ok=True, rating=new_rating, reviewCount=new_count)
 
 
 @bp.get("/vendors")

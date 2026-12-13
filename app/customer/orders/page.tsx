@@ -9,6 +9,9 @@ import { ArrowRight, Bike, CalendarClock, CalendarRange, CircleX, Download, Rece
 import { listSlots } from "@/lib/api/menu";
 import { ACTIVE_STATUSES, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
+import { COMPLAINT_TONE, ComplaintDialog } from "@/components/orders/ComplaintDialog";
+import { isLive } from "@/lib/api/client";
+import { listMyComplaints } from "@/lib/api/complaints";
 import { canCancel, cancelSummary } from "@/lib/cancel";
 import { cancelQuoteText } from "@/components/orders/MoneyNotes";
 import { useAction, useApi } from "@/lib/hooks/useApi";
@@ -31,6 +34,8 @@ function matches(o: Order, f: Filter) {
 export default function OrdersPage() {
   const { data, loading, reload } = useApi(listMyOrders);
   const [cancelling, setCancelling] = useState<Order | null>(null);
+  const [reporting, setReporting] = useState<Order | null>(null);
+  const { data: complaints, reload: reloadComplaints } = useApi(listMyComplaints);
   const [cancelledMsg, setCancelledMsg] = useState("");
   const [filter, setFilter] = useState<Filter>("All orders");
   const [last30, setLast30] = useState(true);
@@ -134,6 +139,23 @@ export default function OrdersPage() {
                     <CircleX aria-hidden className="h-3.5 w-3.5" /> Cancel
                   </button>
                 )}
+                {(() => {
+                  const c = (complaints ?? []).find((x) => x.orderId === o.id);
+                  if (c) {
+                    return (
+                      <button type="button" className="mt-1 block text-left" onClick={() => setReporting(o)}>
+                        <Badge tone={COMPLAINT_TONE[c.status]} dot className="capitalize">
+                          Report {c.status}
+                        </Badge>
+                      </button>
+                    );
+                  }
+                  return isLive("orders") && o.status !== "placed" && !canCancel(o, "customer") ? (
+                    <button type="button" className="mt-1 block text-xs font-semibold text-muted hover:text-text hover:underline" onClick={() => setReporting(o)}>
+                      Report a problem
+                    </button>
+                  ) : null;
+                })()}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end md:gap-0.5">
                 <p className="num font-display text-base font-bold">{formatRs(o.total)}</p>
@@ -259,6 +281,14 @@ export default function OrdersPage() {
           {(cancelledMsg || message) && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{cancelledMsg || message}</p>}
         </Panel>
       </div>
+      {reporting && (
+        <ComplaintDialog
+          order={reporting}
+          existing={(complaints ?? []).find((x) => x.orderId === reporting.id)}
+          onClose={() => setReporting(null)}
+          onChanged={() => void reloadComplaints()}
+        />
+      )}
       {cancelling && (
         <CancelOrderDialog
           order={cancelling}

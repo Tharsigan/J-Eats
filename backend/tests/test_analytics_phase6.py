@@ -331,3 +331,39 @@ def test_migration_copies_older_job_answers_once(fresh_db, sql):
         {"courier_id": "u_cou_2", "response": "declined", "created_at": sql("SELECT created_at FROM courier_jobs WHERE id='j_old'")[0]["created_at"]},
     ]
     assert "waste" in sql("SHOW COLUMNS FROM inventory_movements LIKE 'reason'")[0]["Type"]
+
+
+# ---------------------------------------------------------------- Phase 10 additions
+def test_advanced_admin_analytics_are_database_backed(client, admin_headers, customer_headers, caf, sql):
+    week = client.get("/api/admin/analytics?range=week", headers=admin_headers).get_json()
+    for key in ("compare", "registrations", "retention", "riders", "finance", "complaints", "operations"):
+        assert key in week, key
+    # The previous period is the 7 days before, and the numbers match the database.
+    assert week["compare"]["period"]["to"] < week["period"]["from"]
+    customers = sql("SELECT COUNT(*) n FROM users WHERE role='customer'")[0]["n"]
+    assert week["registrations"]["customer"]["total"] == customers
+    approved = sql("""SELECT COUNT(*) n FROM users WHERE role='courier' AND verification_status='approved'
+                      AND status='active'""")[0]["n"]
+    assert week["riders"]["approved"] == approved
+    pending = sql("SELECT COUNT(*) n FROM refunds WHERE status='pending'")[0]["n"]
+    assert week["finance"]["pendingRefunds"]["count"] == pending
+    placed = sql("SELECT COUNT(*) n FROM orders WHERE status='placed'")[0]["n"]
+    assert week["operations"]["placed"] == placed
+    # "All time" has nothing to compare with.
+    assert client.get("/api/admin/analytics?range=all", headers=admin_headers).get_json()["compare"] is None
+    # A new order in the period moves the numbers and the change.
+    before = week["totals"]["orders"]
+    client.post("/api/orders", json={"lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "pickup",
+                                     "payment": "wallet", "slot": "12:30", "notes": ""}, headers=customer_headers)
+    after = client.get("/api/admin/analytics?range=week", headers=admin_headers).get_json()
+    assert after["totals"]["orders"] == before + 1 and after["operations"]["placed"] == placed + 1
+    # CSV reports, admin only.
+    summary = csv_rows(client.get("/api/admin/analytics?range=week&format=csv&report=summary", headers=admin_headers))
+    assert summary[0] == ["Metric", "Value", "Previous period", "Change"]
+    assert ["Orders", str(before + 1)] == summary[1][:2]
+    riders = csv_rows(client.get("/api/admin/analytics?range=week&format=csv&report=riders", headers=admin_headers))
+    assert riders[0][:2] == ["Rank", "Rider"]
+    assert client.get("/api/admin/analytics?format=csv&report=summary", headers=caf).status_code == 403
+    # The cafeteria's own analytics compare with its previous period, and only its own orders.
+    mine = client.get("/api/cafeteria/analytics?range=week", headers=caf).get_json()
+    assert mine["compare"]["totals"].keys() >= {"orders", "revenue"} and "activeCustomers" not in mine["compare"]

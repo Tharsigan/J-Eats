@@ -5,7 +5,7 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatCard } from "@/components/ui/StatCard";
-import { CircleX, Percent, Receipt, ShoppingBag } from "lucide-react";
+import { Bike, CircleX, Percent, Receipt, RotateCcw, ShoppingBag, Store, Users } from "lucide-react";
 import { getPlatformStats } from "@/lib/api/admin";
 import {
   downloadCsv,
@@ -103,6 +103,19 @@ export default function AnalyticsPage() {
             <StatCard icon={Receipt} label="Average order" value={formatRs(a.totals.averageOrder)} hint={`Discounts ${formatRs(a.totals.discounts)}`} />
             <StatCard icon={CircleX} tone="danger" label="Cancelled" value={pct(a.totals.cancellationRate)} hint={`${a.totals.cancelled} orders`} />
           </div>
+          {a.riders && a.finance && a.retention && (
+            <div className="grid gap-4 md:grid-cols-4">
+              <StatCard
+                icon={Users}
+                label="Repeat customers"
+                value={pct(a.retention.repeatRate)}
+                hint={`${a.retention.repeatCustomers} of ${a.retention.customers}${a.compare?.change.orders != null ? ` · orders ${a.compare.change.orders >= 0 ? "+" : ""}${pct(a.compare.change.orders)} vs before` : ""}`}
+              />
+              <StatCard icon={Bike} tone="info" label="Riders available now" value={String(a.riders.availableNow)} hint={`${a.riders.onlineNow} online · pickup ${mins(a.riders.avgPickupMinutes)}`} />
+              <StatCard icon={RotateCcw} tone="danger" label="Refunds" value={formatRs(a.finance.refundsCompleted)} hint={`${a.finance.pendingRefunds.count} pending · ${formatRs(a.finance.pendingRefunds.amount)}`} />
+              <StatCard icon={Store} label="Owed to cafeterias" value={formatRs(a.finance.owedToCafeterias)} hint={`They owe ${formatRs(a.finance.owedByCafeterias)}`} />
+            </div>
+          )}
           <Card>
             <p className="mb-6 text-sm text-muted">Revenue by day · {trend.length} days</p>
             <div className="flex h-40 items-end gap-1">
@@ -249,6 +262,7 @@ export default function AnalyticsPage() {
                 ["payouts", "Rider payouts"],
                 ["riders", "Rider performance"],
                 ["users", "All users"],
+                ["summary", "Summary vs previous period"],
               ] as [CsvExport, string][]
             ).map(([kind, label]) => (
               <Button
