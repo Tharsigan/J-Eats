@@ -3,6 +3,7 @@
 import { TrackingMap } from "./TrackingMap";
 import { ApiError } from "@/lib/api/client";
 import { getCampusGeo, resolveDropoff, type DropChoice, type LatLng, type ResolvedDropoff } from "@/lib/api/tracking";
+import { distanceM, geoSupported, locateProgressively, type GeoFix } from "@/lib/geolocation";
 import { useApi } from "@/lib/hooks/useApi";
 import { cn } from "@/lib/utils";
 import { Crosshair, MapPin, Search } from "lucide-react";
@@ -19,7 +20,10 @@ const MODES: { value: Mode; label: string; icon: typeof Crosshair }[] = [
 
 /**
  * Where the rider should bring the food. Three ways, current location first:
- *  * Current location: the phone's GPS (asked once).
+ *  * Current location: the phone's GPS (asked once), progressively: a recent or approximate position
+ *    first (shown as the blue dot, and used if it is within 150 m), then a precise one that moves the
+ *    spot when it arrives. The map and the other two ways stay usable the whole time; picking a spot
+ *    by hand stops the GPS from moving it.
  *  * Set on map: tap the campus map.
  *  * Search on map: campus buildings and drop-off points by name (J Eats' own data, no outside search).
  * The server checks every spot: it must be on campus, outside restricted areas, and is moved
@@ -31,6 +35,12 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
   const [picked, setPicked] = useState<PickedLocation | null>(null);
   const [focus, setFocus] = useState<LatLng | null>(null);
   const [status, setStatus] = useState("");
+  // GPS progress for "Current location", shown under the map: what the person is waiting for.
+  const [gps, setGps] = useState<{ text: string; tone: "muted" | "warn" } | null>(null);
+  const [me, setMe] = useState<{ lat: number; lng: number; accuracyM: number } | null>(null);
+  const stopLocating = useRef<() => void>(() => {});
+  /** Bumped on every resolve and every hand-picked spot: a slower, older answer never wins. */
+  const seq = useRef(0);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const asked = useRef(false);
@@ -40,16 +50,19 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
   });
 
   const resolve = useCallback(async (input: (LatLng & { place?: boolean }) | { dropLocationId: string }, choice: DropChoice) => {
+    const id = ++seq.current;
     setError("");
     setStatus("Checking that spot…");
     try {
       const resolved = await resolveDropoff(input);
+      if (id !== seq.current) return;
       const next = { choice, resolved };
       setPicked(next);
       setFocus({ lat: resolved.lat, lng: resolved.lng });
       onChangeRef.current(next);
       setStatus("");
     } catch (err) {
+      if (id !== seq.current) return;
       setStatus("");
       setPicked(null);
       onChangeRef.current(null);
@@ -57,40 +70,83 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
     }
   }, []);
 
+  /** A spot chosen by hand (map tap, search): the GPS stops and never moves it. */
+  const pickByHand = useCallback(
+    (input: Parameters<typeof resolve>[0], choice: DropChoice) => {
+      stopLocating.current();
+      setGps(null);
+      void resolve(input, choice);
+    },
+    [resolve],
+  );
+
   const locateMe = useCallback(() => {
     setError("");
-    if (typeof navigator === "undefined" || !("geolocation" in navigator) || !window.isSecureContext) {
+    stopLocating.current();
+    if (!geoSupported()) {
+      setGps(null);
       setError("This browser can't share your location. Set the spot on the map instead.");
       return;
     }
-    setStatus("Finding you…");
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        const here = { lat: p.coords.latitude, lng: p.coords.longitude };
-        if (p.coords.accuracy > 150) {
-          setStatus("");
-          setError(`Your location is only accurate to about ${Math.round(p.coords.accuracy)} m. Set the spot on the map instead.`);
+    setGps({ text: "Loading approximate location…", tone: "muted" });
+    let used: GeoFix | null = null;
+    const adopt = (f: GeoFix) => {
+      const here = { lat: f.lat, lng: f.lng };
+      // A better position nearby doesn't need the server again.
+      if (used && distanceM(used, f) < 10) return;
+      used = f;
+      void resolve(here, { dropPin: here });
+    };
+    stopLocating.current = locateProgressively({
+      onFix: (f, phase) => {
+        const acc = Math.round(f.accuracy);
+        setMe({ lat: f.lat, lng: f.lng, accuracyM: acc });
+        if (phase === "approximate") {
+          setGps({ text: `Improving location accuracy… (about ${acc} m so far)`, tone: "muted" });
+          if (f.accuracy <= 150) adopt(f);
+          else setFocus({ lat: f.lat, lng: f.lng });
           return;
         }
-        void resolve(here, { dropPin: here });
+        if (f.accuracy > 150) {
+          if (used) {
+            // Keep the closer approximate spot it already chose.
+            setGps({ text: "Couldn't improve the location further. If the spot isn't right, set it on the map.", tone: "warn" });
+            return;
+          }
+          setGps(null);
+          setError(`Your location is only accurate to about ${acc} m. Set the spot on the map instead.`);
+          return;
+        }
+        setGps({ text: `Location acquired (±${acc} m).`, tone: "muted" });
+        adopt(f);
       },
-      (e) => {
-        setStatus("");
-        setError(
-          e.code === e.PERMISSION_DENIED
-            ? "Location is off for this site. Allow it in your browser, or set the spot on the map."
-            : "Couldn't find your location. Set the spot on the map instead.",
-        );
+      onFail: (kind, hadFix) => {
+        if (kind === "denied") {
+          setGps(null);
+          setError("Location is off for this site. Allow it in your browser, or set the spot on the map.");
+        } else if (used) {
+          setGps({ text: "Couldn't improve the location further. If the spot isn't right, set it on the map.", tone: "warn" });
+        } else if (hadFix) {
+          setGps(null);
+          setError("Unable to retrieve a precise location. Set the spot on the map instead.");
+        } else {
+          setGps(null);
+          setError("Unable to retrieve your location. Set the spot on the map instead.");
+        }
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
-    );
+    });
   }, [resolve]);
+
+  useEffect(() => () => stopLocating.current(), []);
 
   // Current location is the default: ask once when the picker opens in that mode.
   useEffect(() => {
     if (mode === "current" && !asked.current) {
-      asked.current = true;
-      const t = window.setTimeout(locateMe, 0);
+      // Marked when it actually starts, so a mount that is undone at once (React's dev double run) still asks.
+      const t = window.setTimeout(() => {
+        asked.current = true;
+        locateMe();
+      }, 0);
       return () => window.clearTimeout(t);
     }
   }, [mode, locateMe]);
@@ -110,6 +166,12 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
     return out;
   }, [geo]);
   const q = query.trim().toLowerCase();
+  // Stable props, so the map isn't redrawn while GPS progress text changes around it.
+  const dropoff = useMemo(
+    () => (picked ? { lat: picked.resolved.lat, lng: picked.resolved.lng, name: picked.resolved.name } : null),
+    [picked],
+  );
+  const onMapPick = useCallback((p: LatLng) => pickByHand(p, { dropPin: p }), [pickByHand]);
   const matches = q ? places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 8) : places.slice(0, 8);
 
   return (
@@ -125,6 +187,10 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
               setMode(value);
               setError("");
               if (value === "current") locateMe();
+              else {
+                stopLocating.current();
+                setGps(null);
+              }
             }}
             className={cn(
               "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-semibold transition-colors sm:flex-row sm:justify-center sm:text-sm",
@@ -155,7 +221,7 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
                   onClick={() => {
                     setQuery(p.name);
                     setFocus({ lat: p.lat, lng: p.lng });
-                    void resolve(
+                    pickByHand(
                       p.dropLocationId ? { dropLocationId: p.dropLocationId } : { lat: p.lat, lng: p.lng, place: true },
                       p.dropLocationId
                         ? { dropLocationId: p.dropLocationId, destination: p.name }
@@ -176,15 +242,17 @@ export function LocationPicker({ onChange, initialMode = "current" }: { onChange
       <TrackingMap
         className="h-64"
         geo={geo}
-        dropoff={picked ? { lat: picked.resolved.lat, lng: picked.resolved.lng, name: picked.resolved.name } : null}
+        dropoff={dropoff}
+        customer={me}
         focus={focus}
-        onPick={
-          mode === "map"
-            ? (p) => void resolve(p, { dropPin: p })
-            : undefined
-        }
+        onPick={mode === "map" ? onMapPick : undefined}
       />
       {mode === "map" && !picked && <p className="text-xs text-muted">Tap the map where the rider should meet you.</p>}
+      {mode === "current" && gps && !status && (
+        <p className={gps.tone === "warn" ? "note-warn rounded-xl px-3 py-2 text-sm" : "text-sm text-muted"} role="status">
+          {gps.text}
+        </p>
+      )}
       {status && <p className="text-sm text-muted" role="status">{status}</p>}
       {picked && !status && (
         <p className="note-ok rounded-xl px-3 py-2 text-sm" role="status">

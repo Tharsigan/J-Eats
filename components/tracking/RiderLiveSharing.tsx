@@ -16,6 +16,7 @@ import {
 } from "@/lib/api/tracking";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useGpsSharing } from "@/lib/hooks/useGpsSharing";
+import { requestFix } from "@/lib/geolocation";
 import { useLiveOrder } from "@/lib/hooks/useLiveOrder";
 import { useState } from "react";
 
@@ -71,10 +72,11 @@ export function RiderLiveSharing({
   }
 
   const arrived = (label: string) => {
-    navigator.geolocation?.getCurrentPosition(
-      (p) => void run("arrive", () => markArrived(jobId, { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), label).then(() => live.reload()),
+    // A precise fix only (the live watch's latest when it is seconds old): an approximate position is
+    // never sent as proof of arrival. No fix: the server decides without one, as before.
+    requestFix(true, { timeoutMs: 8000, maximumAgeMs: 5000 }).then(
+      (p) => void run("arrive", () => markArrived(jobId, { lat: p.lat, lng: p.lng, accuracy: p.accuracy }), label).then(() => live.reload()),
       () => void run("arrive", () => markArrived(jobId), label).then(() => live.reload()),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 },
     );
   };
 
