@@ -1,5 +1,4 @@
 import { Logo } from "@/components/layout/Logo";
-import entrance from "@/public/images/campus/entrance.jpg";
 import gardenWalk from "@/public/images/campus/garden-walk.jpg";
 import { BadgeCheck, GraduationCap, ShieldCheck } from "lucide-react";
 import Image from "next/image";
@@ -11,7 +10,7 @@ const TRUST = [
   { icon: GraduationCap, text: "Built for Japura students, staff, riders and canteens" },
 ];
 
-/** Registration visual: the campus garden walk, with the main entrance as a postcard. */
+/** Registration visual: the campus garden walk. */
 export function CampusHero() {
   return (
     <aside className="relative h-[17.5rem] overflow-hidden bg-[#0c1d37] sm:h-[20rem] lg:h-full lg:rounded-[1.75rem]">
@@ -36,15 +35,6 @@ export function CampusHero() {
             Gangodawila · Nugegoda
           </span>
         </div>
-
-        {/* Postcard of the main entrance: the university's name on its gate wall. */}
-        <figure className="auth-float pointer-events-none absolute right-10 top-[24%] hidden w-60 rotate-[3deg] rounded-2xl bg-white p-2 pb-3 shadow-[0_30px_60px_-24px_rgba(0,0,0,0.7)] xl:block">
-          <Image src={entrance} alt="" width={460} height={288} className="h-36 w-full rounded-xl object-cover" />
-          <figcaption className="mt-2 px-1 text-[11px] font-semibold text-[#0c1d37]">
-            Main entrance
-            <span className="block font-normal text-[#4d5b72]">University of Sri Jayewardenepura</span>
-          </figcaption>
-        </figure>
 
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e7cd88]">University of Sri Jayewardenepura</p>
