@@ -3,7 +3,7 @@
  * promo codes) and the cafeteria's own earnings. These read the real money ledger in MariaDB, so they need
  * the Flask API; the browser demo has no ledger of its own and says so.
  */
-import type { Refund, RiderFeeClaim, RiderFeeClaimSummary } from "../types";
+import type { Refund, RiderCompensation, RiderFeeClaim, RiderFeeClaimSummary } from "../types";
 import { ApiError, apiFetch, isLive } from "./client";
 
 const NEEDS_API = "Finance needs the J Eats API. Run the Flask server and set NEXT_PUBLIC_USE_MOCKS=false.";
@@ -268,6 +268,12 @@ export async function confirmRiderFeeClaim(id: string, note = ""): Promise<Rider
 export async function riderFeeClaimSummary(): Promise<RiderFeeClaimSummary> {
   needsApi("admin");
   return apiFetch("/admin/rider-fee-claims/summary");
+}
+
+/** Every cancel that owed a rider: fee, compensation, cafeteria debit and rider credit status, reference. */
+export async function listRiderCompensations(): Promise<RiderCompensation[]> {
+  needsApi("admin");
+  return apiFetch("/admin/rider-compensations");
 }
 
 export async function rejectRiderFeeClaim(id: string, note: string): Promise<RiderFeeClaim> {

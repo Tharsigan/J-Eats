@@ -536,13 +536,34 @@ export type RiderFeeClaim = {
   /** unpaid_cash: fee not paid at the door; cancellation: the rider's cancellation compensation. */
   origin?: "unpaid_cash" | "cancellation";
   payer?: "customer" | "cafeteria";
-  riderStage?: string;
+  payerVendorId?: string;
   feeBasis?: number;
   confirmedAt?: string;
   settledVia?: "cash" | "wallet" | "cafeteria";
   settleReference?: string;
   resolvedBy?: string;
   history?: { action: string; by?: string; amount: number; via?: string; reason?: string; from?: string; to: string; at?: string }[];
+};
+
+/** A cancel that owed a rider compensation (GET /api/admin/rider-compensations): 100% of the saved delivery fee. */
+export type RiderCompensation = {
+  orderId: string;
+  cafeteriaId?: string;
+  cafeteria?: string;
+  riderId?: string;
+  rider?: string;
+  deliveryFee: number;
+  compensation: number;
+  payer: "cafeteria" | "customer";
+  cancelledBy?: string;
+  cafeteriaDebit: "debited" | "pending" | "settled in cash" | "not charged";
+  riderCredit: "credited" | "pending" | "rejected";
+  reason?: string;
+  reference?: string;
+  settleReference?: string;
+  claimId?: string;
+  at?: string;
+  settledAt?: string;
 };
 
 export type ChargeTotals = { count: number; amount: number };

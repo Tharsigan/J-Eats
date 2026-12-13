@@ -6,13 +6,13 @@
 -- rider_fee_claims   one row per order: what a customer (or cafeteria) owes a
 --                    rider, either an unpaid cash fee at the door
 --                    (origin unpaid_cash) or a cancellation charge
---                    (origin cancellation). It is never taken from a wallet
---                    automatically; an admin records how it was collected.
---   rider_stage      how far the rider had got when the order was cancelled
---                    (assigned, accepted, to_pickup, at_pickup, picked,
---                    at_dropoff). NULL for unpaid-cash reports.
---   fee_basis        the order's delivery fee the compensation was worked
---                    out from; amount = fee_basis x the stage's share.
+--                    (origin cancellation): the cafeteria's when its J Eats
+--                    balance couldn't cover the rider at the cancel, or the
+--                    customer's when an admin found the customer responsible.
+--                    Never taken from a wallet automatically; an admin records
+--                    how it was settled.
+--   fee_basis        the order's saved delivery fee the compensation comes
+--                    from (amount = 100% of it). NULL for older rows.
 --   confirmed_at/by  an admin confirmed the charge is owed. From then until
 --                    it is settled or rejected, the customer can't place new
 --                    orders (routes/orders.py, charges.ordering_block).
@@ -29,8 +29,7 @@
 -- =============================================================
 
 ALTER TABLE rider_fee_claims
-  ADD COLUMN IF NOT EXISTS rider_stage      VARCHAR(20)   NULL AFTER origin,
-  ADD COLUMN IF NOT EXISTS fee_basis        DECIMAL(10,2) NULL AFTER rider_stage,
+  ADD COLUMN IF NOT EXISTS fee_basis        DECIMAL(10,2) NULL AFTER origin,
   ADD COLUMN IF NOT EXISTS confirmed_at     DATETIME      NULL AFTER resolve_note,
   ADD COLUMN IF NOT EXISTS confirmed_by     VARCHAR(36)   NULL AFTER confirmed_at,
   ADD COLUMN IF NOT EXISTS settled_via      ENUM('wallet','cash','cafeteria') NULL AFTER confirmed_by,

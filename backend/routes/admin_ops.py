@@ -20,6 +20,8 @@ GET  /api/admin/delivery-problems?status=open|resolved|cancelled|all   riders' d
 POST /api/admin/delivery-problems/<id>/retry  {note}  tell the rider to try again (no money moves).
                             To give up, cancel the order (POST /api/admin/orders/<id>/cancel): that
                             closes the report and settles the order by fault.
+GET  /api/admin/rider-compensations             every cancel that owed a rider: fee, 100% compensation, cafeteria
+                                                debit and rider credit status, reason, transaction reference, time
 GET  /api/admin/rider-fee-claims?status=open|approved|rejected   what customers owe riders: unpaid cash fees and
                                                 cancellation charges (charges.py), with totals and each one's history
 POST /api/admin/rider-fee-claims/<id>/confirm  {note?}  the charge is owed: new orders pause until it is settled
@@ -511,7 +513,7 @@ def claim_json(row: dict, actions: list[dict] | None = None) -> dict:
         "customerBalance": money(row["customer_balance"]) if row.get("customer_balance") is not None else None,
         "createdAt": iso(row["created_at"]), "resolvedAt": iso(row["resolved_at"]), "resolveNote": row["resolve_note"],
         "origin": row.get("origin") or "unpaid_cash", "payer": row.get("payer_type") or "customer",
-        "riderStage": row.get("rider_stage"), "feeBasis": money(row["fee_basis"]) if row.get("fee_basis") is not None else None,
+        "payerVendorId": row.get("payer_vendor_id"), "feeBasis": money(row["fee_basis"]) if row.get("fee_basis") is not None else None,
         "confirmedAt": iso(row.get("confirmed_at")), "settledVia": row.get("settled_via"),
         "settleReference": row.get("settle_reference"), "resolvedBy": row.get("resolved_by"),
     }
@@ -546,6 +548,45 @@ def rider_fee_claims():
     else:
         rows = query(_CLAIM_SQL + " ORDER BY c.status = 'open' DESC, c.created_at DESC")
     return jsonify(_claims_out(rows))
+
+
+@bp.get("/admin/rider-compensations")
+@require_role("admin")
+def rider_compensations():
+    """Every cancel that owed a rider compensation: order, cafeteria, rider, delivery fee, compensation (100%),
+    who pays, whether the cafeteria was debited and the rider credited, reason, transaction reference, time."""
+    rows = query("""SELECT s.order_id, s.fault, s.rider_fee, s.rider_paid, s.rider_payer, s.cancelled_role, s.created_at,
+                           o.cancel_reason, o.delivery_fee, o.vendor_id, v.name AS vendor_name, s.rider_id,
+                           r.name AS rider_name, c.id AS claim_id, c.status AS claim_status, c.settled_via,
+                           c.settle_reference, c.resolved_at, c.payer_type
+                      FROM cancellation_settlements s
+                      JOIN orders o ON o.id = s.order_id
+                      LEFT JOIN vendors v ON v.id = o.vendor_id
+                      LEFT JOIN users r ON r.id = s.rider_id
+                      LEFT JOIN rider_fee_claims c ON c.order_id = s.order_id
+                     WHERE s.rider_fee > 0
+                     ORDER BY s.created_at DESC LIMIT 500""") if charges.ready() else []
+    out = []
+    for r in rows:
+        paid_now = finance.dec(r["rider_paid"]) > 0 and not r["claim_id"]
+        settled = r["claim_status"] == "approved"
+        credited = paid_now or settled
+        cafeteria_debited = (paid_now and r["rider_payer"] == "cafeteria") or (settled and r["settled_via"] == "cafeteria")
+        out.append({k: v for k, v in {
+            "orderId": r["order_id"], "cafeteriaId": r["vendor_id"], "cafeteria": r["vendor_name"],
+            "riderId": r["rider_id"], "rider": r["rider_name"], "deliveryFee": money(r["delivery_fee"]),
+            "compensation": money(r["rider_fee"]), "payer": r["rider_payer"], "cancelledBy": r["cancelled_role"],
+            "cafeteriaDebit": "debited" if cafeteria_debited else (
+                "pending" if r["rider_payer"] == "cafeteria" and r["claim_status"] == "open" else
+                "settled in cash" if settled and r["settled_via"] == "cash" and r["payer_type"] == "cafeteria" else
+                "not charged"),
+            "riderCredit": "credited" if credited else ("rejected" if r["claim_status"] == "rejected" else "pending"),
+            "reason": r["cancel_reason"],
+            "reference": f"cancel:{r['order_id']}" if paid_now else (f"rider-fee-claim:{r['order_id']}" if settled else None),
+            "settleReference": r["settle_reference"], "claimId": r["claim_id"],
+            "at": iso(r["created_at"]), "settledAt": iso(r["resolved_at"]) if settled else (iso(r["created_at"]) if paid_now else None),
+        }.items() if v is not None})
+    return jsonify(out)
 
 
 @bp.get("/admin/rider-fee-claims/summary")
@@ -619,11 +660,17 @@ def approve_rider_fee_claim(claim_id: str):
             claim, refusal = _open_claim(tx, claim_id)
             if refusal:
                 return refusal
+            if via == "wallet" and claim.get("payer_type") == "cafeteria":
+                return error(400, "The cafeteria owes this compensation: settle it from the cafeteria's balance or "
+                                  "record its cash payment. The customer is never charged for it.")
             charges.collect(tx, claim, admin, via, reference, note)
             log_event(tx, "warn", f"Admin {admin['name']} settled charge {claim_id} via {via}: {rs(claim['amount'])} "
                                   f"for {claim['order_id']}")
             out = _claim_out(tx, claim_id)
     except InsufficientFunds:
+        if via == "cafeteria":
+            return error(409, "The cafeteria's J Eats balance doesn't cover this amount. Nothing moved; record a cash "
+                              "payment from the cafeteria instead, or leave it outstanding.")
         return error(409, "The customer's wallet doesn't hold this amount. Record a cash payment instead, or leave "
                           "it outstanding.")
     return jsonify(out)

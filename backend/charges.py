@@ -1,85 +1,66 @@
-"""Rider cancellation compensation and outstanding rider charges (owner's decisions, 13 Dec 2026).
+"""Rider cancellation compensation and outstanding rider charges (owner's final rule, 13 Dec 2026).
 
-The wallet is optional. Nothing here ever takes money from a wallet on its own, and no wallet goes
-below zero (common.wallet_txn refuses before writing anything).
+One rule: when an order is cancelled after a rider accepted the delivery and the cafeteria is responsible,
+the cafeteria pays the rider 100% of that order's own delivery fee (orders.delivery_fee, saved at checkout,
+never recalculated; config.CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE), from its J Eats balance
+(finance_accounts vendor:<id>) straight into the rider's wallet. No share by the rider's progress.
 
-Rider progress when an order is cancelled (rider_stage):
-    none        no rider yet, or the job is back on the board
-    assigned    offered to one rider (automatic dispatch) who hasn't accepted yet
-    accepted    the rider accepted; live tracking doesn't show them moving yet
-    to_pickup   travelling to the cafeteria (live tracking shows distance covered)
-    at_pickup   at the cafeteria counter
-    picked      food collected, travelling to the customer
-    at_dropoff  at the drop-off point
-The rider is owed a share of the order's own delivery fee by stage (config.RIDER_CANCEL_COMPENSATION_PCT).
+    customer cancels (only before preparation)       nothing: no rider can have the delivery yet
+    cafeteria cancels, no rider has accepted          nothing
+    cafeteria cancels after a rider accepted          the cafeteria pays the whole fee to the rider
+    admin cancels, no rider has accepted              nothing
+    admin cancels after a rider accepted              by the responsibility the admin records:
+                                                      cafeteria -> as above; customer -> an outstanding charge
+                                                      on the customer (never from the wallet on its own);
+                                                      system -> nothing
 
-Who pays (decided by the cancel's fault, settlement.py):
-    cafeteria   from the cafeteria's J Eats balance, at once (the rider is credited in the same journal)
-    customer    a cancellation charge: an outstanding charge on the customer (rider_fee_claims, origin
-                cancellation). The rider's compensation is pending until it is collected.
-    system      nobody (system cancels happen before any rider has the job)
-Since 13 Dec 2026 a customer can cancel only before preparation, and riders get the job only once
-preparation starts, so a customer's own cancel never owes a rider anything. A customer-fault charge
-comes from an admin cancel (e.g. the customer refused the food or couldn't be reached).
+"A rider accepted" means the job has a rider and is accepted or picked up (settlement.committed). An
+automatic offer the rider hasn't answered is not an assignment.
 
-The same outstanding record carries a rider's unpaid cash fee at the door (origin unpaid_cash).
+The cafeteria pays only from money it has: when its J Eats balance is below the fee, nothing moves (no
+partial payment, no money created) and an outstanding liability is recorded instead (rider_fee_claims,
+payer cafeteria). Admins are told, the rider sees it pending, and an admin settles it later: from the
+cafeteria's balance once it is enough, or as cash the cafeteria paid J Eats (with a reference).
 
-An admin reviews each charge (routes/admin_ops.py):
-    confirm     the amount is owed. From then until it is settled, the customer can't order (ordering_block).
-    collect     via cash (paid to J Eats, with a reference), wallet (only money already in the wallet,
-                when the customer agrees) or cafeteria (charged to the cafeteria's J Eats balance
-                instead). The rider is credited in one balanced journal rider-fee-claim:<order>, so it
-                can happen once only.
-    reject      nothing is owed; the rider isn't paid from this charge.
-Every step writes rider_fee_claim_actions: who, what, how much, why, and the status before and after.
+The same outstanding record carries a customer's cancellation charge and a rider's unpaid cash fee at
+the door (origin unpaid_cash). An admin can confirm a customer's charge (their new orders pause until it
+is settled), collect it (cash with a reference; the wallet only with money already there; or the
+cafeteria) or reject it. The rider is paid once (journal rider-fee-claim:<order>). Every step writes
+rider_fee_claim_actions: who, what, how much, why, and the status before and after.
+
+Nothing here takes money from a wallet on its own, and no wallet or cafeteria balance is made to go below
+what it holds.
 """
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
 import finance
-from common import has_column, new_id, notify, notify_vendor, rs, utcnow
-from config import RIDER_CANCEL_COMPENSATION_PCT
+from common import InsufficientFunds, has_column, new_id, notify, notify_vendor, rs, utcnow
+from config import CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE
 
 ZERO = Decimal("0.00")
 VIA = ("cash", "wallet", "cafeteria")
-STAGE_LABELS = {
-    "none": "no rider yet", "assigned": "offered to a rider", "accepted": "rider accepted",
-    "to_pickup": "rider on the way to the cafeteria", "at_pickup": "rider at the cafeteria",
-    "picked": "food collected", "at_dropoff": "rider at the drop-off",
-}
 
 
 def ready() -> bool:
     """True once migration 031 has run."""
-    return has_column("rider_fee_claims", "rider_stage")
+    return has_column("rider_fee_claims", "fee_basis")
 
 
-def rider_stage(query_one, job: dict | None) -> str:
-    """How far the rider had got on this job (see the module docstring)."""
-    if not job or job.get("status") in ("cancelled", "delivered"):
-        return "none"
-    if job["status"] == "open":
-        return "assigned" if job.get("offered_to") else "none"
-    session = None
-    try:
-        session = query_one("""SELECT stage, travelled_m, arrived_pickup_at, arrived_dropoff_at FROM tracking_sessions
-                               WHERE job_id = %s ORDER BY started_at DESC LIMIT 1""", (job["id"],))
-    except Exception:  # noqa: BLE001 - no tracking table yet: judge by the job alone
-        session = None
-    if job["status"] == "picked":
-        return "at_dropoff" if session and (session["stage"] == "at_dropoff" or session.get("arrived_dropoff_at")) \
-            else "picked"
-    if session and (session["stage"] == "at_pickup" or session.get("arrived_pickup_at")):
-        return "at_pickup"
-    if session and (session.get("travelled_m") or 0) > 0:
-        return "to_pickup"
-    return "accepted"
-
-
-def compensation(fee, stage: str) -> Decimal:
-    pct = Decimal(RIDER_CANCEL_COMPENSATION_PCT.get(stage, 0))
+def compensation(fee) -> Decimal:
+    """The rider's compensation for a cancel after they accepted: the whole saved delivery fee."""
+    pct = Decimal(CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE)
     return (finance.dec(fee) * pct / Decimal(100)).quantize(finance.CENT, rounding=ROUND_HALF_UP)
+
+
+def cafeteria_balance(tx, vendor_id: str) -> Decimal:
+    """The cafeteria's J Eats balance, locked for the rest of the transaction (what J Eats owes it)."""
+    acct = finance.vendor_account(vendor_id)
+    tx.execute("INSERT IGNORE INTO finance_accounts (id, kind, vendor_id, balance) VALUES (%s, 'vendor', %s, 0)",
+               (acct, vendor_id))
+    row = tx.query_one("SELECT balance FROM finance_accounts WHERE id = %s FOR UPDATE", (acct,))
+    return finance.dec(row["balance"])
 
 
 def log_action(tx, claim: dict, action: str, actor_id: str | None, *, from_status: str | None, to_status: str,
@@ -93,10 +74,10 @@ def log_action(tx, claim: dict, action: str, actor_id: str | None, *, from_statu
                 from_status, to_status, utcnow()))
 
 
-def open_charge(tx, order: dict, rider_id: str, amount: Decimal, *, origin: str, stage: str | None = None,
-                note: str) -> str | None:
-    """Record what the customer owes the rider. One per order (unique key); returns its id, or None
-    when one already exists. Moves no money."""
+def open_charge(tx, order: dict, rider_id: str, amount: Decimal, *, origin: str, note: str,
+                payer: str = "customer") -> str | None:
+    """Record what the customer (or the cafeteria) owes the rider. One per order (unique key); returns its
+    id, or None when one already exists. Moves no money."""
     if amount <= 0 or tx.query_one("SELECT 1 FROM rider_fee_claims WHERE order_id = %s", (order["id"],)):
         return None
     cid = new_id("rfc")
@@ -107,10 +88,10 @@ def open_charge(tx, order: dict, rider_id: str, amount: Decimal, *, origin: str,
         (cid, order["id"], rider_id, order["customer_id"], amount, note[:300], now),
     )
     if has_column("rider_fee_claims", "origin"):
-        tx.execute("UPDATE rider_fee_claims SET origin = %s WHERE id = %s", (origin, cid))
+        tx.execute("UPDATE rider_fee_claims SET origin = %s, payer_type = %s, payer_vendor_id = %s WHERE id = %s",
+                   (origin, payer, order["vendor_id"] if payer == "cafeteria" else None, cid))
     if ready():
-        tx.execute("UPDATE rider_fee_claims SET rider_stage = %s, fee_basis = %s WHERE id = %s",
-                   (stage, finance.dec(order["delivery_fee"]), cid))
+        tx.execute("UPDATE rider_fee_claims SET fee_basis = %s WHERE id = %s", (finance.dec(order["delivery_fee"]), cid))
     claim = tx.query_one("SELECT * FROM rider_fee_claims WHERE id = %s", (cid,))
     log_action(tx, claim, "opened", None, from_status=None, to_status="open", reason=note)
     return cid
@@ -156,6 +137,15 @@ def collect(tx, claim: dict, admin: dict, via: str, reference: str | None, note:
     kind = "rider_compensation" if cancellation else "rider_earning"
     wallet_kind = "compensation" if cancellation else "earning"
     what = "Cancellation compensation" if cancellation else "Unpaid cash fee recovered"
+    cafeteria_owes = claim.get("payer_type") == "cafeteria"
+    if cafeteria_owes and via == "wallet":
+        raise ValueError("a cafeteria's liability is never taken from the customer's wallet")
+    if via == "cafeteria":
+        # Only money the cafeteria has: never a partial payment, never a balance pushed below zero.
+        from common import lock_wallet
+        lock_wallet(tx, claim["courier_id"])  # wallets first, then the cafeteria (finance.py lock order)
+        if cafeteria_balance(tx, order["vendor_id"]) < amount:
+            raise InsufficientFunds()
     with finance.journal(tx, f"rider-fee-claim:{oid}", "rider_fee_claim", order_id=oid, created_by=admin["id"]):
         # Lock order: wallets (customer, then rider) -> platform -> cafeteria, as in finance.py.
         if via == "wallet":
@@ -163,11 +153,12 @@ def collect(tx, claim: dict, admin: dict, via: str, reference: str | None, note:
                            kind="payment", user_id=claim["customer_id"], method="internal", party=rider, **link)
         finance.wallet(tx, claim["courier_id"], "credit", amount, label=f"{what} · {oid}", kind=kind,
                        wallet_kind=wallet_kind, ledger_type="payout", user_id=claim["courier_id"], method="internal",
-                       party=cust if via != "cafeteria" else "Cafeteria", **link)
+                       party="Cafeteria" if (via == "cafeteria" or cafeteria_owes) else cust, **link)
         if via == "cash":
             # Paid to J Eats in cash: J Eats now owes it to the rider (it sits in the rider's earnings).
             finance.move(tx, "platform", finance.PLATFORM, "debit", amount, kind="payment", method="cash",
-                         user_id=claim["customer_id"], party=cust,
+                         user_id=None if cafeteria_owes else claim["customer_id"],
+                         party="Cafeteria" if cafeteria_owes else cust,
                          label=f"{what} paid in cash · {oid}{f' · {reference}' if reference else ''}", **link)
         elif via == "cafeteria":
             finance.move(tx, "vendor", finance.vendor_account(order["vendor_id"]), "debit", amount,
@@ -190,13 +181,15 @@ def collect(tx, claim: dict, admin: dict, via: str, reference: str | None, note:
                reason=" · ".join(x for x in (reference, note) if x) or None)
     notify(tx, user_id=claim["courier_id"], title=f"{what} paid · {oid}",
            body=f"{rs(amount)} for {oid} is now in your earnings.", href="/courier/earnings", type="rider_fee_claim")
-    how = {"wallet": "from your wallet", "cash": "in cash", "cafeteria": "by the cafeteria"}[via]
-    notify(tx, user_id=claim["customer_id"], title=f"Charge settled · {oid}",
-           body=f"The {rs(amount)} charge for {oid} was settled {how}. Thank you.", href="/customer/orders",
-           type="rider_fee_claim")
-    if via == "cafeteria":
-        notify_vendor(tx, order["vendor_id"], f"Rider compensation charged · {oid}",
-                      f"J Eats charged {rs(amount)} for the rider of {oid} to your J Eats balance.",
+    if not cafeteria_owes:
+        how = {"wallet": "from your wallet", "cash": "in cash", "cafeteria": "by the cafeteria"}[via]
+        notify(tx, user_id=claim["customer_id"], title=f"Charge settled · {oid}",
+               body=f"The {rs(amount)} charge for {oid} was settled {how}. Thank you.", href="/customer/orders",
+               type="rider_fee_claim")
+    if via == "cafeteria" or cafeteria_owes:
+        how = "to your J Eats balance" if via == "cafeteria" else f"as paid in cash{f' ({reference})' if reference else ''}"
+        notify_vendor(tx, order["vendor_id"], f"Rider compensation settled · {oid}",
+                      f"The {rs(amount)} rider compensation for {oid} was recorded {how}.",
                       "/cafeteria/earnings", type="kitchen_order_cancelled")
 
 

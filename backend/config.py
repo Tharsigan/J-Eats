@@ -32,22 +32,12 @@ PREP_LEAD_MINUTES = 60           # a scheduled order may go into the kitchen thi
 assert DIRECT_PAY_LEAD_MINUTES < SLOT_LEAD_MINUTES, "counter payments need a window before their deadline"
 
 # ------------------------------------------------- rider cancellation compensation
-# When an order is cancelled after a rider was given the job, the rider is paid a share of that
-# order's own delivery fee (the rate the admin set for the customer's category and the weather),
-# by how far they had got. The fee is what J Eats already pays a rider for the whole trip, so the
-# share grows with the part of the trip done; no new amounts are invented. Proposed defaults
-# (13 Dec 2026), for the owner to confirm; per cent of the fee:
-RIDER_CANCEL_COMPENSATION_PCT = {
-    "none": 0,        # no rider yet
-    "assigned": 0,    # offered to a rider who hasn't accepted: no effort spent yet
-    "accepted": 25,   # accepted, not moving yet: turned other jobs down
-    "to_pickup": 50,  # walking to the cafeteria (live tracking shows them moving)
-    "at_pickup": 75,  # at the cafeteria counter: the first leg is done
-    "picked": 100,    # food collected, on the way to the customer: they also take the food back
-    "at_dropoff": 100,
-}
-RIDER_STAGES = tuple(RIDER_CANCEL_COMPENSATION_PCT)
-assert all(0 <= v <= 100 for v in RIDER_CANCEL_COMPENSATION_PCT.values())
+# Owner's final rule (13 Dec 2026): when an order is cancelled after a rider accepted the delivery, and
+# the cafeteria is responsible, the cafeteria pays the rider this share of the order's own delivery fee
+# (orders.delivery_fee, never recalculated), from its J Eats balance into the rider's wallet. One rule, no
+# reduction by the rider's progress. backend/charges.py and settlement.py apply it.
+CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE = 100
+assert 0 <= CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE <= 100
 
 
 class Config:

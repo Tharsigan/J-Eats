@@ -5,9 +5,11 @@
 * A cafeteria cancel refunds 100% of the food, by the way it was paid: wallet credit, card refund,
   or cash handed back at the counter (pending until staff confirm the handover; never to the wallet).
 * The wallet is optional: Rs. 0 works for every order and every role; nothing is held or taken.
-* A rider who had the job when an order is cancelled is owed a share of its delivery fee by how far
-  they had got, paid by the cafeteria at once or charged to the customer (an outstanding charge an
-  admin confirms, collects and audits; never a wallet debit on its own).
+* When the cafeteria cancels after a rider accepted the delivery, the cafeteria pays the rider 100% of
+  the order's saved delivery fee from its J Eats balance into the rider's wallet. If that balance is short,
+  nothing moves and an outstanding liability is recorded for an admin to settle. The customer is never
+  charged for it. (An admin may record the customer as responsible: an outstanding charge an admin
+  confirms, collects and audits; never a wallet debit on its own.)
 """
 import threading
 
@@ -324,41 +326,186 @@ def admin_cancel(client, admin_headers, oid, fault):
     return res.get_json()
 
 
-def test_stages_and_shares():
+def set_vendor(client, sql, vid, amount):
+    """Set a cafeteria's J Eats balance through a balanced journal (reconcile stays clean)."""
+    import finance
+    from db import transaction
+    acct = f"vendor:{vid}"
+    rows = sql("SELECT balance FROM finance_accounts WHERE id=%s", (acct,))
+    current = float(rows[0]["balance"]) if rows else 0.0
+    if amount == current:
+        return
+    direction = "credit" if amount > current else "debit"
+    diff = abs(amount - current)
+    with client.application.app_context(), transaction() as tx:
+        tx.execute("INSERT IGNORE INTO finance_accounts (id, kind, vendor_id, balance) VALUES (%s, 'vendor', %s, 0)",
+                   (acct, vid))
+        with finance.journal(tx, f"test-vendor:{vid}:{amount}:{current}", "test"):
+            finance.move(tx, "platform", finance.PLATFORM, "debit" if direction == "credit" else "credit", diff,
+                         kind="sale", method="internal", label="Test adjustment")
+            finance.move(tx, "vendor", acct, direction, diff, kind="sale", method="internal", label="Test adjustment")
+
+
+def caf_reject(client, caf, oid, reason="Gas ran out"):
+    return client.post(f"/api/cafeteria/orders/{oid}/reject", json={"reason": reason}, headers=caf)
+
+
+def comp_row(client, admin_headers, oid):
+    return next((r for r in client.get("/api/admin/rider-compensations", headers=admin_headers).get_json()
+                 if r["orderId"] == oid), None)
+
+
+def test_compensation_is_the_whole_saved_fee():
     import charges
-    from config import RIDER_CANCEL_COMPENSATION_PCT as pct
+    from config import CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE
 
-    def q(rows):
-        return lambda *_a, **_k: rows
-    job = {"id": "j", "status": "accepted", "courier_id": "u_cou"}
-    assert charges.rider_stage(q(None), None) == "none"
-    assert charges.rider_stage(q(None), {"id": "j", "status": "open", "offered_to": None}) == "none"
-    assert charges.rider_stage(q(None), {"id": "j", "status": "open", "offered_to": "u_cou"}) == "assigned"
-    assert charges.rider_stage(q(None), job) == "accepted"
-    assert charges.rider_stage(q({"stage": "to_pickup", "travelled_m": 120, "arrived_pickup_at": None,
-                                  "arrived_dropoff_at": None}), job) == "to_pickup"
-    assert charges.rider_stage(q({"stage": "at_pickup", "travelled_m": 300, "arrived_pickup_at": "x",
-                                  "arrived_dropoff_at": None}), job) == "at_pickup"
-    assert charges.rider_stage(q(None), {**job, "status": "picked"}) == "picked"
-    assert charges.rider_stage(q({"stage": "at_dropoff", "travelled_m": 900, "arrived_pickup_at": "x",
-                                  "arrived_dropoff_at": "y"}), {**job, "status": "picked"}) == "at_dropoff"
-    assert [charges.compensation(20, s) for s in ("none", "assigned", "accepted", "to_pickup", "at_pickup", "picked")] \
-        == [pct["none"] * 20 / 100, pct["assigned"] * 20 / 100, pct["accepted"] * 20 / 100, pct["to_pickup"] * 20 / 100,
-            pct["at_pickup"] * 20 / 100, pct["picked"] * 20 / 100]
-    assert charges.compensation(50, "to_pickup") == 25 and charges.compensation(30, "accepted") == 7.5
+    assert CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE == 100
+    assert charges.compensation(20) == 20 and charges.compensation(30) == 30 and charges.compensation(50) == 50
+    assert not hasattr(charges, "rider_stage") and not hasattr(charges, "STAGE_LABELS")
 
 
-def test_cancel_before_a_rider_has_the_job_owes_nothing(client, customer_headers, caf, admin_headers, sql):
+def test_customer_cancel_owes_the_rider_nothing(client, customer_headers, admin_headers, sql):
+    """1. A customer cancels (only possible before preparation): no compensation, no charge."""
     o = deliver_for_zero(client, customer_headers, payment="card")
-    advance(client, caf, o["id"], 2)  # preparing: the job is on the board, nobody took it
-    admin_cancel(client, admin_headers, o["id"], "customer")
-    assert not sql("SELECT 1 FROM rider_fee_claims WHERE order_id=%s", (o["id"],))
+    assert cancel(client, customer_headers, o["id"]).status_code == 200
     s = sql("SELECT rider_fee, rider_paid, rider_status FROM cancellation_settlements WHERE order_id=%s", (o["id"],))[0]
     assert s == {"rider_fee": 0, "rider_paid": 0, "rider_status": "none"}
+    assert not sql("SELECT 1 FROM rider_fee_claims WHERE order_id=%s", (o["id"],))
+    assert comp_row(client, admin_headers, o["id"]) is None
+
+
+def test_cafeteria_cancel_before_a_rider_accepted_owes_nothing(client, customer_headers, caf, admin_headers, sql):
+    """2. The job is on the board (preparing) but no rider accepted it."""
+    o = deliver_for_zero(client, customer_headers, payment="card")
+    advance(client, caf, o["id"], 2)
+    set_vendor(client, sql, "v_cc", 500)
+    assert caf_reject(client, caf, o["id"]).status_code == 200
+    assert bal(sql, "vendor:v_cc") == 500
+    s = sql("SELECT rider_fee, rider_paid FROM cancellation_settlements WHERE order_id=%s", (o["id"],))[0]
+    assert s == {"rider_fee": 0, "rider_paid": 0}
+    assert not sql("SELECT 1 FROM rider_fee_claims WHERE order_id=%s", (o["id"],))
+
+
+def test_admin_cancel_before_a_rider_accepted_owes_nothing(client, customer_headers, caf, admin_headers, sql):
+    o = deliver_for_zero(client, customer_headers, payment="card")
+    advance(client, caf, o["id"], 2)
+    admin_cancel(client, admin_headers, o["id"], "cafeteria")
+    assert not sql("SELECT 1 FROM rider_fee_claims WHERE order_id=%s", (o["id"],))
+    assert sql("SELECT rider_fee FROM cancellation_settlements WHERE order_id=%s", (o["id"],))[0]["rider_fee"] == 0
+
+
+@pytest.mark.parametrize("weather, fee", [("normal", 20), ("rainy", 30)])
+def test_cafeteria_cancel_after_a_rider_accepted_pays_the_whole_fee(
+        client, customer_headers, caf, rider, admin_headers, sql, weather, fee):
+    """3-8, 11. 100% of the saved fee (Rs. 20, or Rs. 30 on a rainy day), from the cafeteria into a Rs. 0 wallet."""
+    from test_delivery_pricing import put
+    if weather == "rainy":
+        assert put(client, admin_headers, weatherMode="rainy").status_code == 200
+    set_wallet(client, admin_headers, sql, "u_cou", 0)
+    set_wallet(client, admin_headers, sql, "u_cus", 0)
+    o, _ = rider_job(client, customer_headers, caf, rider, sql)
+    set_vendor(client, sql, "v_cc", 500)
+    assert o["deliveryFee"] == fee
+    res = caf_reject(client, caf, o["id"])
+    assert res.status_code == 200, res.get_json()
+    assert bal(sql, "u_cou") == fee                    # the rider's wallet goes up by exactly the fee
+    assert bal(sql, "vendor:v_cc") == 500 - fee        # the cafeteria's balance goes down by exactly the fee
+    assert bal(sql, "u_cus") == 0                      # the customer pays nothing for it
+    assert not sql("SELECT 1 FROM wallet_transactions WHERE user_id='u_cus' AND ref=%s AND type='debit'",
+                   (o["id"],))
+    assert not sql("SELECT 1 FROM rider_fee_claims WHERE order_id=%s", (o["id"],))
+    s = sql("SELECT rider_fee, rider_paid, rider_payer, rider_status FROM cancellation_settlements WHERE order_id=%s",
+            (o["id"],))[0]
+    assert s == {"rider_fee": fee, "rider_paid": fee, "rider_payer": "cafeteria", "rider_status": "paid"}
+    r = comp_row(client, admin_headers, o["id"])
+    assert r["deliveryFee"] == fee and r["compensation"] == fee and r["cafeteria"] and r["rider"]
+    assert r["cafeteriaDebit"] == "debited" and r["riderCredit"] == "credited"
+    assert r["reference"] == f"cancel:{o['id']}" and r["reason"] == "Gas ran out" and r["at"]
+    assert_reconciled(client, admin_headers)
+
+
+def test_rider_compensation_is_paid_once(client, customer_headers, caf, rider, admin_headers, sql):
+    """10. A second cancel (or a retry) never pays the rider again."""
+    set_wallet(client, admin_headers, sql, "u_cou", 0)
+    o, _ = rider_job(client, customer_headers, caf, rider, sql)
+    set_vendor(client, sql, "v_cc", 500)
+    assert caf_reject(client, caf, o["id"]).status_code == 200
+    assert caf_reject(client, caf, o["id"]).status_code == 409
+    assert client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "again", "fault": "cafeteria"},
+                       headers=admin_headers).status_code == 409
+    assert bal(sql, "u_cou") == 20 and bal(sql, "vendor:v_cc") == 480
+    assert sql("SELECT COUNT(*) n FROM wallet_transactions WHERE user_id='u_cou' AND ref=%s", (o["id"],))[0]["n"] == 1
+
+
+def test_cafeteria_balance_too_low_records_a_liability(client, customer_headers, caf, rider, admin_headers, sql):
+    """9. Nothing is created or paid in part: an outstanding liability the admin settles later."""
+    set_wallet(client, admin_headers, sql, "u_cou", 0)
+    set_wallet(client, admin_headers, sql, "u_cus", 50)
+    o, _ = rider_job(client, customer_headers, caf, rider, sql)
+    set_vendor(client, sql, "v_cc", 5)
+    assert caf_reject(client, caf, o["id"]).status_code == 200
+    assert bal(sql, "u_cou") == 0 and bal(sql, "vendor:v_cc") == 5 and bal(sql, "u_cus") == 50
+    s = sql("SELECT rider_fee, rider_paid, rider_status FROM cancellation_settlements WHERE order_id=%s", (o["id"],))[0]
+    assert s == {"rider_fee": 20, "rider_paid": 0, "rider_status": "claim"}
+    [c] = [c for c in client.get("/api/admin/rider-fee-claims?status=open", headers=admin_headers).get_json()
+           if c["orderId"] == o["id"]]
+    assert c["payer"] == "cafeteria" and c["payerVendorId"] == "v_cc" and c["amount"] == 20 and c["feeBasis"] == 20
+    r = comp_row(client, admin_headers, o["id"])
+    assert r["cafeteriaDebit"] == "pending" and r["riderCredit"] == "pending" and r["claimId"] == c["id"]
+    titles = {n["title"] for n in sql("SELECT title FROM notifications WHERE title LIKE %s", (f"%{o['id']}%",))}
+    assert f"Compensation pending · {o['id']}" in titles and f"Rider compensation to settle · {o['id']}" in titles
+    assert f"Rider compensation owed · {o['id']}" in titles and f"Cancellation charge · {o['id']}" not in titles
+    # It never blocks the customer, and is never taken from the customer's wallet.
+    deliver_for_zero(client, customer_headers, payment="card", item="m_rice_curry")
+    url = f"/api/admin/rider-fee-claims/{c['id']}/approve"
+    assert client.post(url, json={"via": "wallet"}, headers=admin_headers).status_code == 400
+    assert client.post(url, json={"via": "cafeteria"}, headers=admin_headers).status_code == 409  # still short
+    assert bal(sql, "u_cou") == 0 and bal(sql, "vendor:v_cc") == 5 and bal(sql, "u_cus") == 50
+    # Once the cafeteria has the money, the admin settles it from its balance.
+    set_vendor(client, sql, "v_cc", 100)
+    res = client.post(url, json={"via": "cafeteria", "note": "Balance topped up"}, headers=admin_headers)
+    assert res.status_code == 200, res.get_json()
+    assert bal(sql, "u_cou") == 20 and bal(sql, "vendor:v_cc") == 80 and bal(sql, "u_cus") == 50
+    assert client.post(url, json={"via": "cafeteria"}, headers=admin_headers).status_code == 409  # never twice
+    r = comp_row(client, admin_headers, o["id"])
+    assert r["cafeteriaDebit"] == "debited" and r["riderCredit"] == "credited"
+    assert r["reference"] == f"rider-fee-claim:{o['id']}"
+    assert_reconciled(client, admin_headers)
+
+
+def test_cafeteria_liability_can_be_settled_as_cash(client, customer_headers, caf, rider, admin_headers, sql):
+    set_wallet(client, admin_headers, sql, "u_cou", 0)
+    o, _ = rider_job(client, customer_headers, caf, rider, sql)
+    set_vendor(client, sql, "v_cc", 0)
+    assert caf_reject(client, caf, o["id"]).status_code == 200
+    cid = sql("SELECT id FROM rider_fee_claims WHERE order_id=%s", (o["id"],))[0]["id"]
+    res = client.post(f"/api/admin/rider-fee-claims/{cid}/approve", json={"via": "cash", "reference": "CAF-9"},
+                      headers=admin_headers)
+    assert res.status_code == 200 and res.get_json()["settleReference"] == "CAF-9"
+    assert bal(sql, "u_cou") == 20 and bal(sql, "vendor:v_cc") == 0
+    assert comp_row(client, admin_headers, o["id"])["cafeteriaDebit"] == "settled in cash"
+    assert_reconciled(client, admin_headers)
+
+
+def test_admin_cancel_follows_the_recorded_responsibility(client, customer_headers, caf, rider, admin_headers, sql):
+    """Admin cancels after a rider accepted: cafeteria -> the cafeteria pays; system -> nobody."""
+    set_wallet(client, admin_headers, sql, "u_cou", 0)
+    o, _ = rider_job(client, customer_headers, caf, rider, sql)
+    set_vendor(client, sql, "v_cc", 500)
+    admin_cancel(client, admin_headers, o["id"], "cafeteria")
+    assert bal(sql, "u_cou") == 20 and bal(sql, "vendor:v_cc") == 480
+    o2, _ = rider_job(client, customer_headers, caf, rider, sql)
+    v0 = bal(sql, "vendor:v_cc")
+    out = admin_cancel(client, admin_headers, o2["id"], "system")
+    assert out["settlement"]["riderFee"] == 0
+    assert bal(sql, "u_cou") == 20 and bal(sql, "vendor:v_cc") == v0
+    assert not sql("SELECT 1 FROM rider_fee_claims WHERE order_id=%s", (o2["id"],))
+    assert_reconciled(client, admin_headers)
 
 
 def test_customer_at_fault_after_rider_accepted_is_a_charge_not_a_wallet_debit(
         client, customer_headers, caf, rider, admin_headers, sql):
+    """Only an admin can record the customer as responsible (e.g. refused the food): an outstanding charge."""
     set_wallet(client, admin_headers, sql, "u_cus", 0)
     set_wallet(client, admin_headers, sql, "u_cou", 0)
     o, jid = rider_job(client, customer_headers, caf, rider, sql)
@@ -366,8 +513,8 @@ def test_customer_at_fault_after_rider_accepted_is_a_charge_not_a_wallet_debit(
     assert out["settlement"]["customerRefund"] == 1100  # the food refund is decided apart from the rider
     assert refund_rows(sql, o["id"]) == [{"source": "online", "destination": "card", "amount": 1100, "status": "completed"}]
     [c] = client.get("/api/admin/rider-fee-claims?status=open", headers=admin_headers).get_json()
-    assert c["origin"] == "cancellation" and c["riderStage"] == "accepted" and c["amount"] == 5  # 25% of Rs. 20
-    assert c["feeBasis"] == 20 and [h["action"] for h in c["history"]] == ["opened"]
+    assert c["origin"] == "cancellation" and c["payer"] == "customer" and c["amount"] == 20 and c["feeBasis"] == 20
+    assert [h["action"] for h in c["history"]] == ["opened"]
     assert bal(sql, "u_cus") == 0 and bal(sql, "u_cou") == 0  # nothing taken, nothing paid yet
     titles = {r["title"] for r in sql("SELECT title FROM notifications WHERE user_id IN ('u_cus', 'u_cou') "
                                       "AND title LIKE %s", (f"%{o['id']}%",))}
@@ -380,9 +527,9 @@ def test_customer_at_fault_after_rider_accepted_is_a_charge_not_a_wallet_debit(
     assert res.status_code == 200 and res.get_json()["confirmedAt"]
     assert client.post(f"/api/admin/rider-fee-claims/{c['id']}/confirm", json={}, headers=admin_headers).status_code == 409
     res = client.post("/api/orders", json=body(payment="card", item="m_rolls"), headers=customer_headers)
-    assert res.status_code == 409 and "unpaid charge of Rs. 5" in res.get_json()["error"]
+    assert res.status_code == 409 and "unpaid charge of Rs. 20" in res.get_json()["error"]
     summary = client.get("/api/admin/rider-fee-claims/summary", headers=admin_headers).get_json()
-    assert summary["cancellation"]["outstanding"] == {"count": 1, "amount": 5}
+    assert summary["cancellation"]["outstanding"] == {"count": 1, "amount": 20}
 
     # Collected in cash at the help desk: the rider is paid once, and the customer can order again.
     assert client.post(f"/api/admin/rider-fee-claims/{c['id']}/approve", json={"via": "cash"},
@@ -395,32 +542,14 @@ def test_customer_at_fault_after_rider_accepted_is_a_charge_not_a_wallet_debit(
     assert [(h["action"], h.get("from"), h["to"]) for h in done["history"]] == [
         ("opened", None, "open"), ("confirmed", "open", "confirmed"), ("collected", "confirmed", "approved")]
     assert all(h.get("by") == "u_adm" for h in done["history"][1:])
-    assert bal(sql, "u_cou") == 5 and bal(sql, "u_cus") == 0
+    assert bal(sql, "u_cou") == 20 and bal(sql, "u_cus") == 0
     assert client.post(f"/api/admin/rider-fee-claims/{c['id']}/approve", json={"via": "cash", "reference": "HD-78"},
                        headers=admin_headers).status_code == 409  # never twice
     assert sql("SELECT COUNT(*) n FROM journal_entries WHERE idempotency_key=%s",
                (f"rider-fee-claim:{o['id']}",))[0]["n"] == 1
     assert sql("SELECT rider_paid, rider_status FROM cancellation_settlements WHERE order_id=%s", (o["id"],))[0] == \
-        {"rider_paid": 5, "rider_status": "paid"}
+        {"rider_paid": 20, "rider_status": "paid"}
     deliver_for_zero(client, customer_headers, payment="card", item="m_rolls")
-    assert_reconciled(client, admin_headers)
-
-
-def test_food_collected_owes_the_whole_fee(client, customer_headers, caf, rider, admin_headers, sql):
-    o, _ = rider_job(client, customer_headers, caf, rider, sql, pickup=True)
-    admin_cancel(client, admin_headers, o["id"], "customer")
-    c = sql("SELECT amount, rider_stage FROM rider_fee_claims WHERE order_id=%s", (o["id"],))[0]
-    assert c == {"amount": 20, "rider_stage": "picked"}
-
-
-def test_cafeteria_at_fault_pays_the_rider_at_once(client, customer_headers, caf, rider, admin_headers, sql):
-    set_wallet(client, admin_headers, sql, "u_cou", 0)
-    set_wallet(client, admin_headers, sql, "u_cus", 0)
-    o, _ = rider_job(client, customer_headers, caf, rider, sql)
-    v0 = bal(sql, "vendor:v_cc")
-    assert client.post(f"/api/cafeteria/orders/{o['id']}/reject", json={"reason": "Gas ran out"}, headers=caf).status_code == 200
-    assert bal(sql, "u_cou") == 5 and bal(sql, "vendor:v_cc") == v0 - 5  # a rider with Rs. 0 is paid
-    assert bal(sql, "u_cus") == 0 and not sql("SELECT 1 FROM rider_fee_claims WHERE order_id=%s", (o["id"],))
     assert_reconciled(client, admin_headers)
 
 

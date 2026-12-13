@@ -31,12 +31,15 @@ config.DIRECT_PAY_LEAD_MINUTES) before the delivery slot, or the order is cancel
 kitchen can't accept, start, finish or hand over the order until that payment is verified
 (food_payment_block). The rider collects only the delivery fee.
 
-Rider ("committed" = a rider has accepted the job: courier_jobs accepted or picked): a share of the
-order's delivery fee by the rider's progress (charges.py, config.RIDER_CANCEL_COMPENSATION_PCT):
-    customer at fault       a cancellation charge on the customer, never taken from the wallet; the
-                            rider is paid once J Eats collects it (charges.collect)
-    cafeteria at fault      the cafeteria pays the rider at once (its J Eats balance goes down)
+Rider ("committed" = a rider has accepted the job: courier_jobs accepted or picked): 100% of the order's
+saved delivery fee (charges.py, config.CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE):
+    cafeteria at fault      the cafeteria pays it from its J Eats balance into the rider's wallet, in the
+                            cancel journal; if its balance is short, nothing moves and an outstanding
+                            liability is recorded for an admin to settle (charges.py)
+    customer at fault       (admin cancels only) a cancellation charge on the customer, never taken from
+                            the wallet; the rider is paid once J Eats collects it (charges.collect)
     J Eats/system           nobody pays (system cancels happen before any rider exists)
+A customer's own cancel never owes a rider anything: it is allowed only before preparation.
 J Eats itself never takes or pays anything: every journal moves money between customer, cafeteria and rider.
 
 Example: food Rs. 120, fee Rs. 20, paid from the wallet.
@@ -151,23 +154,22 @@ def committed(job: dict | None) -> bool:
     return bool(job and job.get("courier_id") and job.get("status") in ("accepted", "picked"))
 
 
-def quote(order: dict, job: dict | None, fault: str, rider_stage: str | None = None) -> dict:
+def quote(order: dict, job: dict | None, fault: str) -> dict:
     """What a cancel would do now. Pure: moves nothing.
 
     The food refund and the rider's compensation are two separate decisions: the food is always
-    refunded in full; the rider is owed a share of the delivery fee by how far they had got
-    (`rider_stage`, charges.rider_stage; config.RIDER_CANCEL_COMPENSATION_PCT), paid by whoever was at fault."""
+    refunded in full; a rider who had accepted the delivery is owed the whole saved delivery fee
+    (charges.compensation), paid by whoever was responsible (customer or cafeteria; nobody for system)."""
     import charges
 
     paid = food_paid(order)
     kept = ZERO  # the cafeteria keeps nothing: every cancel refunds all the food paid (13 Dec 2026)
     fee = finance.dec(order["delivery_fee"]) if (finance.is_v2(order) and order["fulfillment"] == "delivery") else ZERO
-    stage = rider_stage or ("accepted" if committed(job) else "none")
-    owed = charges.compensation(fee, stage) if committed(job) and fault in ("customer", "cafeteria") else ZERO
+    owed = charges.compensation(fee) if committed(job) and fault in ("customer", "cafeteria") else ZERO
     return {
         "stage": order["status"], "fault": fault, "foodTotal": finance.dec(order["total"]), "foodPaid": paid,
         "cafeteriaKept": kept, "customerRefund": paid - kept, "riderCommitted": committed(job),
-        "riderStage": stage, "riderId": job["courier_id"] if committed(job) else None,
+        "riderId": job["courier_id"] if committed(job) else None,
         "riderFee": owed, "riderPayer": fault if owed > 0 else "none",
     }
 
@@ -177,8 +179,7 @@ def quote_json(q: dict) -> dict:
 
     return {"stage": q["stage"], "fault": q["fault"], "foodTotal": money(q["foodTotal"]), "foodPaid": money(q["foodPaid"]),
             "cafeteriaKept": money(q["cafeteriaKept"]), "customerRefund": money(q["customerRefund"]),
-            "riderCommitted": q["riderCommitted"], "riderStage": q.get("riderStage", "none"),
-            "riderFee": money(q["riderFee"]), "riderPayer": q["riderPayer"]}
+            "riderCommitted": q["riderCommitted"], "riderFee": money(q["riderFee"]), "riderPayer": q["riderPayer"]}
 
 
 def _refund_row(tx, order: dict, source: str, destination: str, amount: Decimal, status: str) -> str:
@@ -203,18 +204,25 @@ def settle(tx, order: dict, job: dict | None, actor: dict, fault: str) -> str:
         raise ValueError(f"unknown fault {fault!r}")
     import charges
 
-    q = quote(order, job, fault, charges.rider_stage(tx.query_one, job))
+    q = quote(order, job, fault)
     names = finance._names(tx, order["customer_id"], q["riderId"])
     cust = names.get(order["customer_id"], "Customer")
     oid, vid, method = order["id"], order["vendor_id"], order["payment_method"]
     vacct = finance.vendor_account(vid)
     link = dict(vendor_id=vid, order_id=oid, ref=oid)
     refund, fee = q["customerRefund"], q["riderFee"]
+    cafeteria_pays = fee > 0 and q["riderPayer"] == "cafeteria"
+    if cafeteria_pays:
+        # Lock the rider's wallet, then the cafeteria's balance (finance.py lock order), and pay only from
+        # money the cafeteria has: if it is short, nothing moves and the liability is recorded below.
+        from common import lock_wallet
+        lock_wallet(tx, q["riderId"])
+        cafeteria_pays = charges.cafeteria_balance(tx, vid) >= fee
     is_card = method == "card"
     is_cash = method == "cash"  # paid at the counter: the cafeteria hands the cash back (refund_returned)
     live_card = False
     rider_paid = ZERO
-    moves = (refund > 0 and not is_cash) or (fee > 0 and q["riderPayer"] == "cafeteria")
+    moves = (refund > 0 and not is_cash) or cafeteria_pays
     # Nothing paid and no rider to pay: no journal (an empty one would only be noise).
     book = (finance.journal(tx, f"cancel:{oid}", "cancel", order_id=oid, created_by=actor.get("id")) if moves
             else contextlib.nullcontext())
@@ -225,7 +233,7 @@ def settle(tx, order: dict, job: dict | None, actor: dict, fault: str) -> str:
                            user_id=order["customer_id"], method="wallet", party=cust, **link)
         # Customer at fault: never taken from the wallet (the wallet is optional, 13 Dec 2026). It becomes a
         # cancellation charge the customer owes (charges.open_charge, below); the rider is paid when it is collected.
-        if fee > 0 and q["riderPayer"] == "cafeteria":
+        if cafeteria_pays:
             finance.wallet(tx, q["riderId"], "credit", fee, label=f"Cancelled delivery · {oid}",
                            kind="rider_compensation", wallet_kind="compensation", user_id=q["riderId"],
                            method="internal", ledger_type="payout", party="Cafeteria", **link)
@@ -234,9 +242,9 @@ def settle(tx, order: dict, job: dict | None, actor: dict, fault: str) -> str:
             finance.move(tx, "platform", finance.PLATFORM, "debit", refund, kind="refund", external=is_card,
                          method=method if is_card else "wallet", user_id=order["customer_id"], ledger_type="refund",
                          party=cust, label=f"Refund · {oid}", **link)
-        if fee > 0 and q["riderPayer"] == "cafeteria":
+        if cafeteria_pays:
             finance.move(tx, "vendor", vacct, "debit", fee, kind="rider_compensation", method="internal",
-                         label=f"Rider fee for cancelled {oid}", **link)
+                         label=f"Rider compensation (100% of the delivery fee) · {oid}", **link)
 
     if refund > 0:
         if is_card:
@@ -260,21 +268,31 @@ def settle(tx, order: dict, job: dict | None, actor: dict, fault: str) -> str:
     tx.execute("UPDATE orders SET settled_at = %s WHERE id = %s", (utcnow(), oid))
     _tell(tx, order, q, rider_paid, live_card)
     if fee > 0 and rider_paid < fee:
-        charges.open_charge(tx, order, q["riderId"], fee, origin="cancellation", stage=q["riderStage"],
-                            note=f"Cancelled at stage '{q['riderStage']}' ({charges.STAGE_LABELS.get(q['riderStage'])}); "
-                                 f"{fee} owed to the rider by the customer.")
+        payer = q["riderPayer"]
+        charges.open_charge(tx, order, q["riderId"], fee, origin="cancellation", payer=payer,
+                            note=(f"Cafeteria cancelled after the rider accepted; its J Eats balance couldn't cover "
+                                  f"{fee}." if payer == "cafeteria" else
+                                  f"Cancelled after the rider accepted; the customer was responsible. {fee} owed."))
         if has_column("cancellation_settlements", "rider_status"):
             tx.execute("UPDATE cancellation_settlements SET rider_status = 'claim' WHERE order_id = %s", (oid,))
-        notify(tx, user_id=order["customer_id"], title=f"Cancellation charge · {oid}",
-               body=f"{oid} was cancelled after your rider had started ({charges.STAGE_LABELS.get(q['riderStage'])}). "
-                    f"A cancellation charge of {rs(fee)} for the rider is due. Nothing was taken from your wallet; "
-                    "J Eats will contact you to settle it.", href="/customer/orders", type="rider_fee_claim")
         notify(tx, user_id=q["riderId"], title=f"Compensation pending · {oid}",
-               body=f"{oid} was cancelled after you started. You are owed {rs(fee)}; J Eats collects it from the "
-                    "customer and pays it into your earnings. You don't need to collect anything.",
+               body=f"{oid} was cancelled after you accepted it. You are owed {rs(fee)}; J Eats settles it and pays it "
+                    "into your wallet. You don't need to collect anything.",
                href="/courier/earnings", type="delivery_earning")
-        notify(tx, role="admin", title=f"Cancellation charge to review · {oid}",
-               body=f"{oid}: the customer owes the rider {rs(fee)} ({charges.STAGE_LABELS.get(q['riderStage'])}).",
+        if payer == "customer":
+            notify(tx, user_id=order["customer_id"], title=f"Cancellation charge · {oid}",
+                   body=f"{oid} was cancelled after your rider had accepted it. A cancellation charge of {rs(fee)} for "
+                        "the rider is due. Nothing was taken from your wallet; J Eats will contact you to settle it.",
+                   href="/customer/orders", type="rider_fee_claim")
+        else:
+            from common import notify_vendor
+            notify_vendor(tx, vid, f"Rider compensation owed · {oid}",
+                          f"You cancelled {oid} after a rider accepted it. You owe the rider {rs(fee)} (the delivery fee), "
+                          "but your J Eats balance can't cover it. J Eats will settle it with you.",
+                          "/cafeteria/earnings", type="kitchen_order_cancelled")
+        notify(tx, role="admin", title=f"Rider compensation to settle · {oid}",
+               body=f"{oid}: the {'cafeteria' if payer == 'cafeteria' else 'customer'} owes the rider {rs(fee)}"
+                    f"{' (its balance was too low)' if payer == 'cafeteria' else ''}.",
                href="/admin/rider-fees", type="rider_fee_claim")
     elif fee > 0 and has_column("cancellation_settlements", "rider_status"):
         tx.execute("UPDATE cancellation_settlements SET rider_status = 'paid' WHERE order_id = %s", (oid,))

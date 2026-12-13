@@ -292,6 +292,7 @@ PROTECTED = [
     ("PATCH", "/api/cafeteria/promos/x", {"cafeteria"}),
     ("GET", "/api/admin/rider-fee-claims", {"admin"}),
     ("GET", "/api/admin/rider-fee-claims/summary", {"admin"}),
+    ("GET", "/api/admin/rider-compensations", {"admin"}),
     ("POST", "/api/admin/rider-fee-claims/x/confirm", {"admin"}),
     ("POST", "/api/admin/rider-fee-claims/x/approve", {"admin"}),
     ("POST", "/api/admin/rider-fee-claims/x/reject", {"admin"}),

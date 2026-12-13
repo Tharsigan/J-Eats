@@ -165,7 +165,7 @@ def test_rainy_fee_above_sixty_can_be_paid_on_a_cancel(client, admin_headers, cu
     advance(client, caf, o["id"], 3)
     jid = sql("SELECT id FROM courier_jobs WHERE order_id=%s", (o["id"],))[0]["id"]
     assert client.post(f"/api/courier/jobs/{jid}/accept", headers=rider).status_code == 200
-    assert client.post(f"/api/courier/jobs/{jid}/pickup", headers=rider).status_code == 200  # food collected: 100%
+    assert client.post(f"/api/courier/jobs/{jid}/pickup", headers=rider).status_code == 200  
     res = client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "Customer gone", "fault": "customer"},
                       headers=admin_headers)
     assert res.status_code == 200, res.get_json()
@@ -174,7 +174,7 @@ def test_rainy_fee_above_sixty_can_be_paid_on_a_cancel(client, admin_headers, cu
         {"rider_fee": 80, "rider_paid": 0}]
     assert bal(sql, "u_cus_ac") == 500
     [c] = client.get("/api/admin/rider-fee-claims?status=open", headers=admin_headers).get_json()
-    assert c["amount"] == 80 and c["origin"] == "cancellation" and c["riderStage"] == "picked"
+    assert c["amount"] == 80 and c["origin"] == "cancellation" and c["payer"] == "customer"
     res = client.post(f"/api/admin/rider-fee-claims/{c['id']}/approve", json={"via": "wallet"}, headers=admin_headers)
     assert res.status_code == 200, res.get_json()
     assert bal(sql, "u_cou") == 80 and bal(sql, "u_cus_ac") == 420
@@ -240,9 +240,9 @@ def test_admin_cancel_closes_the_report_with_the_usual_settlement(client, admin_
     assert p == {"status": "cancelled", "resolved_by": "u_adm"}
     s = sql("SELECT cafeteria_kept, customer_refund, rider_paid FROM cancellation_settlements WHERE order_id=%s",
             (o["id"],))[0]
-    # Full food refund; the rider's compensation (food collected: 100% of the fee) is a charge on the customer.
+    # Full food refund; the rider's compensation (100% of the fee) is a charge on the customer.
     assert s == {"cafeteria_kept": 0, "customer_refund": 1100, "rider_paid": 0}
-    assert sql("SELECT amount, status, rider_stage FROM rider_fee_claims WHERE order_id=%s", (o["id"],)) == [
-        {"amount": 20, "status": "open", "rider_stage": "picked"}]
+    assert sql("SELECT amount, status, payer_type FROM rider_fee_claims WHERE order_id=%s", (o["id"],)) == [
+        {"amount": 20, "status": "open", "payer_type": "customer"}]
     assert client.get("/api/admin/delivery-problems", headers=admin_headers).get_json() == []
     assert_reconciled(client, admin_headers)
