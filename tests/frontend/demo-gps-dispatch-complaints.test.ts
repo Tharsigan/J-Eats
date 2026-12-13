@@ -58,6 +58,7 @@ test("the demo uses simulated GPS, never the real tracking API", () => {
 
 test("demo automatic assignment: nearest rider gets a timed offer, decline passes it on, then the board", async () => {
   writeDb((db) => {
+    db.settings.maxActiveJobsPerRider = 1; // one at a time (riders may hold up to 10 by default)
     db.users.find((u) => u.id === "u_cou_pending")!.verificationStatus = "approved";
     const o = db.orders.find((x) => x.id === "JE-1044")!;
     o.status = "preparing";
@@ -68,7 +69,7 @@ test("demo automatic assignment: nearest rider gets a timed offer, decline passe
   as("admin", "u_adm");
   const ranked = await listDispatchCandidates(job.id);
   const busy = ranked.find((c) => c.courierId === "u_cou_2")!;
-  assert.equal(busy.reason, "busy", "u_cou_2 is carrying JE-1040");
+  assert.equal(busy.reason, "busy", "u_cou_2 holds JE-1040 and the admin allows one delivery at a time here");
   const first = ranked.find((c) => c.courierId !== "u_cou_2")!;
   const second = ranked.find((c) => c.courierId !== "u_cou_2" && c.courierId !== first.courierId)!;
   assert.ok(first.distanceM !== null && second.distanceM !== null && first.distanceM <= second.distanceM, "nearest first");

@@ -44,7 +44,7 @@ def settings(tx=None) -> dict:
         "rider_payout": 150,
         "cash_cutoff_hour": 11,
         "ordering_open": True,
-        "max_active_jobs_per_rider": 1,
+        "max_active_jobs_per_rider": 10,
         "accept_timeout_minutes": 20,
         "job_abandon_minutes": 15,
         "preorder_reminder_minutes": 30,

@@ -33,7 +33,7 @@ FEES = [{"category": "student", "label": "Student", "normal": 20.0, "rainy": 30.
 
 def test_settings_round_trip(client, admin_headers, sql):
     assert client.get("/api/admin/settings", headers=admin_headers).get_json() == {
-        "deliveryFee": 100, "riderPayout": 150, "cashCutoffHour": 11, "orderingOpen": True, "maxActiveJobsPerRider": 1,
+        "deliveryFee": 100, "riderPayout": 150, "cashCutoffHour": 11, "orderingOpen": True, "maxActiveJobsPerRider": 10,
         "acceptTimeoutMinutes": 20, "jobAbandonMinutes": 15, "preorderReminderMinutes": 30, "deliveryTargetMinutes": 30,
         "paymentGateway": "simulated", "weatherMode": "normal", "riderFees": FEES}
     new = {"deliveryFee": 120, "riderPayout": 175.5, "cashCutoffHour": 14, "orderingOpen": False, "maxActiveJobsPerRider": 2}

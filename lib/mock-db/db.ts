@@ -85,7 +85,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   riderPayout: 150,
   cashCutoffHour: 11,
   orderingOpen: true,
-  maxActiveJobsPerRider: 1,
+  maxActiveJobsPerRider: 10,
 };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;

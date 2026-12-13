@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState, PillTabs } from "@/components/ui/Panel";
 import { ArrowRight, Bike, CircleCheck, HandCoins, MapPin, Navigation, PowerOff, Store } from "lucide-react";
-import { acceptJob, declineJob, getOnline, listJobs, reportUnpaidFee } from "@/lib/api/courier";
+import { acceptJob, declineJob, getDeliveries, getOnline, listJobs, reportUnpaidFee } from "@/lib/api/courier";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
 import { formatRs, timeAgo } from "@/lib/utils";
@@ -22,12 +22,15 @@ export default function JobsPage() {
   const user = useAuthStore((s) => s.user);
   const { data: jobs, loading, reload } = useApi(listJobs);
   const { data: online } = useApi(getOnline);
+  const { data: deliveries } = useApi(getDeliveries);
   const [tab, setTab] = useState<JobTab>("Open");
   const { busy, error, message, run } = useAction();
 
   const all = jobs ?? [];
   const mine = all.filter((j) => j.courierId === user?.id);
-  const hasActive = mine.some((j) => j.status === "accepted" || j.status === "picked");
+  const activeCount = mine.filter((j) => j.status === "accepted" || j.status === "picked").length;
+  const capacity = deliveries?.capacity ?? 1;
+  const hasActive = activeCount >= capacity;
   const rows =
     tab === "Open"
       ? all.filter((j) => j.status === "open")
@@ -51,7 +54,7 @@ export default function JobsPage() {
       <PageIntro
         crumb="Rider / Delivery Jobs"
         title="Eligible jobs on your loop."
-        subtitle="Accept one assignment at a time. Jobs taken by another rider disappear automatically."
+        subtitle={`${capacity > 1 ? `Hold up to ${capacity} deliveries at once (${activeCount}/${capacity} now).` : "Accept one assignment at a time."} Jobs taken by another rider disappear automatically.`}
       />
       {online === false && (
         <p className="note-warn flex flex-wrap items-center gap-2 rounded-xl px-4 py-3 text-sm">
@@ -126,7 +129,7 @@ export default function JobsPage() {
             <div className="flex flex-wrap gap-2 md:justify-end">
               {j.status === "open" ? (
                 <>
-                  <Button onClick={() => void take(j.id)} disabled={busy === j.id || hasActive} title={hasActive ? "Finish your active delivery first" : ""}>
+                  <Button onClick={() => void take(j.id)} disabled={busy === j.id || hasActive} title={hasActive ? "You're at your delivery limit" : ""}>
                     Accept
                   </Button>
                   <Button variant="outline" onClick={() => void run(`d${j.id}`, () => declineJob(j.id), "Job declined.")}>
@@ -134,7 +137,7 @@ export default function JobsPage() {
                   </Button>
                 </>
               ) : j.status === "accepted" || j.status === "picked" ? (
-                <Link href="/courier/navigate" className={buttonClass()}>Continue <ArrowRight aria-hidden className="h-4 w-4" /></Link>
+                <Link href={`/courier/navigate?job=${encodeURIComponent(j.id)}`} className={buttonClass()}>Continue <ArrowRight aria-hidden className="h-4 w-4" /></Link>
               ) : j.status === "delivered" && j.cashFee && !j.feeClaim ? (
                 <Button
                   variant="outline"

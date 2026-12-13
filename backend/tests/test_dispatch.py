@@ -149,6 +149,8 @@ def test_max_offers_then_board(client, customer_headers, caf, rider, rider2, sql
 
 
 def test_stale_offline_busy_and_far_riders_are_skipped(client, customer_headers, caf, rider, rider2, sql, admin_headers):
+    # "busy" = at the admin's delivery limit; one at a time here (riders may hold up to 10 by default).
+    sql("UPDATE platform_settings SET max_active_jobs_per_rider = 1")
     here(client, rider, NEAR_LIBRARY)
     here(client, rider2, CHEMISTRY)
     sql("UPDATE rider_presence SET received_at = UTC_TIMESTAMP() - INTERVAL 10 MINUTE WHERE courier_id='u_cou'")

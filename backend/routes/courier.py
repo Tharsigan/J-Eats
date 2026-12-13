@@ -1,11 +1,15 @@
 """Riders: delivery jobs, the Online switch, earnings and payout requests.
 
 GET  /api/courier/jobs                 open jobs I haven't declined (when online) + my own jobs
-GET  /api/courier/jobs/active          my accepted/picked job, or null
+GET  /api/courier/jobs/active          my first accepted/picked job, or null (kept for older screens)
+GET  /api/courier/deliveries           all my live deliveries at once: count, capacity, batches and the
+                                       recommended order of stops with times (RiderDeliveries)
 POST /api/courier/jobs/<id>/accept     409 phone_required until I've saved a valid mobile number
 POST /api/courier/jobs/<id>/decline
 POST /api/courier/jobs/<id>/release    I can't do it after all (accepted, not picked up): back to other riders
-POST /api/courier/jobs/<id>/pickup     order -> out_for_delivery
+POST /api/courier/jobs/<id>/pickup     {pickupToken?} order -> out_for_delivery. When I hold two or more
+                                       orders from the same counter, the counter number on the bag must
+                                       be entered, so the right bag goes with the right order.
 POST /api/courier/jobs/<id>/complete   {code}  order -> delivered, payout to my wallet.
                                        `code` is the 4-digit handover code the customer shows.
 GET  /api/courier/status               true/false
@@ -45,6 +49,7 @@ from common import (
     new_id,
     utcnow,
 )
+import batching
 import dispatch
 import finance
 import phone as phones
@@ -99,7 +104,28 @@ def list_jobs():
            ORDER BY j.created_at DESC, j.id DESC""",
         (me, _is_online(me), me, *((me, utcnow()) if offers else ())),
     )
-    return jsonify([_board_view(j, me) for j in jobs_json(rows)])
+    out = [_board_view(j, me) for j in jobs_json(rows)]
+    # How an open job fits what I already hold: the same canteen, a nearby one, or elsewhere.
+    mine = [r for r in rows if r["courier_id"] == me and r["status"] in ACTIVE_JOB]
+    if mine and any(j["status"] == "open" for j in out):
+        my_vendors = {o["vendor_id"] for o in query(
+            f"SELECT vendor_id FROM orders WHERE id IN ({', '.join(['%s'] * len(mine))})", tuple(r["order_id"] for r in mine))}
+        open_ids = [j["orderId"] for j in out if j["status"] == "open" and j.get("orderId")]
+        vendors = {o["id"]: o["vendor_id"] for o in query(
+            f"SELECT id, vendor_id FROM orders WHERE id IN ({', '.join(['%s'] * len(open_ids))})", tuple(open_ids))} if open_ids else {}
+        points = {v: batching.pickup_point(query_one, v) for v in set(vendors.values()) | my_vendors}
+        for j in out:
+            v = vendors.get(j.get("orderId"))
+            if j["status"] != "open" or not v:
+                continue
+            if v in my_vendors:
+                j["batchHint"] = "same_pickup"
+            elif points.get(v) and any(points.get(m) and batching._haversine(points[v], points[m]) <= batching.BATCH_PICKUP_RADIUS_M
+                                       for m in my_vendors):
+                j["batchHint"] = "nearby_pickup"
+            else:
+                j["batchHint"] = "elsewhere"
+    return jsonify(out)
 
 
 # An open job on the board is a preview: riders who haven't accepted it don't see who
@@ -131,6 +157,59 @@ def active_job():
     return jsonify(jobs_json(rows)[0] if rows else None)
 
 
+@bp.get("/courier/deliveries")
+@require_role("courier")
+def my_deliveries():
+    """Every live delivery I hold, grouped into batches, with the recommended order of stops."""
+    me = current_user()["id"]
+    now = utcnow()
+    cfg = settings()
+    cap = batching.capacity(cfg)
+    with transaction() as tx:
+        jobs = batching.active_jobs(tx.query, me)
+        rows = tx.query(
+            "SELECT * FROM courier_jobs WHERE courier_id = %s AND status IN ('accepted', 'picked') ORDER BY accepted_at, created_at, id",
+            (me,)) if jobs else []
+        views = {j["id"]: j for j in jobs_json(rows, tx.query)} if rows else {}
+        mode = (tx.query_one("SELECT vehicle_mode FROM users WHERE id = %s", (me,)) or {}).get("vehicle_mode") \
+            if has_column("users", "vehicle_mode") else None
+        start = batching.rider_start(tx.query, me, jobs)
+        target = int(cfg.get("delivery_target_minutes") or 30)
+        p = batching.plan(tx.query, me, now, jobs=jobs, mode=mode, start=start, target_minutes=target,
+                          previous=batching.stored_plan(tx, me))
+        if p["changed"] or not jobs:
+            batching.save_plan(tx, me, p["keys"], now)
+        groups = batching.batches(tx.query, jobs)
+    info = p.get("info", {})
+    deliveries = []
+    for j in jobs:
+        v = views.get(j["id"])
+        if not v:
+            continue
+        drop = next((s for s in p["stops"] if s["kind"] == "dropoff" and s.get("jobId") == j["id"]), None)
+        pick = next((s for s in p["stops"] if s["kind"] == "pickup" and j["id"] in s.get("jobIds", [])), None)
+        same_counter = sum(1 for x in jobs if x["vendor_id"] == j["vendor_id"] and x["status"] == "accepted")
+        deliveries.append({
+            **v,
+            "batchId": next((g["id"] for g in groups if j["id"] in g["jobIds"]), None),
+            "readyAt": iso(info.get(j["id"], {}).get("ready")),
+            "dueAt": iso(info.get(j["id"], {}).get("due")),
+            "pickupEta": iso(pick["arriveAt"]) if pick else None,
+            "dropoffEta": iso(drop["arriveAt"]) if drop else None,
+            "stopSeq": drop["seq"] if drop else None,
+            "late": bool(drop and drop.get("late")),
+            # The counter number must be typed at pickup when several bags come from one counter.
+            "pickupCheck": j["status"] == "accepted" and same_counter > 1,
+        })
+    deliveries.sort(key=lambda d: (d["stopSeq"] or 99, d["id"]))
+    return jsonify(
+        active=len(deliveries), capacity=cap, remaining=max(0, cap - len(deliveries)),
+        deliveries=deliveries, batches=groups, route=batching.iso_plan(p),
+        routeApproximate=True, routeChanged=bool(p["changed"] and len(p["keys"]) > 1),
+        serverTime=iso(now),
+    )
+
+
 def _job_out(tx, job_id: str) -> dict:
     # The plain job (no order) is what the mock returns from accept/pickup/complete.
     job = jobs_json(tx.query("SELECT * FROM courier_jobs WHERE id = %s", (job_id,)), tx.query)[0]
@@ -147,12 +226,17 @@ def accept_job(job_id: str):
         tx.query_one("SELECT id FROM users WHERE id = %s FOR UPDATE", (rider["id"],))
         if not _is_online(rider["id"], tx.query_one):
             return error(409, "Go online before accepting jobs.")
+        cfg = settings(tx)
+        # Counted under the lock on my own row, so two accepts at once can't both slip under the limit.
         active = tx.query_one(
             "SELECT COUNT(*) AS n FROM courier_jobs WHERE courier_id = %s AND status IN ('accepted', 'picked')", (rider["id"],)
         )["n"]
-        if active >= settings(tx)["max_active_jobs_per_rider"]:
-            return error(409, "Finish your active delivery before accepting another job.")
-        cfg = settings(tx)
+        cap = batching.capacity(cfg)
+        if active >= cap:
+            if cap == 1:
+                return error(409, "Finish your active delivery before accepting another job.")
+            return jsonify(error=f"You already have {active} of {cap} deliveries. Finish one before accepting another.",
+                           code="capacity_full"), 409
         if cfg.get("require_rider_phone") and not phones.is_valid(tx.query_one(
                 "SELECT phone FROM users WHERE id = %s", (rider["id"],))["phone"]):
             return jsonify(error="Add your mobile number in your profile before accepting deliveries, so the "
@@ -225,6 +309,21 @@ def pick_up(job_id: str):
         job, order = _lock_job_and_order(tx, job_id, rider["id"])
         if not job or job["status"] != "accepted":
             return error(409, "Accept the job before picking it up.")
+        if order and order.get("pickup_token") is not None:
+            # Several bags from one counter: the counter number on the bag must match this order.
+            same_counter = tx.query_one(
+                """SELECT COUNT(*) AS n FROM courier_jobs j JOIN orders o ON o.id = j.order_id
+                   WHERE j.courier_id = %s AND j.status = 'accepted' AND o.vendor_id = %s""",
+                (rider["id"], order["vendor_id"]))["n"]
+            if same_counter > 1:
+                given = str((request.get_json(silent=True) or {}).get("pickupToken") or "").strip().lstrip("#")
+                if not given:
+                    return jsonify(error=f"You're collecting {same_counter} orders here. Enter the counter number on "
+                                         f"the bag for {order['id']}.", code="pickup_token_required"), 400
+                if given != str(order["pickup_token"]):
+                    log_event(tx, "warn", f"Rider {rider['name']} entered the wrong counter number for {order['id']}")
+                    return jsonify(error=f"That counter number isn't {order['id']}'s. Check the bag and try again.",
+                                   code="pickup_token_wrong"), 400
         if order:
             change_status(tx, order, "out_for_delivery", actor_of(rider),
                           denied="Wait for the kitchen to mark the order ready.")

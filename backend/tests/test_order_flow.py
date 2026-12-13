@@ -304,7 +304,7 @@ def test_only_one_process_runs_the_jobs_at_a_time(app, sql):
 
 
 def test_timings_in_admin_settings(client, admin_headers, sql):
-    base = {"deliveryFee": 100, "riderPayout": 150, "cashCutoffHour": 11, "orderingOpen": True, "maxActiveJobsPerRider": 1}
+    base = {"deliveryFee": 100, "riderPayout": 150, "cashCutoffHour": 11, "orderingOpen": True, "maxActiveJobsPerRider": 10}
     res = client.put("/api/admin/settings", json={**base, "acceptTimeoutMinutes": 30, "jobAbandonMinutes": 10},
                      headers=admin_headers)
     assert res.status_code == 200

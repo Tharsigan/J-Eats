@@ -5,6 +5,9 @@ import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
 import { expireOffers, passOn, reservedForOther } from "../demo/dispatch";
 import { loadDemoGeo } from "../demo/geo";
+import { capacityOf, demoDeliveries, type RiderDeliveries } from "../demo/batching";
+
+export type { ActiveDelivery, RiderDeliveries, RouteStop, DeliveryBatch } from "../demo/batching";
 
 const ACTIVE_JOB: CourierJob["status"][] = ["accepted", "picked"];
 
@@ -55,6 +58,16 @@ export async function getActiveJob(): Promise<JobView | null> {
   return apiFetch("/courier/jobs/active");
 }
 
+/** Every live delivery I hold: count, capacity, batches and the recommended order of stops. */
+export async function getDeliveries(): Promise<RiderDeliveries> {
+  if (!isLive("courier")) {
+    await Promise.all([delay(120), loadDemoGeo()]);
+    const db = readDb();
+    return demoDeliveries(db, me(db).id);
+  }
+  return apiFetch("/courier/deliveries");
+}
+
 export async function acceptJob(id: string): Promise<CourierJob | undefined> {
   if (!isLive("courier")) {
     await delay(250);
@@ -62,8 +75,13 @@ export async function acceptJob(id: string): Promise<CourierJob | undefined> {
       const rider = me(db);
       if (!(db.riderOnline[rider.id] ?? true)) throw new ApiError(409, "Go online before accepting jobs.");
       const active = db.jobs.filter((j) => j.courierId === rider.id && ACTIVE_JOB.includes(j.status)).length;
-      if (active >= db.settings.maxActiveJobsPerRider) {
-        throw new ApiError(409, "Finish your active delivery before accepting another job.");
+      const cap = capacityOf(db.settings.maxActiveJobsPerRider);
+      if (active >= cap) {
+        throw new ApiError(
+          409,
+          cap === 1 ? "Finish your active delivery before accepting another job." : `You already have ${active} of ${cap} deliveries. Finish one before accepting another.`,
+          "capacity_full",
+        );
       }
       const job = db.jobs.find((j) => j.id === id);
       if (!job || job.status !== "open") throw new ApiError(409, "This job was already taken by another rider.");
@@ -105,14 +123,28 @@ export async function declineJob(id: string): Promise<{ ok: boolean }> {
   return apiFetch(`/courier/jobs/${id}/decline`, { method: "POST" });
 }
 
-/** Rider collected the food from the counter → order is out for delivery. */
-export async function pickUpJob(id: string): Promise<CourierJob> {
+/**
+ * Rider collected the food from the counter → order is out for delivery. With two or more bags from
+ * the same counter, `pickupToken` (the counter number on the bag) must match this order.
+ */
+export async function pickUpJob(id: string, pickupToken?: string): Promise<CourierJob> {
   if (!isLive("courier")) {
     await delay(200);
     return writeDb((db) => {
       const rider = me(db);
       const job = db.jobs.find((j) => j.id === id && j.courierId === rider.id);
       if (!job || job.status !== "accepted") throw new ApiError(409, "Accept the job before picking it up.");
+      const mine = db.orders.find((o) => o.id === job.orderId);
+      if (mine?.pickupToken != null) {
+        const sameCounter = db.jobs.filter(
+          (j) => j.courierId === rider.id && j.status === "accepted" && db.orders.find((o) => o.id === j.orderId)?.vendorId === mine.vendorId,
+        ).length;
+        if (sameCounter > 1) {
+          const given = (pickupToken ?? "").trim().replace(/^#/, "");
+          if (!given) throw new ApiError(400, `You're collecting ${sameCounter} orders here. Enter the counter number on the bag for ${mine.id}.`, "pickup_token_required");
+          if (given !== String(mine.pickupToken)) throw new ApiError(400, `That counter number isn't ${mine.id}'s. Check the bag and try again.`, "pickup_token_wrong");
+        }
+      }
       job.status = "picked";
       job.pickedAt = new Date().toISOString();
       const order = db.orders.find((o) => o.id === job.orderId);
@@ -128,7 +160,7 @@ export async function pickUpJob(id: string): Promise<CourierJob> {
       return { ...job };
     });
   }
-  return apiFetch(`/courier/jobs/${id}/pickup`, { method: "POST" });
+  return apiFetch(`/courier/jobs/${id}/pickup`, { method: "POST", body: JSON.stringify(pickupToken ? { pickupToken } : {}) });
 }
 
 /** Drop-off confirmed with the customer's handover code → order delivered and the rider is paid the job payout. */

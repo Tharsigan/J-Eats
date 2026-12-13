@@ -109,15 +109,23 @@ def no_rider_alerts(tx_factory, now: datetime, minutes: int) -> list[str]:
 #
 # Eligible: an approved, active, online rider with a location received in the last
 # dispatch_presence_fresh_s seconds, inside the campus outline and within dispatch_radius_m of
-# the canteen, below max_active_jobs_per_rider, not carrying a collected order, not holding
+# the canteen, below max_active_jobs_per_rider (at most 10), not carrying a collected order, not holding
 # another live offer, who hasn't declined, released or already been offered this job, and who
 # has a valid phone when require_rider_phone is on.
 # Ranked by: distance along campus paths to the canteen (straight line when no route), plus
-# WORKLOAD_PENALTY_M per delivery already accepted, then the freshest location.
+# WORKLOAD_PENALTY_M per delivery already accepted, less SAME_CANTEEN_BONUS_M for a rider already
+# collecting from this canteen, then the freshest location. A rider holding deliveries is eligible
+# only when the new job fits their batch (batching.fit: nearby canteen, food ready together, small
+# detour); otherwise the reason is 'batch_mismatch'.
 DISPATCH_DEFAULTS = {"auto_dispatch_enabled": True, "dispatch_offer_seconds": 60, "dispatch_max_offers": 3,
                      "dispatch_presence_fresh_s": 120, "dispatch_radius_m": 3000}
 WORKLOAD_PENALTY_M = 500
 PRESENCE_KEEP = timedelta(hours=1)
+
+
+def settings_row(tx) -> dict:
+    from common import settings
+    return settings(tx)
 
 
 def dispatch_cfg(tx) -> dict:
@@ -127,7 +135,8 @@ def dispatch_cfg(tx) -> dict:
     for k in DISPATCH_DEFAULTS:
         if row.get(k) is not None:
             out[k] = row[k]
-    out["max_active_jobs_per_rider"] = int(row.get("max_active_jobs_per_rider") or 1)
+    import batching
+    out["max_active_jobs_per_rider"] = batching.capacity(row)  # the admin's setting, never above 10
     out["require_rider_phone"] = bool(row.get("require_rider_phone", True))
     return out
 
@@ -170,10 +179,13 @@ def riders_near(tx, job: dict, vendor_id: str, now: datetime, *, for_offer: bool
 
     for_offer=True returns only riders eligible for an automatic offer. False (the admin's list) returns
     every online approved rider, with `eligible` and `reason`."""
+    import batching
     import campus_geo
     import phone as phones
     from geo import haversine_m
     cfg = dispatch_cfg(tx)
+    new_order = tx.query_one("SELECT * FROM orders WHERE id = %s", (job["order_id"],)) if job.get("order_id") else None
+    target_minutes = int(settings_row(tx).get("delivery_target_minutes") or 30)
     pick = pickup_point(tx.query_one, vendor_id)
     fresh_after = now - timedelta(seconds=int(cfg["dispatch_presence_fresh_s"]))
     has_presence = ready_for_auto()
@@ -232,12 +244,24 @@ def riders_near(tx, job: dict, vendor_id: str, now: datetime, *, for_offer: bool
                 distance = straight
             else:
                 distance, along = _distance_to((lat, lng), pick, r["vehicle_mode"])
+        # A rider who already holds deliveries gets this one only if it belongs in the same batch:
+        # the same or a nearby canteen, food ready about together, a small detour (batching.py).
+        bonus, batch = 0.0, None
+        if int(r["active"]) and reason is None and new_order is not None:
+            batch = batching.fit(tx.query, batching.active_jobs(tx.query, r["id"]), vendor_id, new_order, now,
+                                 r["vehicle_mode"], target_minutes)
+            if not batch["ok"]:
+                reason = "batch_mismatch"
+            elif batch["sameCanteen"]:
+                bonus = batching.SAME_CANTEEN_BONUS_M
         if for_offer and reason:
             continue
         out.append({"courierId": r["id"], "name": r["name"], "activeJobs": int(r["active"]),
                     "distanceM": int(round(distance)) if distance is not None else None, "alongPaths": along,
                     "locationAt": r["received_at"], "eligible": reason is None, "reason": reason,
-                    "_score": (distance if distance is not None else 1e9) + WORKLOAD_PENALTY_M * int(r["active"])})
+                    "batch": ({"sameCanteen": batch["sameCanteen"], "detourS": batch["detourS"],
+                               "why": batch["reason"]} if batch else None),
+                    "_score": (distance if distance is not None else 1e9) + WORKLOAD_PENALTY_M * int(r["active"]) - bonus})
     out.sort(key=lambda x: (not x["eligible"], x["_score"], -(x["locationAt"].timestamp() if x["locationAt"] else 0),
                             x["courierId"]))
     for x in out:
