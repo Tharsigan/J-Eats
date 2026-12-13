@@ -148,10 +148,29 @@ const staticGeo = async (): Promise<CampusGeo> => {
   return (await res.json()) as CampusGeo;
 };
 
-export const getCampusGeo = async (): Promise<CampusGeo> => {
-  if (!trackingAvailable()) return staticGeo();
+const loadCampusGeo = async (live: boolean): Promise<CampusGeo> => {
+  if (!live) return staticGeo();
   const [api, local] = await Promise.all([apiFetch<CampusGeo>("/campus/geo"), staticGeo().catch(() => null)]);
   return { ...api, labels: mergeLabels(api.labels, local?.labels) };
+};
+
+/**
+ * The campus map data, shared by every map on the page: one request for all of them, reused for a
+ * minute, so a map opening next to another (or a demo refresh) is drawn at once with the same data
+ * instead of fetching it again and redrawing. A failed load is not kept.
+ */
+const GEO_REUSE_MS = 60_000;
+let geoCache: { live: boolean; at: number; p: Promise<CampusGeo> } | null = null;
+export const getCampusGeo = (): Promise<CampusGeo> => {
+  const live = trackingAvailable();
+  if (geoCache && geoCache.live === live && Date.now() - geoCache.at < GEO_REUSE_MS) return geoCache.p;
+  const p = loadCampusGeo(live);
+  const entry = { live, at: Date.now(), p };
+  geoCache = entry;
+  p.catch(() => {
+    if (geoCache === entry) geoCache = null;
+  });
+  return p;
 };
 
 /**

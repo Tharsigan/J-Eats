@@ -18,7 +18,7 @@ import {
 } from "@/lib/tracking/mapModel";
 import { LocateFixed, Tag } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { GeoJSONSource, Map as MlMap, Marker } from "maplibre-gl";
 
 /**
@@ -63,6 +63,19 @@ type Side = "right" | "left" | "above" | "below";
 type MapWithLib = MlMap & { _ml?: Ml };
 
 const STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? "";
+
+// The map library is loaded once per page and shared by every map, and starts loading as soon as a
+// map is on screen, alongside the campus data instead of after it.
+let maplibreLoad: Promise<Ml> | null = null;
+function loadMaplibre(): Promise<Ml> {
+  maplibreLoad ??= import("maplibre-gl")
+    .then((m) => m.default as unknown as Ml)
+    .catch((err: unknown) => {
+      maplibreLoad = null;
+      throw err;
+    });
+  return maplibreLoad;
+}
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
 function campusBounds(geo: CampusGeo | undefined): [[number, number], [number, number]] | undefined {
@@ -105,11 +118,13 @@ function riderHtml(label: string) {
   return `<div class="jm-rider"><span class="jm-pulse"></span><span class="jm-puck"><span class="jm-arrow">${ARROW_SVG}</span></span><span class="jm-rider-label">${esc(label)}</span></div>`;
 }
 
-export function TrackingMap(props: TrackingMapProps) {
+/** Re-renders only when its props change, not with every status line of the page around it. */
+export const TrackingMap = memo(function TrackingMap(props: TrackingMapProps) {
   const { geo, rider, riders, pickup, dropoff, customer, route, routeApproximate, nextRoute, follow, focusVendorId, className, onPick, riderLabel, focus } = props;
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapWithLib | null>(null);
   const markers = useRef<Record<string, Marker>>({});
+  const glides = useRef<Record<string, number>>({});
   const labelEls = useRef<{ id: string; rank: number; minZoom: number; lngLat: [number, number]; el: HTMLElement; text?: HTMLElement; w: number; h: number }[]>([]);
   const userMoved = useRef(false);
   const [moved, setMoved] = useState(false);
@@ -125,13 +140,19 @@ export function TrackingMap(props: TrackingMapProps) {
     pickRef.current = onPick;
   });
 
+  // Start fetching the map library and the basemap at once, while the campus data is still loading.
+  useEffect(() => {
+    void loadMaplibre().catch(() => {});
+    void getCampusBasemap();
+  }, []);
+
   // Create the map once the campus data is here.
   useEffect(() => {
     if (!geo || !box.current || map.current) return;
     let cancelled = false;
     void (async () => {
       try {
-        const [maplibre, base] = await Promise.all([import("maplibre-gl").then((m) => m.default), getCampusBasemap()]);
+        const [maplibre, base] = await Promise.all([loadMaplibre(), getCampusBasemap()]);
         if (cancelled || !box.current) return;
         const c = MAP_PALETTE[theme];
         const m: MapWithLib = new maplibre.Map({
@@ -231,6 +252,7 @@ export function TrackingMap(props: TrackingMapProps) {
 
   useEffect(
     () => () => {
+      Object.values(glides.current).forEach(cancelAnimationFrame);
       map.current?.remove();
       map.current = null;
     },
@@ -291,8 +313,19 @@ export function TrackingMap(props: TrackingMapProps) {
         if (at !== undefined && l.text) l.text.dataset.side = sidesOf.get(l.id)![at];
       }
     };
-    layoutRef.current();
   });
+  // Lay the names out again only when something they depend on changed (moving the map does it too).
+  const layoutKey = JSON.stringify([
+    names,
+    geo?.labels.length ?? 0,
+    focusVendorId ?? "",
+    [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, customer?.lat, customer?.lng],
+    rider ? [rider.lat, rider.lng] : null,
+    riders?.map((r) => [r.id, r.lat, r.lng]) ?? null,
+  ]);
+  useEffect(() => {
+    layoutRef.current();
+  }, [layoutKey, ready]);
 
   // Theme switches recolour the layers in place.
   useEffect(() => {
@@ -344,9 +377,21 @@ export function TrackingMap(props: TrackingMapProps) {
         return;
       }
       if (old && old.getElement().dataset.html === html) {
-        old.setLngLat([p.lng, p.lat]);
+        // The same pin at a new spot (a more precise GPS position, a moved drop-off): glide there.
+        const from = old.getLngLat();
+        if (from.lng === p.lng && from.lat === p.lat) return;
+        cancelAnimationFrame(glides.current[key] ?? 0);
+        const start = performance.now();
+        const tick = (now: number) => {
+          const k = Math.min(1, (now - start) / 600);
+          const e = 1 - (1 - k) ** 3;
+          old.setLngLat([from.lng + (p.lng - from.lng) * e, from.lat + (p.lat - from.lat) * e]);
+          if (k < 1) glides.current[key] = requestAnimationFrame(tick);
+        };
+        glides.current[key] = requestAnimationFrame(tick);
         return;
       }
+      cancelAnimationFrame(glides.current[key] ?? 0);
       old?.remove();
       const node = el(html);
       node.dataset.html = html;
@@ -479,4 +524,4 @@ export function TrackingMap(props: TrackingMapProps) {
       )}
     </div>
   );
-}
+});

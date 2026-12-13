@@ -10,6 +10,22 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Changed (faster GPS location, 13 Dec 2026)
+- **One shared GPS service** (`lib/geolocation.ts`) replaces the five separate `navigator.geolocation` calls.
+  The rider dashboard's presence and an active delivery now share one high-accuracy watch instead of running
+  two; "I'm at the counter / I've arrived" and the customer's "Share my location" reuse a precise fix from
+  the last few seconds instead of asking the GPS again. Approximate positions are never sent as arrival proof.
+- **Current location at checkout is progressive:** a recent or approximate position first (usually under a
+  second, shown as the blue dot and used when within 150 m), then a precise one that glides the drop-off pin
+  into place. Status lines: "Loading approximate location…", "Improving location accuracy…", "Location
+  acquired (±N m)", "Unable to retrieve your location". It gives up after 20 s at most, and picking a spot on
+  the map or by search stops GPS from moving it.
+- **Rider presence sends less:** standing still, every 60 s instead of 30 s (inside the 2-minute freshness
+  window); a failed send retries after 10 s. A short GPS gap keeps "Location on" / "Sharing location".
+- **Map:** the MapLibre library and the basemap start loading at once, alongside the campus data instead of
+  after it; the campus data is fetched once for all maps on a page (reused for a minute); the map no longer
+  re-renders or re-lays-out its labels for unrelated status changes.
+
 ### Added (system audit: dispatch, complaints, ratings, ETA, analytics, 13 Dec 2026)
 - **Automatic rider assignment.** A new delivery job is offered to the nearest eligible rider (Online, fresh
   GPS fix, no other order, within 3 km, ranked by distance plus workload) for 60 seconds; only that rider sees

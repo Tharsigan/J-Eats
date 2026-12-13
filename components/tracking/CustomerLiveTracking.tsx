@@ -16,6 +16,7 @@ import {
   stopMyLocation,
   type TrackingView,
 } from "@/lib/api/tracking";
+import { GeoError, geoSupported, requestFix } from "@/lib/geolocation";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useLiveOrder } from "@/lib/hooks/useLiveOrder";
 import type { Order } from "@/lib/types";
@@ -78,14 +79,23 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
   }
 
   function share(minutes: 5 | 15 | 30) {
-    if (!("geolocation" in navigator)) return;
-    navigator.geolocation.getCurrentPosition(
+    if (!geoSupported()) return;
+    // A precise position (one taken in the last 10 s, e.g. while choosing the drop-off, is reused).
+    requestFix(true, { timeoutMs: 15000, maximumAgeMs: 10_000 }).then(
       (p) =>
-        void run("share", () => shareMyLocation(order.id, { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, minutes }), `Your rider can see where you are for ${minutes} minutes.`).then(
+        void run("share", () => shareMyLocation(order.id, { lat: p.lat, lng: p.lng, accuracy: p.accuracy, minutes }), `Your rider can see where you are for ${minutes} minutes.`).then(
           () => void live.reload(),
         ),
-      () => void run("share", () => Promise.reject(new Error("Location is off for this site. Allow it in your browser settings."))),
-      { enableHighAccuracy: true, timeout: 15000 },
+      (e: unknown) =>
+        void run("share", () =>
+          Promise.reject(
+            new Error(
+              e instanceof GeoError && e.kind !== "denied"
+                ? "Unable to retrieve your location right now. Try again in a moment."
+                : "Location is off for this site. Allow it in your browser settings.",
+            ),
+          ),
+        ),
     );
   }
 

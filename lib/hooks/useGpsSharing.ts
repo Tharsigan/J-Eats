@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { sendFixes, type Fix, type GpsState, type Stage } from "../api/tracking";
+import { geoSupported, watchPrecise } from "../geolocation";
 
 export type SharingStatus =
   | "off"            // not sharing
@@ -15,15 +16,18 @@ export type SharingStatus =
 
 const MAX_QUEUE = 30;
 
-function gpsSupported() {
-  return typeof navigator !== "undefined" && "geolocation" in navigator && typeof window !== "undefined" && window.isSecureContext;
-}
+const gpsSupported = geoSupported;
 
 /**
  * Share the rider's position for one job while the page is open.
  *
- * * watchPosition with high accuracy; fixes are queued and sent in batches of up to
- *   10 every `intervalS` seconds (5 s moving, 15 s standing still).
+ * * The app's shared high-accuracy watch (lib/geolocation), so the rider dashboard's presence and this
+ *   page never run two GPS watches; fixes are queued and sent in batches of up to 10 every
+ *   `intervalS` seconds (5 s moving, 15 s standing still). A precise fix taken moments ago is used at
+ *   once, so the first position goes out without waiting for the GPS again.
+ * * A fix the browser repeats (same time) is not queued twice.
+ * * A short GPS gap (a timeout while recent fixes exist) keeps the "sharing" status; the customer's
+ *   view still turns "delayed" from the server side when positions stop.
  * * Offline or a failed send: the queue keeps the newest 30 fixes and retries.
  * * A screen wake lock keeps the phone awake where the browser allows it. Browsers
  *   stop GPS when the page is hidden; the page says so and the customer sees "delayed".
@@ -67,25 +71,29 @@ export function useGpsSharing(jobId: string | undefined, active: boolean, interv
 
   useEffect(() => {
     if (!active || !jobId || !gpsSupported()) return;
-    const watch = navigator.geolocation.watchPosition(
-      (p) => {
+    const stop = watchPrecise({
+      onFix: (p) => {
+        if (latest.current && latest.current.t === p.t) return;
         setStatus("sharing");
-        setAccuracy(Math.round(p.coords.accuracy));
+        setAccuracy(Math.round(p.accuracy));
         const fix: Fix = {
-          lat: p.coords.latitude,
-          lng: p.coords.longitude,
-          accuracy: Math.min(5000, p.coords.accuracy),
-          t: Math.round(p.timestamp),
-          heading: p.coords.heading ?? null,
-          speed: p.coords.speed ?? null,
+          lat: p.lat,
+          lng: p.lng,
+          accuracy: Math.min(5000, p.accuracy),
+          t: p.t,
+          heading: p.heading,
+          speed: p.speed,
         };
         latest.current = fix;
         queue.current = [...queue.current, fix].slice(-MAX_QUEUE);
         void flush();
       },
-      (e) => setStatus(e.code === e.PERMISSION_DENIED ? "denied" : "error"),
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 },
-    );
+      onError: (kind) => {
+        // A brief gap after recent fixes: keep sharing quietly; the next fix carries on.
+        if (kind === "timeout" && latest.current && Date.now() - latest.current.t < 45_000) return;
+        setStatus(kind === "denied" ? "denied" : "error");
+      },
+    });
     const timer = window.setInterval(() => void flush(), 2000);
 
     let lock: { release: () => Promise<void> } | null = null;
@@ -104,7 +112,8 @@ export function useGpsSharing(jobId: string | undefined, active: boolean, interv
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      navigator.geolocation.clearWatch(watch);
+      stop();
+      latest.current = null;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
       void lock?.release().catch(() => {});
