@@ -7,7 +7,7 @@ import { Activity, ArrowRight, Banknote, BarChart3, Bike, ClipboardCheck, Scroll
 import { Badge } from "@/components/ui/Badge";
 import { buttonClass } from "@/components/ui/Button";
 import { StatCard } from "@/components/ui/StatCard";
-import { anyLive, isLive, paymentMode } from "@/lib/api/client";
+import { anyLive, paymentMode } from "@/lib/api/client";
 import { awaitingEmail, canApprove } from "@/lib/admin/categories";
 import { getLogs, getPlatformStats, getSettings, listAllOrders, listPendingApprovals } from "@/lib/api/admin";
 import type { StatsRange } from "@/lib/api/cafeteria";
@@ -164,7 +164,7 @@ export default function AdminHome() {
                       <OrderStatusBadge status={o.status} />
                     </td>
                     <td className="space-x-1.5 text-right">
-                      {isLive("admin") && o.fulfillment === "delivery" && o.jobId && !o.courierId &&
+                      {o.fulfillment === "delivery" && o.jobId && !o.courierId &&
                         ["accepted", "preparing", "ready"].includes(o.status) && (
                         <button
                           type="button"

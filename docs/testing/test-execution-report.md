@@ -192,3 +192,16 @@ cancelled orders, messages/notes/evidence, filters and CSV), ETA tests in `test_
 `test_advanced_admin_analytics_are_database_backed` in `test_analytics_phase6.py`. Existing tests were changed
 only where a rule became stricter on purpose (a meal review now needs a delivered order); none were removed or
 skipped.
+
+### Follow-up: rider location, simulated demo GPS and demo complaints (13 Dec 2026)
+
+| Mode | Check | How | Result |
+| --- | --- | --- | --- |
+| Live API | Server refuses simulated positions (presence, trip fixes) | `pytest tests/test_dispatch.py::test_simulated_positions_are_refused` | pass |
+| Live API | Dispatch and live tracking files | `pytest tests/test_dispatch.py tests/test_live_tracking.py` | 49 passed |
+| Live API, real browser | Rider allows location: the fix is stored and the note says "Location on (±10 m)"; a cooking delivery order is offered to that rider ("Offered to you · 60s left"); another rider gets 409 on it; the offered rider accepts it from the card | Playwright (Chromium, granted geolocation) against Flask + MariaDB and a live-mode build | pass |
+| Live API, real browser | Rider without permission: "Turn on location", then "Location is blocked…" after the browser refuses | same | pass |
+| Live API | A rider without a verified phone is not offered jobs (`no_phone`), as required by the existing setting | admin candidates API | pass (expected refusal) |
+| Demo | Automatic assignment, decline hand-over, expiry to the board, manual assignment, simulated walk to the canteen and drop-off along campus paths, ETA counting down, customer-only tracking, complaints end to end, rider location states, and no network calls | `node --import tsx --test tests/frontend/demo-gps-dispatch-complaints.test.ts` | 6 passed |
+| Demo, real browser | Customer tracking shows the simulated rider and route with "Simulated GPS (browser demo)"; rider sees "453 m to the counter · about 6 min walking"; customer reports a problem; admin sets investigating and rejects; the customer's order shows "Rejected" | Playwright against the mock-mode build | pass, no page errors |
+| Both | `npm test` (86), `npm run lint`, `npx tsc --noEmit`, `npm run build` | | all pass |

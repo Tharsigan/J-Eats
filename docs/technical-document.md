@@ -459,7 +459,19 @@ manual assignment is a `job_offers` row, and the acceptance rate counts expired 
 
 Privacy: `rider_presence` holds only the latest fix, is never sent to customers or cafeterias, is deleted when the
 rider goes Offline and is purged after an hour. Customers still see a rider only on their own active order through
-the live tracking session, which stops at delivery. The browser demo (mock mode) has no auto-assignment.
+the live tracking session, which stops at delivery.
+
+Rider app: `RiderPresence` asks for location only after a tap (Online, or "Turn on location") unless it is
+already allowed, and `RiderLocationNote` tells the rider the state: on (with accuracy), needs permission, blocked
+(with how to allow it), no GPS fix, not used (outside campus, too inaccurate) or older than 2 minutes (offers
+paused). In every case the rider still sees the open board.
+
+Browser demo (mock mode): the same rules run on demo data (`lib/demo/dispatch.ts`), and positions come from a
+**simulated GPS** (`lib/demo/gpsSim.ts`): each demo rider waits at a campus spot and, once assigned, walks the
+shortest campus path to the canteen and then to the drop-off at walking pace, driving the map, the ETA bar and the
+tracking banner. Every simulated view carries `simulated: true` and says "Simulated GPS" on screen. It only reads
+demo data and `public/campus-geo.json`, never calls the API, and is only used when orders, riders and tracking are
+all in demo mode; the server also refuses any position marked simulated (presence, trip fixes, customer share).
 
 ### 6.10 Complaints and complaint refunds
 
@@ -561,7 +573,7 @@ version control and CI.
 | --- | --- |
 | Gemini AI assistant chatbot | Built as Joe (read-only): answers about food, the user's own orders, wallet and payments, and how J-Eats works, in English and Tamil (Sinhala in beta). It cannot place or cancel orders or move money. See [joe-assistant.md](joe-assistant.md). |
 | Interactive map with live tracking | Built: street basemap, live rider position during an active delivery (own order only), stops at delivery. |
-| Courier matching "based on location and availability" | Built (§6.9): the nearest eligible rider with a fresh GPS fix gets a timed offer; the open board is the fallback. Not in the browser demo. |
+| Courier matching "based on location and availability" | Built (§6.9): the nearest eligible rider with a fresh GPS fix gets a timed offer; the open board is the fallback. The browser demo runs the same rules with simulated GPS. |
 | Mobile application | Not built. The web app is responsive and works in phone browsers; it is not an installable PWA or native app. |
 | Live deployment (Vercel + Render/AWS) | Not done. The system runs locally; nothing is deployed. |
 | Real card payments | **Pending deployment.** PayHere code exists but is not ready: it needs a public HTTPS deployment, a merchant account and sandbox testing before it can be switched on. Until then online payment is not operational; the default is `unavailable`. Food is paid by wallet or in cash at the cafeteria counter only; riders never collect the food payment. |

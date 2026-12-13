@@ -1,18 +1,46 @@
 /**
  * Live delivery tracking, drop-off points, rider contact and order chat.
  *
- * These calls only ever use the real Flask API: live tracking must never show
- * made-up positions, so in the browser demo (mock mode) `trackingAvailable()`
- * is false and the screens say that live tracking needs the J Eats server.
+ * With the real Flask API these calls show only real GPS fixes. In the full browser
+ * demo (mock mode) `simulatedGps()` is true instead: the tracking reads return a
+ * simulated rider (lib/demo/gpsSim.ts) marked `simulated: true` and labelled
+ * "Simulated GPS" on screen; nothing simulated is ever sent to the server.
  * Turn it on with NEXT_PUBLIC_USE_MOCKS=false, or NEXT_PUBLIC_LIVE_FEATURES=...,tracking
  * (together with orders and courier, which tracking follows).
  */
 import type { FeatureCollection, Geometry } from "geojson";
 
-import { apiFetch, apiFetchOptional, isLive } from "./client";
+import { ApiError, apiFetch, apiFetchOptional, isLive, requireSession } from "./client";
+import { loadDemoGeo } from "../demo/geo";
+import { simulatedTrip } from "../demo/gpsSim";
+import { readDb } from "../mock-db/db";
 
 export function trackingAvailable() {
   return isLive("tracking");
+}
+
+/**
+ * True only in the full browser demo (orders, riders and tracking all on demo data): the screens then
+ * follow a simulated rider (lib/demo/gpsSim.ts), labelled "Simulated GPS". Never with the real API,
+ * so simulated positions can't mix with real orders.
+ */
+export function simulatedGps() {
+  return !isLive("tracking") && !isLive("orders") && !isLive("courier");
+}
+
+/** Tracking available at all: real GPS through the API, or the demo's simulated GPS. */
+export function liveMapAvailable() {
+  return trackingAvailable() || simulatedGps();
+}
+
+async function demoView(orderId: string, allowed: (o: { customerId?: string; courierId?: string; vendorId?: string }, role: string, userId: string) => boolean) {
+  const geo = await loadDemoGeo();
+  const session = requireSession();
+  const db = readDb();
+  const order = db.orders.find((o) => o.id === orderId);
+  if (!order || !(session.role === "admin" || allowed(order, session.role, session.userId))) throw new ApiError(404, "Order not found.");
+  if (!geo) return undefined;
+  return simulatedTrip(db, order, geo).view;
 }
 
 export type LatLng = { lat: number; lng: number };
@@ -79,6 +107,8 @@ export type TrackingView = {
   destinationName?: string | null;
   items?: number;
   pickedUpAt?: string | null;
+  /** Browser demo only: the rider position is simulated (lib/demo/gpsSim.ts), never a real GPS fix. */
+  simulated?: boolean;
 };
 
 export type Fix = { lat: number; lng: number; accuracy: number; t: number; heading?: number | null; speed?: number | null };
@@ -173,7 +203,14 @@ export type ResolvedDropoff = { kind: "dropoff" | "pin"; locationId: string | nu
 export const resolveDropoff = (p: (LatLng & { place?: boolean }) | { dropLocationId: string }) => apiFetch<ResolvedDropoff>("/campus/dropoff/resolve", { method: "POST", body: asJson(p) });
 
 // ------------------------------------------------------------------ rider
-export const getRiderTracking = (jobId: string) => apiFetchOptional<TrackingView>(`/courier/jobs/${jobId}/tracking`);
+export const getRiderTracking = async (jobId: string): Promise<TrackingView | undefined> => {
+  if (simulatedGps()) {
+    const job = readDb().jobs.find((j) => j.id === jobId);
+    if (!job?.orderId) return undefined;
+    return demoView(job.orderId, (o, role, uid) => role === "courier" && o.courierId === uid);
+  }
+  return apiFetchOptional<TrackingView>(`/courier/jobs/${jobId}/tracking`);
+};
 export const startTracking = (jobId: string, consentVersion: string, vehicleMode?: string) =>
   apiFetch<TrackingView>(`/courier/jobs/${jobId}/tracking/start`, { method: "POST", body: asJson({ consentVersion, vehicleMode }) });
 export const setTrackingState = (jobId: string, state: "active" | "paused" | "stopped") =>
@@ -189,7 +226,10 @@ export const markArrived = (jobId: string, near?: { lat: number; lng: number; ac
 export const releaseJob = (jobId: string) => apiFetch<{ ok: true }>(`/courier/jobs/${jobId}/release`, { method: "POST" });
 
 // ------------------------------------------------------------------ customer
-export const getOrderTracking = (orderId: string) => apiFetchOptional<TrackingView>(`/orders/${orderId}/tracking`);
+export const getOrderTracking = async (orderId: string): Promise<TrackingView | undefined> => {
+  if (simulatedGps()) return demoView(orderId, (o, role, uid) => role === "customer" && o.customerId === uid);
+  return apiFetchOptional<TrackingView>(`/orders/${orderId}/tracking`);
+};
 export const getRiderContact = (orderId: string) =>
   apiFetch<{ name: string; phone: string; tel: string }>(`/orders/${orderId}/rider-contact`);
 export const shareMyLocation = (orderId: string, p: { lat: number; lng: number; accuracy: number; minutes: 5 | 15 | 30 }) =>
@@ -201,7 +241,22 @@ export const changeDropoff = (orderId: string, choice: DropChoice) =>
   apiFetch<TrackingView>(`/orders/${orderId}/dropoff`, { method: "PUT", body: asJson(choice) });
 
 // ------------------------------------------------------------------ cafeteria
-export const ridersApproaching = () => apiFetch<TrackingView[]>("/cafeteria/riders/approaching");
+export const ridersApproaching = async (): Promise<TrackingView[]> => {
+  if (simulatedGps()) {
+    const geo = await loadDemoGeo();
+    const session = requireSession();
+    const db = readDb();
+    const vendorId = db.users.find((u) => u.id === session.userId)?.vendorId;
+    if (!geo || !vendorId) return [];
+    return db.orders
+      .filter((o) => o.vendorId === vendorId && o.courierId && o.fulfillment === "delivery" && ["accepted", "preparing", "ready"].includes(o.status))
+      .map((o) => simulatedTrip(db, o, geo).view)
+      .filter((v) => v.stage === "to_pickup" || v.stage === "at_pickup")
+      // Like the API: a canteen sees the rider coming to its counter, never where the food goes.
+      .map((v) => ({ ...v, dropoff: undefined, nextRoute: null, destinationName: null }));
+  }
+  return apiFetch<TrackingView[]>("/cafeteria/riders/approaching");
+};
 
 // ------------------------------------------------------------------ chat
 export const getMessages = (orderId: string, after = 0) =>

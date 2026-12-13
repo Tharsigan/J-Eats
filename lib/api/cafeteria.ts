@@ -6,6 +6,8 @@ import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
 import { cancelNote, releaseOrder } from "./orders";
 import { canCancel, cancelReason } from "../cancel";
+import { offerNext } from "../demo/dispatch";
+import { loadDemoGeo } from "../demo/geo";
 
 const DEFAULT_IMAGE =
   "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80";
@@ -239,7 +241,7 @@ const CUSTOMER_COPY: Partial<Record<OrderStatus, string>> = {
  */
 export async function advanceOrder(id: string, next?: OrderStatus): Promise<Order> {
   if (!isLive("orders")) {
-    await delay(200);
+    await Promise.all([delay(200), loadDemoGeo()]);
     return writeDb((db) => {
       const vendorId = myVendorId(db);
       const order = db.orders.find((o) => o.id === id && o.vendorId === vendorId);
@@ -278,7 +280,8 @@ export async function advanceOrder(id: string, next?: OrderStatus): Promise<Orde
         };
         db.jobs.unshift(job);
         order.jobId = job.id;
-        notify(db, { role: "courier" }, "New delivery job", `${job.from} → ${job.to} · earn ${formatRs(job.payout)}`, "/courier/jobs");
+        // Automatic assignment: the nearest eligible demo rider gets it first, else the open board.
+        offerNext(db, job);
       }
       const copy = CUSTOMER_COPY[target];
       if (copy && order.customerId) {

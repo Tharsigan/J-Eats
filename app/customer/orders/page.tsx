@@ -10,7 +10,6 @@ import { listSlots } from "@/lib/api/menu";
 import { ACTIVE_STATUSES, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
 import { COMPLAINT_TONE, ComplaintDialog } from "@/components/orders/ComplaintDialog";
-import { isLive } from "@/lib/api/client";
 import { listMyComplaints } from "@/lib/api/complaints";
 import { canCancel, cancelSummary } from "@/lib/cancel";
 import { cancelQuoteText } from "@/components/orders/MoneyNotes";
@@ -150,7 +149,7 @@ export default function OrdersPage() {
                       </button>
                     );
                   }
-                  return isLive("orders") && o.status !== "placed" && !canCancel(o, "customer") ? (
+                  return o.status !== "placed" && !canCancel(o, "customer") ? (
                     <button type="button" className="mt-1 block text-xs font-semibold text-muted hover:text-text hover:underline" onClick={() => setReporting(o)}>
                       Report a problem
                     </button>

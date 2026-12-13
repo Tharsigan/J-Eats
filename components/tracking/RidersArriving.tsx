@@ -2,7 +2,7 @@
 
 import { TrackingMap } from "./TrackingMap";
 import { Card } from "@/components/ui/Card";
-import { getCampusGeo, ridersApproaching, trackingAvailable, type TrackingView } from "@/lib/api/tracking";
+import { getCampusGeo, liveMapAvailable, ridersApproaching, type TrackingView } from "@/lib/api/tracking";
 import { useApi } from "@/lib/hooks/useApi";
 
 function line(v: TrackingView) {
@@ -20,7 +20,7 @@ function line(v: TrackingView) {
  * rider's position only on their way to this counter, never the destination or anything after pickup.
  */
 export function RidersArriving() {
-  const live = trackingAvailable();
+  const live = liveMapAvailable();
   const { data } = useApi(() => (live ? ridersApproaching() : Promise.resolve([])), [], 10_000);
   const list = (data ?? []).filter((v) => !v.pickedUpAt);
   const { data: geo } = useApi(() => (live && list.length ? getCampusGeo() : Promise.resolve(undefined)), [live && list.length > 0], 300_000);
@@ -33,7 +33,8 @@ export function RidersArriving() {
     <Card className="mb-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold">Riders arriving</h2>
-        <span className="text-xs text-muted">{riders.length ? `${riders.length} on the map` : "No rider is sharing their location right now"}</span>
+        <span className="text-xs text-muted">{riders.length ? `${riders.length} on the map` : "No rider is sharing their location right now"}
+          {list.some((v) => v.simulated) ? " · simulated GPS (browser demo)" : ""}</span>
       </div>
       {geo && (
         <TrackingMap

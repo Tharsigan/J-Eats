@@ -1,6 +1,22 @@
-import { ApiError, apiFetch, apiFetchBlob, isLive } from "./client";
+import { apiFetch, apiFetchBlob, isLive } from "./client";
+import {
+  demoAddEvidence,
+  demoAddMessage,
+  demoAdminComplaints,
+  demoEvidence,
+  demoGetComplaint,
+  demoInvestigate,
+  demoMyComplaints,
+  demoOpenComplaint,
+  demoReject,
+  demoResolve,
+} from "../mock-db/complaints";
+import { delay } from "../utils";
 
-/** Customer complaints answered by J Eats support (backend routes/complaints.py). Live mode only. */
+/**
+ * Customer complaints answered by J Eats support (backend routes/complaints.py). In the browser
+ * demo the same rules run on the demo's own storage (lib/mock-db/complaints.ts).
+ */
 export type ComplaintCategory =
   | "missing_item"
   | "wrong_item"
@@ -58,14 +74,13 @@ export type Complaint = {
   evidence?: { id: number; name: string; at: string }[];
 };
 
-const LIVE_ONLY = "Complaints need the live backend.";
-
 export async function listMyComplaints(): Promise<Complaint[]> {
-  if (!isLive("orders")) return [];
+  if (!isLive("orders")) return delay(80).then(demoMyComplaints);
   return apiFetch("/complaints/mine");
 }
 
 export async function getComplaint(id: string): Promise<Complaint> {
+  if (!isLive("orders")) return delay(60).then(() => demoGetComplaint(id));
   return apiFetch(`/complaints/${id}`);
 }
 
@@ -73,37 +88,43 @@ export async function openComplaint(
   orderId: string,
   body: { category: ComplaintCategory; description: string; requestedAmount?: number },
 ): Promise<Complaint> {
-  if (!isLive("orders")) throw new ApiError(409, LIVE_ONLY);
+  if (!isLive("orders")) return delay(200).then(() => demoOpenComplaint(orderId, body));
   return apiFetch(`/orders/${orderId}/complaints`, { method: "POST", body: JSON.stringify(body) });
 }
 
 export async function addComplaintMessage(id: string, body: string, internal = false): Promise<Complaint> {
+  if (!isLive("orders")) return delay(120).then(() => demoAddMessage(id, body, internal));
   return apiFetch(`/complaints/${id}/messages`, { method: "POST", body: JSON.stringify({ body, internal }) });
 }
 
 export async function addComplaintEvidence(id: string, file: File): Promise<Complaint> {
+  if (!isLive("orders")) return demoAddEvidence(id, file);
   const form = new FormData();
   form.append("file", file);
   return apiFetch(`/complaints/${id}/evidence`, { method: "POST", body: form });
 }
 
 export async function getComplaintEvidence(id: string, evidenceId: number): Promise<Blob> {
+  if (!isLive("orders")) return demoEvidence(id, evidenceId);
   return apiFetchBlob(`/complaints/${id}/evidence/${evidenceId}`);
 }
 
 export async function listAdminComplaints(status: "active" | "all" = "active"): Promise<Complaint[]> {
-  if (!isLive("admin")) return [];
+  if (!isLive("admin")) return delay(80).then(() => demoAdminComplaints(status));
   return apiFetch(status === "active" ? "/admin/complaints?status=active" : "/admin/complaints");
 }
 
 export async function investigateComplaint(id: string, note = ""): Promise<Complaint> {
+  if (!isLive("admin")) return delay(150).then(() => demoInvestigate(id, note));
   return apiFetch(`/admin/complaints/${id}/investigate`, { method: "POST", body: JSON.stringify({ note }) });
 }
 
 export async function resolveComplaint(id: string, response: string, fault: ComplaintFault, refundAmount = 0): Promise<Complaint> {
+  if (!isLive("admin")) return delay(200).then(() => demoResolve(id, response, fault, refundAmount));
   return apiFetch(`/admin/complaints/${id}/resolve`, { method: "POST", body: JSON.stringify({ response, fault, refundAmount }) });
 }
 
 export async function rejectComplaint(id: string, response: string): Promise<Complaint> {
+  if (!isLive("admin")) return delay(150).then(() => demoReject(id, response));
   return apiFetch(`/admin/complaints/${id}/reject`, { method: "POST", body: JSON.stringify({ response }) });
 }

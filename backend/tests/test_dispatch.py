@@ -260,3 +260,17 @@ def test_acceptance_rate_counts_expired_offers(app, client, customer_headers, ca
         background.run_once()
     perf = client.get("/api/courier/performance?range=all", headers=rider).get_json()
     assert perf["expired"] == 1 and perf["acceptanceRate"] == 0
+
+
+def test_simulated_positions_are_refused(client, rider, sql):
+    """The browser demo's simulated GPS must never reach the database (presence or trip fixes)."""
+    lat, lng = NEAR_LIBRARY
+    for body in ({"lat": lat, "lng": lng, "accuracy": 5, "simulated": True},
+                 {"lat": lat, "lng": lng, "accuracy": 5, "source": "simulated"}):
+        res = client.post("/api/courier/presence", json=body, headers=rider)
+        assert res.status_code == 400 and "Simulated" in res.get_json()["error"]
+    assert sql("SELECT COUNT(*) n FROM rider_presence")[0]["n"] == 0
+    fixes = [{"lat": lat, "lng": lng, "accuracy": 5, "t": 0, "simulated": True}]
+    res = client.post("/api/courier/jobs/job_1/tracking/locations", json={"fixes": fixes}, headers=rider)
+    assert res.status_code == 400
+    assert sql("SELECT COUNT(*) n FROM tracking_points")[0]["n"] == 0

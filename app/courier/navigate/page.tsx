@@ -3,7 +3,8 @@
 import { DeliveryPlacesMap } from "@/components/map/DeliveryPlacesMap";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { RiderLiveSharing } from "@/components/tracking/RiderLiveSharing";
-import { trackingAvailable } from "@/lib/api/tracking";
+import { SimulatedRiderMap } from "@/components/tracking/SimulatedRiderMap";
+import { simulatedGps, trackingAvailable } from "@/lib/api/tracking";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -138,6 +139,10 @@ export default function NavigatePage() {
       {trackingAvailable() && job.orderId ? (
         <Panel title="Live tracking" icon={Radio}>
           <RiderLiveSharing jobId={job.id} orderId={job.orderId} picked={picked} vendorId={order?.vendorId} onReleased={() => router.push("/courier/jobs")} />
+        </Panel>
+      ) : simulatedGps() && job.orderId ? (
+        <Panel title="Live tracking (simulated)" icon={Radio}>
+          <SimulatedRiderMap jobId={job.id} orderId={job.orderId} vendorId={order?.vendorId} />
         </Panel>
       ) : (
         <Card className="note-warn text-sm">

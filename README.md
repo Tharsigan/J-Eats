@@ -74,8 +74,10 @@ position, and analytics against the previous period. See
 [docs/system-audit-2026-12.md](docs/system-audit-2026-12.md).
 
 **Not built yet:** actions through Joe (it only reads), an installable mobile
-app / PWA, PayHere in production, and a live deployment. Automatic assignment
-and complaints work against the real API only, not in the browser demo. See
+app / PWA, PayHere in production, and a live deployment. In the browser demo,
+automatic assignment and live tracking use a clearly labelled **simulated GPS**
+(riders walk campus paths from the order's times); complaints work there too.
+See
 [future work](docs/project-report.md#12-future-work).
 
 ## Getting started

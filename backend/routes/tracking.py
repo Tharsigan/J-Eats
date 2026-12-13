@@ -284,6 +284,12 @@ def rider_state(job_id: str):
     return jsonify(out)
 
 
+def _simulated(fixes) -> bool:
+    """True when any fix says it is simulated (the browser demo's GPS). Those never enter the database."""
+    return isinstance(fixes, list) and any(isinstance(f, dict) and (f.get("simulated") or f.get("source") == "simulated")
+                                           for f in fixes)
+
+
 @bp.post("/courier/jobs/<job_id>/tracking/locations")
 @require_role("courier")
 def rider_locations(job_id: str):
@@ -292,6 +298,8 @@ def rider_locations(job_id: str):
     if hit:
         return hit
     fixes = (request.get_json(silent=True) or {}).get("fixes")
+    if _simulated(fixes):
+        return error(400, "Simulated positions are never accepted.")
     with transaction() as tx:
         job, order = _rider_job(tx, job_id, rider)
         if not job:
@@ -399,6 +407,8 @@ def share_my_location(order_id: str):
     if not order:
         return error(404, "Order not found.")
     body = request.get_json(silent=True) or {}
+    if _simulated([body]):
+        return error(400, "Simulated positions are never accepted.")
     with transaction() as tx:
         s = tx.query_one("SELECT * FROM tracking_sessions WHERE order_id = %s AND status <> 'ended' FOR UPDATE", (order_id,))
         job = tx.query_one("SELECT * FROM courier_jobs WHERE order_id = %s", (order_id,))

@@ -1,5 +1,7 @@
 import { readDb, resetDb, writeDb, type MockDb } from "../mock-db/db";
-import { logEvent, notify } from "../mock-db/events";
+import { logEvent, notify, notifyVendor } from "../mock-db/events";
+import { demoCandidates } from "../demo/dispatch";
+import { loadDemoGeo } from "../demo/geo";
 import type {
   CourierJob,
   CustomerSubRole,
@@ -484,12 +486,43 @@ export type DispatchCandidate = {
 };
 
 export async function listDispatchCandidates(jobId: string): Promise<DispatchCandidate[]> {
-  if (!isLive("admin")) return [];
+  if (!isLive("admin")) {
+    await Promise.all([delay(100), loadDemoGeo()]);
+    const db = readDb();
+    const job = db.jobs.find((j) => j.id === jobId);
+    if (!job) throw new ApiError(404, "Job not found.");
+    // Manual assignment isn't an automatic offer, so earlier offers don't rule a rider out.
+    return demoCandidates(db, job, undefined, Date.now(), false);
+  }
   return apiFetch(`/admin/jobs/${jobId}/candidates`);
 }
 
 /** Give an open delivery job straight to a rider (fallback when nobody takes it). */
 export async function assignJob(jobId: string, courierId: string): Promise<CourierJob> {
-  if (!isLive("admin")) throw new ApiError(409, "Assigning riders by hand needs the live backend.");
+  if (!isLive("admin")) {
+    await delay(200);
+    return writeDb((db) => {
+      const job = db.jobs.find((j) => j.id === jobId);
+      if (!job || job.status !== "open") throw new ApiError(409, "This job already has a rider.");
+      const rider = db.users.find((u) => u.id === courierId && u.role === "courier" && u.verificationStatus === "approved");
+      if (!rider) throw new ApiError(404, "Rider not found.");
+      if (!(db.riderOnline[rider.id] ?? true)) throw new ApiError(409, `${rider.name} is offline.`);
+      if (db.jobs.some((j) => j.courierId === rider.id && (j.status === "accepted" || j.status === "picked"))) {
+        throw new ApiError(409, `${rider.name} is already on a delivery.`);
+      }
+      const at = new Date().toISOString();
+      Object.assign(job, { status: "accepted", courierId: rider.id, acceptedAt: at, offeredTo: undefined, offerExpiresAt: undefined });
+      const order = db.orders.find((o) => o.id === job.orderId);
+      if (order) {
+        order.courierId = rider.id;
+        order.courierName = rider.name;
+        if (order.customerId) notify(db, { userId: order.customerId }, `Rider assigned · ${order.id}`, `${rider.name} is heading to ${job.from}.`, `/customer/track?id=${order.id}`);
+        notifyVendor(db, order.vendorId, `Rider for ${order.id}`, `J Eats assigned ${rider.name} to this delivery.`, "/cafeteria/orders");
+      }
+      notify(db, { userId: rider.id }, "Delivery assigned to you", `${job.from} → ${job.to}. J Eats support assigned it to you.`, "/courier/jobs");
+      logEvent(db, "info", `Admin assigned ${job.id} to ${rider.name}`);
+      return { ...job };
+    });
+  }
   return apiFetch(`/admin/jobs/${jobId}/assign`, { method: "POST", body: JSON.stringify({ courierId }) });
 }
