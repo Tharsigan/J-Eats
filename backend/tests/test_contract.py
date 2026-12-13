@@ -394,6 +394,8 @@ PROTECTED = [
     ("POST", "/api/orders/x/messages/read", {"customer", "courier"}),
     ("POST", "/api/orders/x/messages/1/report", {"customer", "courier"}),
     ("POST", "/api/live/ticket", None),
+    ("GET", "/api/orders/x/reorder", {"customer"}),
+    ("POST", "/api/orders/x/reorder", {"customer"}),
 ]
 
 
