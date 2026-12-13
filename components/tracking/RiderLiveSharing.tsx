@@ -7,6 +7,7 @@ import { legTarget } from "@/lib/tracking/mapModel";
 import { Button } from "@/components/ui/Button";
 import {
   getCampusGeo,
+  vendorMapPoint,
   getRiderTracking,
   markArrived,
   releaseJob,
@@ -81,7 +82,8 @@ export function RiderLiveSharing({
   const stage = v?.stage;
   // First the canteen, then the customer: the map only shows the stop you're heading to now.
   const leg = legTarget(stage, picked);
-  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : null;
+  // The server's canteen point, else the canteen's spot on the campus map shipped with the site.
+  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : vendorMapPoint(geo, vendorId);
   const dropoff = v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng, name: v.dropoff.name } : null;
   const stop = leg === "pickup" ? v?.pickup?.name : v?.dropoff?.name;
 

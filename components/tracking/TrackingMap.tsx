@@ -8,8 +8,8 @@ import {
   MAP_PALETTE,
   MINOR_ROADS,
   boundsOf,
-  cullLabels,
   duplicateLabels,
+  placeLabels,
   labelMinZoom,
   labelRank,
   shortName,
@@ -59,6 +59,7 @@ export type TrackingMapProps = {
 };
 
 type Ml = typeof import("maplibre-gl");
+type Side = "right" | "left" | "above" | "below";
 type MapWithLib = MlMap & { _ml?: Ml };
 
 const STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? "";
@@ -109,7 +110,7 @@ export function TrackingMap(props: TrackingMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapWithLib | null>(null);
   const markers = useRef<Record<string, Marker>>({});
-  const labelEls = useRef<{ id: string; rank: number; minZoom: number; lngLat: [number, number]; el: HTMLElement; w: number; h: number }[]>([]);
+  const labelEls = useRef<{ id: string; rank: number; minZoom: number; lngLat: [number, number]; el: HTMLElement; text?: HTMLElement; w: number; h: number }[]>([]);
   const userMoved = useRef(false);
   const [moved, setMoved] = useState(false);
   // Place names can be hidden for a clean map; the choice is kept for next time.
@@ -136,8 +137,12 @@ export function TrackingMap(props: TrackingMapProps) {
         const m: MapWithLib = new maplibre.Map({
           container: box.current,
           style: STYLE_URL || { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": c.bg } }] },
-          bounds: campusBounds(geo),
-          fitBoundsOptions: { padding: 16 },
+          // Phones frame the canteens (the whole campus would be tiny); wider screens the whole campus.
+          bounds:
+            box.current.clientWidth < 600
+              ? (boundsOf(geo.labels.filter((l) => l.category === "canteen")) ?? campusBounds(geo))
+              : campusBounds(geo),
+          fitBoundsOptions: { padding: box.current.clientWidth < 600 ? 28 : 16, maxZoom: 16.4 },
           attributionControl: { compact: true, customAttribution: geo.attribution },
           maxZoom: 19.5,
           minZoom: 14,
@@ -178,14 +183,16 @@ export function TrackingMap(props: TrackingMapProps) {
           m.addLayer({ id: "route", type: "line", source: "route", layout: round, paint: { "line-color": c.route, "line-width": width(3.5, 8) } });
 
           // Place names: every place on the campus map, as HTML (no font server), thinned out by importance.
+          // Every place keeps its dot at any zoom; its name shows wherever there's room for it.
           labelEls.current = geo.labels.map((l) => {
             const canteen = l.category === "canteen";
+            const kind = canteen ? "canteen" : l.category === "hostel" ? "hostel" : "building";
             const node = el(
-              `${canteen ? '<span class="jm-label-dot"></span>' : ""}<span>${esc(shortName(l.name))}</span>`,
-              `jm-label${canteen ? " jm-label-canteen" : ""}${l.category === "hostel" ? " jm-label-hostel" : ""}`,
+              `<span class="jm-label-dot jm-dot-${kind}"></span><span class="jm-label-text" data-side="right">${esc(shortName(l.name))}</span>`,
+              `jm-label jm-label-${kind}`,
             );
             node.title = l.name;
-            new maplibre.Marker({ element: node, anchor: canteen ? "left" : "center", offset: canteen ? [-5, 0] : [0, 0] }).setLngLat([l.lng, l.lat]).addTo(m);
+            new maplibre.Marker({ element: node, anchor: "center" }).setLngLat([l.lng, l.lat]).addTo(m);
             return { id: l.id, rank: labelRank(l, focusVendorId), minZoom: labelMinZoom(l, focusVendorId), lngLat: [l.lng, l.lat] as [number, number], el: node, w: 0, h: 0 };
           });
           // The "© OpenStreetMap" credit starts folded into its (i) button instead of covering the map.
@@ -242,28 +249,47 @@ export function TrackingMap(props: TrackingMapProps) {
         const r = mk.getElement().getBoundingClientRect();
         reserved.push({ x: p.x - r.width / 2, y: p.y - r.height, w: r.width, h: r.height });
       }
-      // One place, one thing: no name label where a pin already names the place, no repeated names.
-      const dup = duplicateLabels(geo?.labels ?? [], [pickup && { ...pickup, vendorId: focusVendorId }, dropoff], focusVendorId);
-      const items = [];
-      for (const l of labelEls.current) {
-        if (!names || dup.has(l.id) || z < l.minZoom) {
-          l.el.style.visibility = "hidden";
-          continue;
-        }
-        if (!l.w) {
-          l.w = l.el.offsetWidth;
-          l.h = l.el.offsetHeight;
-        }
-        const p = m.project(l.lngLat);
-        const canteen = l.el.classList.contains("jm-label-canteen");
-        items.push({ id: l.id, rank: l.rank, box: { x: canteen ? p.x - 5 : p.x - l.w / 2, y: p.y - l.h / 2, w: l.w, h: l.h } });
-      }
-      // Names cut off by the edge are left out, like a street map does.
       const cw = m.getContainer().clientWidth;
       const ch = m.getContainer().clientHeight;
-      const inside = items.filter((it) => it.box.x >= 2 && it.box.y >= 2 && it.box.x + it.box.w <= cw - 2 && it.box.y + it.box.h <= ch - 2);
-      const keep = cullLabels(inside, reserved);
-      for (const l of labelEls.current) l.el.style.visibility = keep.has(l.id) ? "visible" : "hidden";
+      const items: { id: string; rank: number; box: Box; alts: Box[]; sides: Side[] }[] = [];
+      // One place, one thing: where a pin (pickup canteen, drop-off) already names a place, that
+      // place's own dot and name are left out; a name that repeats shows once.
+      const dup = duplicateLabels(geo?.labels ?? [], [pickup && { ...pickup, vendorId: focusVendorId }, dropoff], focusVendorId);
+      for (const l of labelEls.current) l.el.style.visibility = dup.has(l.id) ? "hidden" : "";
+      // Every place's dot is always drawn, so no other name may cover it.
+      for (const l of labelEls.current) {
+        if (dup.has(l.id)) continue;
+        const p = m.project(l.lngLat);
+        reserved.push({ x: p.x - 5, y: p.y - 5, w: 10, h: 10, owner: l.id });
+      }
+      for (const l of labelEls.current) {
+        // "Hide names" keeps the dots and folds every name away.
+        if (!names || dup.has(l.id) || z < l.minZoom) continue;
+        if (!l.w) {
+          l.text = l.el.querySelector<HTMLElement>(".jm-label-text") ?? undefined;
+          l.w = l.text?.offsetWidth ?? 0;
+          l.h = l.text?.offsetHeight ?? 0;
+        }
+        if (!l.w) continue;
+        const p = m.project(l.lngLat);
+        // The name to the right of its dot, else left, above or below; never cut off by the map's edge.
+        const { w, h } = l;
+        const all: [Side, Box][] = [
+          ["right", { x: p.x + 7, y: p.y - h / 2, w, h }],
+          ["left", { x: p.x - 7 - w, y: p.y - h / 2, w, h }],
+          ["above", { x: p.x - w / 2, y: p.y - 6 - h, w, h }],
+          ["below", { x: p.x - w / 2, y: p.y + 6, w, h }],
+        ];
+        const ok = all.filter(([, o]) => o.x >= 2 && o.y >= 2 && o.x + o.w <= cw - 2 && o.y + o.h <= ch - 2);
+        if (ok.length) items.push({ id: l.id, rank: l.rank, box: ok[0][1], alts: ok.slice(1).map(([, o]) => o), sides: ok.map(([sd]) => sd) });
+      }
+      const placed = placeLabels(items, reserved);
+      const sidesOf = new Map(items.map((it) => [it.id, it.sides]));
+      for (const l of labelEls.current) {
+        const at = placed.get(l.id);
+        l.el.classList.toggle("jm-collapsed", at === undefined);
+        if (at !== undefined && l.text) l.text.dataset.side = sidesOf.get(l.id)![at];
+      }
     };
     layoutRef.current();
   });

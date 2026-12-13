@@ -917,13 +917,23 @@ select.auth-input { appearance: none; -webkit-appearance: none; padding-right: 2
 .jm[data-theme="dark"] .maplibregl-ctrl-attrib { background: rgb(12 13 15 / 0.7); color: #8b9097; }
 .jm[data-theme="dark"] .maplibregl-ctrl-attrib a { color: #a7acb3; }
 .jm-label {
-  pointer-events: none; display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  pointer-events: none; position: relative; display: grid; place-items: center; width: 10px; height: 10px;
   font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.1; color: var(--jm-label);
   text-shadow: 0 0 2px var(--jm-halo), 0 0 3px var(--jm-halo), 0 0 5px var(--jm-halo);
 }
+.jm-label-text { position: absolute; white-space: nowrap; }
+.jm-label-text[data-side="right"] { left: 12px; top: 50%; transform: translateY(-50%); }
+.jm-label-text[data-side="left"] { right: 12px; top: 50%; transform: translateY(-50%); }
+.jm-label-text[data-side="above"] { bottom: 11px; left: 50%; transform: translateX(-50%); }
+.jm-label-text[data-side="below"] { top: 11px; left: 50%; transform: translateX(-50%); }
 .jm-label-canteen { font-weight: 650; font-size: 11px; }
-.jm-label-hostel { font-style: italic; opacity: 0.85; }
+.jm-label-hostel .jm-label-text { font-style: italic; }
 .jm-label-dot { width: 9px; height: 9px; border-radius: 9999px; background: #f59e0b; box-shadow: 0 0 0 2px var(--jm-halo); flex: none; }
+.jm-dot-building { width: 7px; height: 7px; background: #6b7280; }
+.jm-dot-hostel { width: 7px; height: 7px; background: #8b5cf6; }
+.jm[data-theme="dark"] .jm-dot-building { background: #9aa0a8; }
+.jm-collapsed .jm-label-text { display: none; }
+
 .jm-pin { display: flex; flex-direction: column; align-items: center; gap: 4px; filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.28)); }
 .jm-pin-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 2.5px solid #fff; }
 .jm-pickup { border-radius: 9px; background: #111; color: #fff; }

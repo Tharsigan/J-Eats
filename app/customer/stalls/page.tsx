@@ -1,7 +1,6 @@
 "use client";
 
 import { EventCard } from "@/components/events/EventCard";
-import { FundraisingCauses } from "@/components/events/FundraisingCauses";
 import { RegisterEventMenu } from "@/components/events/RegisterEventMenu";
 import { anyLive } from "@/lib/api/client";
 import { listEvents, type CampusEvent, type EventType, type OrganizerType } from "@/lib/api/events";
@@ -119,7 +118,6 @@ export default function CampusEventsPage() {
         </>
       )}
 
-      {tab === "stall" && <FundraisingCauses />}
     </div>
   );
 }
