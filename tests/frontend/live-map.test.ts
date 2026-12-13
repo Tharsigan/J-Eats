@@ -78,3 +78,19 @@ test("every canteen gets a pin at its spot on the campus map", async () => {
   assert.ok(p && p.name === "Open Canteen" && p.lat > 6.85);
   assert.equal(vendorMapPoint(geo, "v_nowhere"), null);
 });
+
+test("an older API server that sends only some places still gets every name from the site's own map", async () => {
+  const { mergeLabels } = await import("../../lib/api/tracking");
+  const old = geo.labels.filter((l: { source?: string }) => l.source === "osm").map((l: Record<string, unknown>) => ({ ...l, id: `x-${l.id}`, vendorId: undefined }));
+  const merged = mergeLabels(old, geo.labels);
+  assert.equal(merged.length, geo.labels.length);
+  assert.ok(merged.some((l) => l.name === "Torch"));
+});
+
+test("a name never covers another place's dot, but may start at its own", () => {
+  const kept = cullLabels(
+    [{ id: "a", rank: 1, box: { x: 0, y: 0, w: 80, h: 12 } }, { id: "b", rank: 1, box: { x: 300, y: 0, w: 80, h: 12 } }],
+    [{ x: 0, y: 0, w: 10, h: 10, owner: "a" }, { x: 340, y: 0, w: 10, h: 10, owner: "c" }],
+  );
+  assert.deepEqual([...kept], ["a"]);
+});

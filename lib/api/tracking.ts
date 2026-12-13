@@ -112,12 +112,34 @@ const asJson = (b: unknown) => JSON.stringify(b);
  * from backend/data by `python campus_geo.py --export-public`. It holds geography only,
  * never a rider or customer position.
  */
-export const getCampusGeo = async (): Promise<CampusGeo> => {
-  if (trackingAvailable()) return apiFetch<CampusGeo>("/campus/geo");
+const staticGeo = async (): Promise<CampusGeo> => {
   const res = await fetch("/campus-geo.json");
   if (!res.ok) throw new Error("The campus map could not load.");
   return (await res.json()) as CampusGeo;
 };
+
+export const getCampusGeo = async (): Promise<CampusGeo> => {
+  if (!trackingAvailable()) return staticGeo();
+  const [api, local] = await Promise.all([apiFetch<CampusGeo>("/campus/geo"), staticGeo().catch(() => null)]);
+  return { ...api, labels: mergeLabels(api.labels, local?.labels) };
+};
+
+/**
+ * Every place name, even when the API server is older than this page: the server's labels win, and any
+ * place it doesn't send is taken from the campus map shipped with the site (public/campus-geo.json).
+ */
+export function mergeLabels(api: CampusGeo["labels"] | undefined, local: CampusGeo["labels"] | undefined): CampusGeo["labels"] {
+  const out = [...(api ?? [])];
+  const seen = new Set(out.map((l) => l.id));
+  const byName = new Map(out.map((l) => [l.name.toLowerCase(), l]));
+  for (const l of local ?? []) {
+    const twin = byName.get(l.name.toLowerCase());
+    if (twin && !twin.vendorId && l.vendorId) twin.vendorId = l.vendorId;
+    if (seen.has(l.id) || twin) continue;
+    out.push(l);
+  }
+  return out;
+}
 
 /**
  * Building outlines and water around campus (OpenStreetMap via Overture), drawn under the roads so the

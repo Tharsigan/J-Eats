@@ -68,10 +68,10 @@ export function labelRank(l: MapLabel, focusVendorId?: string | null): number {
   return 2;
 }
 
-/** The zoom from which a label may show. */
+/** The zoom from which a place's NAME may show (its dot always shows). */
 export function labelMinZoom(l: MapLabel, focusVendorId?: string | null): number {
   const rank = labelRank(l, focusVendorId);
-  return [0, 14.8, 15.3, 15.5, 16.6][rank];
+  return [0, 0, 0, 15, 16][rank];
 }
 
 /** A shorter name for the map, as people say it ("Faculty of Management Studies and Commerce" -> "FMSC"). */
@@ -88,22 +88,31 @@ export function shortName(name: string): string {
   return known[name] ?? name;
 }
 
-export type Box = { x: number; y: number; w: number; h: number };
+export type Box = { x: number; y: number; w: number; h: number; /** whose dot this is (never blocks its own name) */ owner?: string };
 
 /**
  * Which labels to show: by importance, a label is kept only if its box doesn't overlap one
- * already kept (and any reserved box, such as a pin). Returns the ids kept.
+ * already kept (and any reserved box, such as a pin or another place's dot). A label may offer
+ * alternative boxes (e.g. the name on the left of its dot); the first that fits is used.
+ * Returns id -> index of the box used (0 = `box`, 1.. = `alts`).
  */
-export function cullLabels<T extends { id: string; rank: number; box: Box }>(items: T[], reserved: Box[] = [], gap = 3): Set<string> {
+export function placeLabels<T extends { id: string; rank: number; box: Box; alts?: Box[] }>(items: T[], reserved: Box[] = [], gap = 3): Map<string, number> {
   const kept: Box[] = [...reserved];
-  const out = new Set<string>();
+  const out = new Map<string, number>();
   const hit = (a: Box, b: Box) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
   for (const it of [...items].sort((a, b) => a.rank - b.rank)) {
-    if (kept.some((k) => hit(k, it.box))) continue;
-    kept.push(it.box);
-    out.add(it.id);
+    const options = [it.box, ...(it.alts ?? [])];
+    const i = options.findIndex((o) => !kept.some((k) => k.owner !== it.id && hit(k, o)));
+    if (i < 0) continue;
+    kept.push(options[i]);
+    out.set(it.id, i);
   }
   return out;
+}
+
+/** placeLabels() when only whether a label shows matters. */
+export function cullLabels<T extends { id: string; rank: number; box: Box; alts?: Box[] }>(items: T[], reserved: Box[] = [], gap = 3): Set<string> {
+  return new Set(placeLabels(items, reserved, gap).keys());
 }
 
 // ------------------------------------------------------------------ the trip, step by step

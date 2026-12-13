@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import {
   changeDropoff,
   getCampusGeo,
+  vendorMapPoint,
   getOrderTracking,
   getRiderContact,
   shareMyLocation,
@@ -64,7 +65,8 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
   const [newDrop, setNewDrop] = useState<PickedLocation | null>(null);
   const pickedUp = !!v?.pickedUpAt || order.status === "out_for_delivery" || order.status === "delivered";
   const leg = legTarget(v?.stage, pickedUp);
-  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : null;
+  // The server's canteen point, else the canteen's spot on the campus map shipped with the site.
+  const pickup = v?.pickup?.lat != null && v.pickup.lng != null ? { lat: v.pickup.lat, lng: v.pickup.lng, name: v.pickup.name } : vendorMapPoint(geo, order.vendorId);
   const dropoff = v?.dropoff?.lat != null && v.dropoff.lng != null ? { lat: v.dropoff.lat, lng: v.dropoff.lng, name: v.dropoff.name ?? order.destination } : null;
 
   async function call() {
