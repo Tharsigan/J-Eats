@@ -99,6 +99,7 @@ export function releaseOrder(db: MockDb, order: Order, reason: string, by: strin
   const at = new Date().toISOString();
   order.status = "cancelled";
   order.cancelReason = reason;
+  order.cancelledBy = by === "Customer" ? "customer" : by === "J Eats support" ? "admin" : by === "J Eats" ? "system" : "cafeteria";
   order.timeline = [...(order.timeline ?? []), { status: "cancelled", at, note: `${by}: ${reason}` }];
   if (order.jobId) {
     const job = db.jobs.find((j) => j.id === order.jobId);
@@ -108,7 +109,7 @@ export function releaseOrder(db: MockDb, order: Order, reason: string, by: strin
   (db.deliveryProblems ?? []).forEach((p) => {
     if (p.orderId === order.id && p.status === "open") Object.assign(p, { status: "cancelled", resolvedAt: at, resolveNote: `Order cancelled: ${reason}` });
   });
-  order.settlement = { ...q, stage: q.stage, riderPaid: 0, cancelledBy: by === "Customer" ? "customer" : "cafeteria" };
+  order.settlement = { ...q, stage: q.stage, riderPaid: 0, cancelledBy: order.cancelledBy };
   order.cancelQuote = undefined;
   if (order.paymentStatus !== "paid") return;
   const refund = q.customerRefund;

@@ -88,6 +88,46 @@ export function shortName(name: string): string {
   return known[name] ?? name;
 }
 
+/** Metres between two points (small distances on campus: an equirectangular approximation is enough). */
+export function metresBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const k = Math.PI / 180;
+  const x = (b.lng - a.lng) * k * Math.cos(((a.lat + b.lat) / 2) * k);
+  const y = (b.lat - a.lat) * k;
+  return Math.sqrt(x * x + y * y) * 6_371_000;
+}
+
+const norm = (s?: string | null) => shortName(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export type PinPlace = { lat: number; lng: number; name?: string | null; vendorId?: string | null };
+
+/**
+ * One place, one thing on the map. A place that already has a pin (the pickup canteen, the
+ * drop-off) shows only the pin with its name, not a second name label on top; and when two
+ * labels name the same place, only the more important one stays. Returns the label ids to leave out.
+ */
+export function duplicateLabels(labels: MapLabel[], pins: (PinPlace | null | undefined)[], focusVendorId?: string | null, nearM = 35): Set<string> {
+  const out = new Set<string>();
+  const placed = pins.filter((p): p is PinPlace => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  for (const l of labels) {
+    for (const p of placed) {
+      const sameVendor = !!p.vendorId && p.vendorId === l.vendorId;
+      const sameName = !!p.name && norm(p.name) === norm(l.name);
+      if (sameVendor || sameName || metresBetween(l, p) <= nearM) {
+        out.add(l.id);
+        break;
+      }
+    }
+  }
+  const seen = new Map<string, MapLabel>();
+  for (const l of [...labels].sort((a, b) => labelRank(a, focusVendorId) - labelRank(b, focusVendorId))) {
+    const k = norm(l.name);
+    const first = seen.get(k);
+    if (first && metresBetween(first, l) < 300) out.add(l.id);
+    else if (!first) seen.set(k, l);
+  }
+  return out;
+}
+
 export type Box = { x: number; y: number; w: number; h: number; /** whose dot this is (never blocks its own name) */ owner?: string };
 
 /**

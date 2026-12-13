@@ -17,7 +17,7 @@ import { RIDER_FEE_CATEGORY, RIDER_FEES, rateProblem, riderFeeQuote, type RateTa
 import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, apiFetchBlob, currentSession, isLive } from "./client";
 import { hourBuckets, rangeStart, type StatsRange } from "./cafeteria";
-import { releaseOrder } from "./orders";
+import { cancelNote, releaseOrder } from "./orders";
 
 export type { SystemLog };
 
@@ -425,6 +425,10 @@ export async function adminCancelOrder(id: string, reason: string, fault: "custo
       if (!reason.trim()) throw new ApiError(400, "Give a reason for cancelling the order.");
       if (["delivered", "cancelled"].includes(order.status)) throw new ApiError(409, "Only active orders can be cancelled.");
       releaseOrder(db, order, reason.trim(), "J Eats support", fault);
+      if (order.customerId) {
+        notify(db, { userId: order.customerId }, `Order ${id} cancelled`,
+               `J Eats support cancelled it: ${reason.trim()}. ${cancelNote(order)}`, `/customer/track?id=${id}`);
+      }
       logEvent(db, "warn", `Admin cancelled ${id}: ${reason.trim()}`);
       return { ...order };
     });

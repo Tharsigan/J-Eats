@@ -133,6 +133,8 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
 
         <main id="main" className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-6 lg:py-8">
           {children}
+          {/* Inside main, so the bars stop at the end of the page instead of leaving a blank gap below it. */}
+          {role === "customer" && <BottomDock aboveTabBar />}
         </main>
 
         {/* Phone tab bar */}
@@ -185,7 +187,6 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
             <SheetFooter note={statusNote} onSignOut={() => void signOut()} />
           </Sheet>
         )}
-        {role === "customer" && <BottomDock aboveTabBar />}
         {mounted && <NotificationPopups />}
         {mounted && <JoeLauncher />}
       </div>
