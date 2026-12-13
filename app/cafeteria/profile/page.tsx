@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfilePhotoField } from "@/components/layout/ProfilePhotoField";
 import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
@@ -131,10 +132,13 @@ export default function CafeteriaProfilePage() {
         </Card>
         <Card className="space-y-3">
           <p className="font-semibold">Operator account</p>
-          <p className="text-sm text-muted">
-            {mounted ? user?.email : ""}
-            {mounted && user?.campusId ? ` · username ${user.campusId}` : ""}
-          </p>
+          <ProfilePhotoField fallback="C" className="rounded-xl bg-surface-2 p-4">
+            <p className="truncate font-display text-lg font-bold">{mounted ? user?.name : ""}</p>
+            <p className="truncate text-sm text-muted">
+              {mounted ? user?.email : ""}
+              {mounted && user?.campusId ? ` · username ${user.campusId}` : ""}
+            </p>
+          </ProfilePhotoField>
           <form
             className="space-y-3"
             onSubmit={(e) => {

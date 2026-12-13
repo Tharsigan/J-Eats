@@ -35,6 +35,7 @@ def user_json(row: dict) -> dict:
             "vendorId": row.get("vendor_id"),
             "status": row.get("status"),
             "phone": row.get("phone"),
+            "avatarUrl": row.get("avatar_url"),
             "createdAt": iso(row.get("created_at")),
         }
     )

@@ -38,6 +38,7 @@ python migrate.py            # apply pending migrations
 | `022_delivery_tracking.sql` | Adds the drop-off columns to `orders` and `route_distance_m` to `courier_jobs` (columns only, no rows written), and creates `tracking_sessions` and `tracking_points`. |
 | `023_rider_contact.sql` | Adds `phone_verified_at` and `vehicle_mode` to `users`, `require_rider_phone`, `job_open_status`, `no_rider_alert_minutes` and `tracking_consent_version` to `platform_settings`, and `no_rider_alerted_at` to `courier_jobs`. |
 | `024_order_messages.sql` | Creates `order_messages` and `order_message_reads` (customer-rider chat). Only creates tables. |
+| `025_user_avatars.sql` | Adds `users.avatar_url` (profile pictures for every role; NULL shows initials). Only adds a column. |
 
 Naming: `NNN_short_description.sql` (three digits, lowercase, underscores), next
 free number. Never edit or delete a file once it has been applied; add a new one.

@@ -5,6 +5,7 @@ import { CampusBanner } from "./CampusBanner";
 import { JoeLauncher } from "@/components/assistant/JoeLauncher";
 import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { Avatar, initialsOf } from "@/components/ui/Avatar";
 import { logoutRemote } from "@/lib/api/auth";
 import { anyLive } from "@/lib/api/client";
 import { NAV, WORKSPACE_META, type NavItem } from "@/lib/nav";
@@ -63,13 +64,8 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
 
   const currentLabel = items.find((i) => isActive(i.href))?.label;
   const name = mounted && user ? user.name : "";
-  const initials =
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((p) => p[0]?.toUpperCase())
-      .join("") || meta.crumb[0];
+  const initials = initialsOf(name, meta.crumb[0]);
+  const avatarUrl = mounted ? user?.avatarUrl : undefined;
 
   const actions = (
     <div className="flex items-center gap-1.5 sm:gap-2">
@@ -91,9 +87,10 @@ export function WorkspaceShell({ role, children }: { role: Role; children: React
       {mounted && <NotificationBell />}
       <AccountMenu
         initials={initials}
+        avatarUrl={avatarUrl}
         name={name}
         account={meta.account}
-        profileHref={role === "customer" || role === "courier" || role === "cafeteria" ? `/${role}/profile` : undefined}
+        profileHref={`/${role}/profile`}
         onSignOut={() => void signOut()}
       />
     </div>
@@ -429,12 +426,14 @@ function SheetFooter({ note, onSignOut }: { note: string; onSignOut: () => void 
 
 function AccountMenu({
   initials,
+  avatarUrl,
   name,
   account,
   profileHref,
   onSignOut,
 }: {
   initials: string;
+  avatarUrl?: string;
   name: string;
   account: string;
   profileHref?: string;
@@ -466,9 +465,12 @@ function AccountMenu({
         aria-label={`Account: ${name ? `${name} · ` : ""}${account}`}
         className="flex h-9 items-center gap-2 rounded-full border border-border bg-surface pl-1 pr-1 transition-colors hover:border-border-strong sm:pr-3"
       >
-        <span className="grid h-7 w-7 place-items-center rounded-full bg-navy font-display text-[11px] font-bold text-on-navy dark:bg-blue-soft dark:text-blue">
-          {initials}
-        </span>
+        <Avatar
+          src={avatarUrl}
+          name={name}
+          fallback={initials}
+          className="h-7 w-7 text-[11px] dark:bg-blue-soft dark:text-blue"
+        />
         <span className="hidden max-w-[11rem] text-left leading-tight sm:block">
           <span className="block truncate text-xs font-semibold">{name || account}</span>
           {name && <span className="block truncate text-[10px] text-muted">{account}</span>}
@@ -476,9 +478,12 @@ function AccountMenu({
       </button>
       {open && (
         <div role="menu" className="rise-in absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-border bg-surface py-1 shadow-[var(--shadow-raised)]">
-          <div className="border-b border-border px-4 py-3">
-            <p className="truncate text-sm font-semibold">{name || account}</p>
-            <p className="truncate text-xs text-muted">{account}</p>
+          <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+            <Avatar src={avatarUrl} name={name} fallback={initials} className="h-10 w-10 text-sm dark:bg-blue-soft dark:text-blue" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{name || account}</p>
+              <p className="truncate text-xs text-muted">{account}</p>
+            </div>
           </div>
           {profileHref && (
             <Link role="menuitem" href={profileHref} onClick={() => setOpen(false)} className="block px-4 py-2 text-sm hover:bg-surface-2">

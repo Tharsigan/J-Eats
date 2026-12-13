@@ -4,6 +4,9 @@ POST  /api/auth/login      {role, identifier, password, customerSubRole?} -> {us
 POST  /api/auth/register   multipart form (see register()) -> {status: "pending"}
 GET   /api/auth/me         -> the signed-in user
 PATCH /api/auth/me         {name?, phone?} -> the updated user
+PUT   /api/auth/me/avatar  {image: "data:image/...;base64,..."} -> the updated user (any role)
+DELETE /api/auth/me/avatar -> the updated user, back to initials
+GET   /api/media/avatars/<file> -> a saved profile picture (public, random file name)
 POST  /api/auth/logout     -> {ok: true}   (signs this account out everywhere)
 
 Phase 1 (accounts and email):
@@ -20,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 import pymysql
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, jsonify, request, send_file
 
 import email_templates
 import mailer
@@ -187,6 +190,46 @@ def update_me():
         tx.execute("UPDATE users SET name = %s, phone = %s WHERE id = %s", (name, phone, user["id"]))
         updated = tx.query_one("SELECT * FROM users WHERE id = %s", (user["id"],))
     return jsonify(user_json(updated))
+
+
+@bp.put("/auth/me/avatar")
+@require_auth
+def set_avatar():
+    body = request.get_json(silent=True) or {}
+    user = current_user()
+    try:
+        url = uploads.save_avatar(body.get("image"))
+    except uploads.UploadError as exc:
+        return _error(400, str(exc))
+    with transaction() as tx:
+        tx.execute("UPDATE users SET avatar_url = %s WHERE id = %s", (url, user["id"]))
+        updated = tx.query_one("SELECT * FROM users WHERE id = %s", (user["id"],))
+    uploads.remove_avatar(user.get("avatar_url"))
+    return jsonify(user_json(updated))
+
+
+@bp.delete("/auth/me/avatar")
+@require_auth
+def delete_avatar():
+    user = current_user()
+    with transaction() as tx:
+        tx.execute("UPDATE users SET avatar_url = NULL WHERE id = %s", (user["id"],))
+        updated = tx.query_one("SELECT * FROM users WHERE id = %s", (user["id"],))
+    uploads.remove_avatar(user.get("avatar_url"))
+    return jsonify(user_json(updated))
+
+
+@bp.get("/media/avatars/<name>")
+def avatar_photo(name: str):
+    try:
+        path = uploads.avatar_path(name)
+    except uploads.UploadError:
+        return _error(404, "Photo not found.")
+    if not path.is_file():
+        return _error(404, "Photo not found.")
+    resp = send_file(path, mimetype=uploads.ALLOWED[name.rsplit(".", 1)[-1]][0], max_age=86400)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 
 @bp.post("/auth/logout")
