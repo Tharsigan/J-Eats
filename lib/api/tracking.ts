@@ -109,6 +109,12 @@ export type TrackingView = {
   pickedUpAt?: string | null;
   /** Browser demo only: the rider position is simulated (lib/demo/gpsSim.ts), never a real GPS fix. */
   simulated?: boolean;
+  /**
+   * The rider carries other orders too (backend/batching.py): how many stops come before this one.
+   * Never anything about the other customers. While the rider is at another customer's door first,
+   * riderPosition and route are null.
+   */
+  batch?: { stopsBefore: number; deliveriesBefore: number; nextIsYours: boolean; approximate: boolean; arriveAt: string | null } | null;
 };
 
 export type Fix = { lat: number; lng: number; accuracy: number; t: number; heading?: number | null; speed?: number | null };

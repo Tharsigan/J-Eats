@@ -352,6 +352,8 @@ export type CourierJob = {
   /** Browser demo only: when the rider accepted and collected the food (drives the simulated GPS). */
   acceptedAt?: string;
   pickedAt?: string;
+  /** Open jobs, for a rider who already holds deliveries: the same canteen, a nearby one, or elsewhere. */
+  batchHint?: "same_pickup" | "nearby_pickup" | "elsewhere";
 };
 
 export type InventoryRow = {

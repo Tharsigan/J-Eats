@@ -5,11 +5,13 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState, Panel, PillTabs } from "@/components/ui/Panel";
-import { ArrowRight, Bike, CalendarClock, CalendarRange, CircleX, Download, Receipt, ShoppingBag, Store } from "lucide-react";
+import { ArrowRight, Bike, CalendarClock, CalendarRange, CircleX, Download, Receipt, RotateCcw, ShoppingBag, Store } from "lucide-react";
 import { listSlots } from "@/lib/api/menu";
 import { ACTIVE_STATUSES, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
 import { COMPLAINT_TONE, ComplaintDialog } from "@/components/orders/ComplaintDialog";
+import { ReorderDialog } from "@/components/orders/ReorderDialog";
+import { canReorder } from "@/lib/api/reorder";
 import { listMyComplaints } from "@/lib/api/complaints";
 import { canCancel, cancelSummary } from "@/lib/cancel";
 import { cancelQuoteText } from "@/components/orders/MoneyNotes";
@@ -34,6 +36,7 @@ export default function OrdersPage() {
   const { data, loading, reload } = useApi(listMyOrders);
   const [cancelling, setCancelling] = useState<Order | null>(null);
   const [reporting, setReporting] = useState<Order | null>(null);
+  const [reordering, setReordering] = useState<Order | null>(null);
   const { data: complaints, reload: reloadComplaints } = useApi(listMyComplaints);
   const [cancelledMsg, setCancelledMsg] = useState("");
   const [filter, setFilter] = useState<Filter>("All orders");
@@ -158,6 +161,16 @@ export default function OrdersPage() {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 md:flex-col md:items-end md:gap-0.5">
                 <p className="num font-display text-base font-bold">{formatRs(o.total)}</p>
+                {canReorder(o) && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 rounded-full border border-brand/40 px-2.5 py-0.5 text-xs font-semibold text-brand hover:bg-brand-soft"
+                    onClick={() => setReordering(o)}
+                    aria-label={`Reorder ${o.id}`}
+                  >
+                    <RotateCcw aria-hidden className="h-3.5 w-3.5" /> Reorder
+                  </button>
+                )}
                 {o.status === "cancelled" ? (
                   <span className="text-xs text-muted">
                     {({ refunded: "Refunded", part_refunded: "50% refunded", refund_pending: "Refund pending", paid: "Not refunded" } as Record<string, string>)[
@@ -280,6 +293,7 @@ export default function OrdersPage() {
           {(cancelledMsg || message) && <p className="note-ok mt-3 rounded-xl px-3 py-2 text-sm">{cancelledMsg || message}</p>}
         </Panel>
       </div>
+      {reordering && <ReorderDialog order={reordering} onClose={() => setReordering(null)} />}
       {reporting && (
         <ComplaintDialog
           order={reporting}

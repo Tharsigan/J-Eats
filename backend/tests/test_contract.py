@@ -394,6 +394,19 @@ PROTECTED = [
     ("POST", "/api/orders/x/messages/read", {"customer", "courier"}),
     ("POST", "/api/orders/x/messages/1/report", {"customer", "courier"}),
     ("POST", "/api/live/ticket", None),
+    ("GET", "/api/orders/x/reorder", {"customer"}),
+    ("GET", "/api/courier/deliveries", {"courier"}),
+    ("GET", "/api/cafeteria/ads", {"cafeteria"}),
+    ("POST", "/api/cafeteria/ads", {"cafeteria"}),
+    ("POST", "/api/cafeteria/ads/x/withdraw", {"cafeteria"}),
+    ("GET", "/api/admin/ads", {"admin"}),
+    ("POST", "/api/admin/ads/x/approve", {"admin"}),
+    ("POST", "/api/admin/ads/x/reject", {"admin"}),
+    ("GET", "/api/cafeteria/featured", {"cafeteria"}),
+    ("PUT", "/api/cafeteria/featured", {"cafeteria"}),
+    ("PUT", "/api/cafeteria/featured/x/image", {"cafeteria"}),
+    ("DELETE", "/api/cafeteria/featured/x/image", {"cafeteria"}),
+    ("POST", "/api/orders/x/reorder", {"customer"}),
 ]
 
 
@@ -434,6 +447,8 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("GET", "/events"), ("GET", "/events/rules"),  # approved campus events only
         ("GET", "/events/<p>/image"),  # public once approved; otherwise the owner's or an admin's token is checked
         ("GET", "/promos"),  # cafeterias' live codes for the Home offers (no usage counts or limits)
+        ("GET", "/ads/live"), ("GET", "/media/ads/<p>"),  # approved Explore ads only; others need the owner's or an admin's token
+        ("GET", "/vendors/<p>/featured"), ("GET", "/media/featured/<p>"),  # a cafeteria's featured foods (public)
     }
     unlisted = _flask_paths(app) - covered - public
     assert not unlisted, f"routes missing from the role matrix: {sorted(unlisted)}"

@@ -5,19 +5,22 @@ import { X } from "lucide-react";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
-/** A centred dialog over a blurred backdrop. Escape or the backdrop closes it. */
+/** A centred dialog over a dimmed (by default also blurred) backdrop. Escape or the backdrop closes it. */
 export function Modal({
   title,
   onClose,
   children,
   wide = false,
   labelledBy,
+  blur = true,
 }: {
   title?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
   wide?: boolean;
   labelledBy?: string;
+  /** false keeps the page behind sharp (only dimmed), e.g. the reorder dialog. */
+  blur?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -32,7 +35,10 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#07101f]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className={cn(
+        "fixed inset-0 z-50 flex items-end justify-center bg-[#07101f]/55 p-0 sm:items-center sm:p-4",
+        blur && "backdrop-blur-[2px]",
+      )}
       onClick={onClose}
     >
       <div

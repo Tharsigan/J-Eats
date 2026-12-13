@@ -112,6 +112,8 @@ def test_cash_delivery_is_paid_at_the_counter_not_to_the_rider(client, rider, cu
 
 
 def test_one_active_job_at_a_time(client, rider, ready_order, customer_headers, sql):
+    # An admin may still limit riders to one delivery at a time (System Settings).
+    sql("UPDATE platform_settings SET max_active_jobs_per_rider = 1")
     sql("""INSERT INTO courier_jobs (id, order_id, pickup_from, drop_to, payout, status)
            VALUES ('job_x', 'JE-1042', 'Central Canteen', 'Hostel', 150, 'open')""")
     assert client.post(f"/api/courier/jobs/{ready_order['jobId']}/accept", headers=rider).status_code == 200

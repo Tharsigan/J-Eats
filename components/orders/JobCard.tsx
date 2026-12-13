@@ -45,6 +45,8 @@ export function JobCard({
             <Badge tone={ready ? "soft" : "info"} dot>
               Eligible · {timeAgo(job.createdAt)}
             </Badge>
+            {job.batchHint === "same_pickup" && <Badge tone="brand">Same counter as your deliveries</Badge>}
+            {job.batchHint === "nearby_pickup" && <Badge tone="soft">Near your pickup</Badge>}
             {offerLeft !== undefined && offerLeft > 0 && (
               <Badge tone="warn" dot>
                 Offered to you · {offerLeft}s left
@@ -78,14 +80,14 @@ export function JobCard({
           {job.items} item(s){job.customerName ? ` · for ${job.customerName}` : ""}
         </p>
         <div className="mt-auto flex flex-wrap gap-2 pt-4">
-          <Button className="flex-1" onClick={onAccept} disabled={busy || blocked} title={blocked ? "Finish your active delivery first" : ""}>
+          <Button className="flex-1" onClick={onAccept} disabled={busy || blocked} title={blocked ? "You're at your delivery limit" : ""}>
             {busy ? "Accepting…" : "Accept job"}
           </Button>
           <Button variant="outline" onClick={onDecline} disabled={busy}>
             Decline
           </Button>
         </div>
-        {blocked && <p className="mt-2 text-xs text-muted">Finish your active delivery before accepting another job.</p>}
+        {blocked && <p className="mt-2 text-xs text-muted">You&apos;re at your delivery limit. Finish a delivery before accepting another job.</p>}
       </div>
     </article>
   );

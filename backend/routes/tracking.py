@@ -306,6 +306,10 @@ def rider_locations(job_id: str):
             return error(404, "This delivery isn't yours right now.")
         s = tx.query_one("SELECT * FROM tracking_sessions WHERE order_id = %s AND status <> 'ended' FOR UPDATE", (order["id"],))
         result = tracking.ingest(tx, s, rider, fixes)
+        consent = s["consent_version"]
+    # Several deliveries at once: the same positions move every other delivery I hold, each in its own
+    # transaction, so a problem with one order never touches the others or this answer.
+    tracking.share_with_other_jobs(rider, job_id, fixes, consent)
     return jsonify(result)
 
 

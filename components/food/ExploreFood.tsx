@@ -4,6 +4,7 @@ import { CanteenStrip } from "./CanteenStrip";
 import { FoodCard } from "./FoodCard";
 import { GRID, GridSizeToggle, useGridCols } from "./GridSize";
 import { useQuickAdd } from "./useQuickAdd";
+import { ExploreAdsCarousel } from "@/components/promotions/Carousels";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { listMenu, listVendors } from "@/lib/api/menu";
@@ -216,6 +217,8 @@ export function ExploreFood({
           </dl>
         </div>
       </section>
+
+      <ExploreAdsCarousel canteenHref={(id) => `${exploreHref}/${encodeURIComponent(id)}`} />
 
       <CanteenStrip vendors={vendors} hrefBase={exploreHref} />
 

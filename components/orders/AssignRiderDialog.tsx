@@ -7,7 +7,7 @@ import { Bike } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 const WHY_NOT: Record<string, string> = {
-  busy: "already on a delivery",
+  busy: "at full delivery capacity",
   carrying_order: "carrying an order",
   declined: "passed on this job",
   no_phone: "no mobile number",
@@ -19,6 +19,7 @@ const WHY_NOT: Record<string, string> = {
   already_offered: "was offered it already",
   offered_now: "is being offered it now",
   too_far: "too far away",
+  batch_mismatch: "delivering elsewhere (doesn't fit their batch)",
 };
 
 /**

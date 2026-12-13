@@ -29,6 +29,14 @@ export function gpsBanner(v: TrackingView | undefined, order: Order): { text: st
   if (order.status === "delivered") return { text: "Delivered. Live tracking has ended.", tone: "ok" };
   if (order.status === "cancelled") return { text: "This order was cancelled.", tone: "muted" };
   const eta = v.etaMinutes ? ` · about ${v.etaMinutes} min` : "";
+  if (v.batch && !v.batch.nextIsYours && v.batch.deliveriesBefore > 0 && v.stage !== "at_dropoff") {
+    // Several orders on one trip: say how many stops come first, never where they are.
+    const n = v.batch.deliveriesBefore;
+    return {
+      text: `${v.rider?.name ?? "Your rider"} is finishing ${n} other deliver${n === 1 ? "y" : "ies"} before yours${eta}. Their position shows again when they head to you.`,
+      tone: "muted",
+    };
+  }
   switch (v.gpsState) {
     case "no_rider":
       return { text: "Looking for a rider. You'll see them here once one accepts.", tone: "muted" };

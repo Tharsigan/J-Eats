@@ -624,6 +624,7 @@ def view(q, order: dict, role: str, session: dict | None = None, job: dict | Non
         # Before pickup, the next leg (canteen -> customer) too, drawn faint: the whole trip at a glance.
         out["nextRoute"] = next_leg(t, (rider_row or {}).get("vehicle_mode")) if before_pickup else None
     if role == "customer":
+        _batch_for_customer(out, order, job, now)
         out["canCall"] = bool(job and job.get("courier_id") and job["status"] in ("accepted", "picked"))
         out["myLocationShare"] = {"until": _iso(s["cust_shared_until"]) if s and s.get("cust_shared_until") and s["cust_shared_until"] > now else None}
     if role == "rider":
@@ -650,3 +651,70 @@ def view(q, order: dict, role: str, session: dict | None = None, job: dict | Non
             out["etaMinutes"] = max(1, math.ceil(s["remaining_m"] / v / 60))  # to the counter, not the customer
         out["destinationName"] = (t["dropRow"] or {}).get("name")
     return out
+
+
+# ------------------------------------------------------------------ several deliveries at once
+def share_with_other_jobs(rider: dict, posted_job_id: str, fixes: list, consent_version) -> int:
+    """Feed the fixes the rider just sent for one delivery to their other live deliveries.
+
+    The rider agreed to location sharing (same notice version) for the delivery they are sharing
+    from, so their other live deliveries start sharing too. Each one runs in its own transaction:
+    a failure on one (ended meanwhile, cancelled, a bad state) is skipped and changes nothing else.
+    Returns how many other deliveries took the fixes."""
+    from db import query, transaction
+    others = query("""SELECT id FROM courier_jobs WHERE courier_id = %s AND status IN ('accepted', 'picked')
+                      AND id <> %s ORDER BY accepted_at, id""", (rider["id"], posted_job_id))
+    done = 0
+    for row in others:
+        try:
+            with transaction() as tx:
+                job = tx.query_one("SELECT * FROM courier_jobs WHERE id = %s FOR UPDATE", (row["id"],))
+                if not job or job["courier_id"] != rider["id"] or job["status"] not in ("accepted", "picked"):
+                    continue
+                order = tx.query_one("SELECT * FROM orders WHERE id = %s", (job["order_id"],))
+                s = tx.query_one("SELECT * FROM tracking_sessions WHERE order_id = %s AND status <> 'ended' FOR UPDATE",
+                                 (order["id"],))
+                if not s or s["courier_id"] != rider["id"]:
+                    stopped = tx.query_one(
+                        """SELECT 1 FROM tracking_sessions WHERE order_id = %s AND courier_id = %s
+                           AND end_reason = 'rider_stopped' AND assignment_no = %s""",
+                        (order["id"], rider["id"], assignment_no(tx.query_one, job["id"])))
+                    if stopped:
+                        continue  # the rider stopped sharing for this delivery: respect it
+                    s = start(tx, job, order, rider, consent_version)
+                if s["status"] != "active":
+                    continue  # the rider paused or stopped sharing for this one
+                ingest(tx, s, rider, fixes)
+                done += 1
+        except TrackingError:
+            continue
+    return done
+
+
+def _batch_for_customer(out: dict, order: dict, job: dict | None, now: datetime) -> None:
+    """The rider holds other deliveries too: say how many stops come first and when they should reach
+    this customer. While the rider's next stop is another customer's door, the rider's position and
+    route are hidden, so nobody can work out where another customer is."""
+    out["batch"] = None
+    if not job or not job.get("courier_id") or job["status"] not in ("accepted", "picked"):
+        return
+    try:
+        import batching
+        from db import query
+        b = batching.customer_batch_view(query, order["id"], job["courier_id"], now.replace(microsecond=0))
+    except Exception:  # noqa: BLE001 - the batch line is extra; never break the customer's tracking
+        b = None
+    if not b:
+        return
+    out["batch"] = {"stopsBefore": b["stopsBefore"], "deliveriesBefore": b["deliveriesBefore"],
+                    "nextIsYours": b["nextIsYours"], "approximate": True,
+                    "arriveAt": _iso(b["arriveAt"]) if b.get("arriveAt") else None}
+    if b["busyElsewhere"]:
+        out["riderPosition"] = None
+        out["route"] = None
+        out["routeAvailable"] = False
+        out["lastSeenNear"] = None
+    arrive = b.get("arriveAt")
+    if arrive and arrive > now and not (b["nextIsYours"] and out.get("etaAt")):
+        out["etaAt"] = _iso(arrive)
+        out["etaMinutes"] = max(1, math.ceil((arrive - now.replace(tzinfo=None)).total_seconds() / 60))

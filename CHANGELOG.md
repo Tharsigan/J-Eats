@@ -10,6 +10,25 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (reorder, multi-delivery riders, cafeteria promotions, 13 Dec 2026)
+- **Reorder (customers).** Delivered and cancelled orders in My Orders have a Reorder button. It opens the
+  original items at today's names, photos and prices (unavailable or discontinued ones are marked), lets the
+  customer change amounts, remove items and add more from the same canteen, then puts them in the normal cart.
+  Nothing is ordered until the customer checks out. The server checks ownership, availability, stock, limits
+  and prices (`GET/POST /api/orders/<id>/reorder`).
+- **Riders carry up to 10 deliveries** (`max_active_jobs_per_rider`, now 10 by default, capped at 10).
+  Accepting is locked per rider so two accepts can't pass the limit. Automatic offers only add an order to a
+  rider whose current orders fit with it (same or nearby counter, ready around the same time, small detour);
+  riders already carrying collected food get no new offers. The rider dashboard shows N/10, the deliveries
+  grouped by pickup, ETAs and a recommended stop order (`GET /api/courier/deliveries`). Every order keeps its
+  own pickup, handover code, status and money; with several bags from one counter the rider enters each
+  order's counter number. Customers see only how many stops come before theirs, never other customers.
+- **Explore Foods ads (cafeterias, admin approval).** A cafeteria asks for a 24-hour 16:9 banner at least
+  24 hours ahead, one request a day. Admins approve or reject it on the new Admin › Explore Ads page; approved
+  ads show in a carousel on Explore Food and disappear by themselves after 24 hours.
+- **Featured foods (cafeterias).** Up to 3 of a cafeteria's own foods at the top of its canteen page, with an
+  optional 4:3 photo, no approval. A food that becomes unavailable or sells out is hidden until it's back.
+
 ### Changed (pre-order timing and pay-at-the-cafeteria delivery, 13 Dec 2026)
 - **Ordering lead:** pre-orders and Cash on Delivery (food paid at the cafeteria counter) must be placed at
   least 60 minutes before their slot (12:00 slot: order by 11:00); other orders keep 30 minutes. Past dates,

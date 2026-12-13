@@ -9,22 +9,50 @@ import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState, Panel } from "@/components/ui/Panel";
-import { ArrowRight, Check, KeyRound, Map as MapIcon, MapPin, Navigation, Radio, Store, TriangleAlert } from "lucide-react";
-import { PROBLEM_REASONS, completeJob, getActiveJob, pickUpJob, reportDeliveryProblem } from "@/lib/api/courier";
+import { ArrowRight, Check, KeyRound, Layers, Map as MapIcon, MapPin, Navigation, Radio, Route as RouteIcon, Store, TriangleAlert } from "lucide-react";
+import { PROBLEM_REASONS, completeJob, getDeliveries, pickUpJob, reportDeliveryProblem } from "@/lib/api/courier";
+import { ActiveDeliveries, RoutePlan, clockTime, deliveryStage } from "@/components/courier/ActiveDeliveries";
 import type { CourierJob, DeliveryProblemReason } from "@/lib/types";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { formatRs } from "@/lib/utils";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 export default function NavigatePage() {
-  const router = useRouter();
-  const { data: job, loading, reload } = useApi(getActiveJob);
-  const { busy, error, run } = useAction();
-  const [code, setCode] = useState("");
+  return (
+    <Suspense fallback={<Card className="text-sm text-muted">Loading active delivery…</Card>}>
+      <NavigateView />
+    </Suspense>
+  );
+}
 
-  if (loading && job === undefined) return <Card className="text-sm text-muted">Loading active delivery…</Card>;
+function NavigateView() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { data, loading, error: loadError, reload } = useApi(getDeliveries);
+  const wanted = params.get("job");
+  const job = data ? (data.deliveries.find((d) => d.id === wanted) ?? data.deliveries[0] ?? null) : undefined;
+  const { busy, error, message, run } = useAction();
+  const [code, setCode] = useState("");
+  const [token, setToken] = useState("");
+  const [shownJob, setShownJob] = useState<string | undefined>(undefined);
+  if (job && job.id !== shownJob) {
+    // Another delivery picked: its own code and counter number start empty.
+    setShownJob(job.id);
+    setCode("");
+    setToken("");
+  }
+
+  if (loading && data === undefined) return <Card className="text-sm text-muted">Loading active delivery…</Card>;
+  if (loadError && data === undefined) {
+    return (
+      <Card className="note-danger text-sm">
+        {loadError}{" "}
+        <button type="button" className="font-semibold underline" onClick={() => void reload()}>Try again</button>
+      </Card>
+    );
+  }
 
   if (!job) {
     return (
@@ -51,22 +79,40 @@ export default function NavigatePage() {
   const picked = job.status === "picked";
   const order = job.order;
 
+  const many = (data?.deliveries.length ?? 0) > 1;
+
   async function deliver() {
-    const done = await run("deliver", () => completeJob(job!.id, code));
-    if (done) router.push("/courier/earnings?delivered=1");
+    const done = await run("deliver", () => completeJob(job!.id, code), `${job!.orderId ?? job!.id} delivered.`);
+    if (!done) return;
+    // Only this order is finished; the others in the batch carry on.
+    if (many) {
+      router.replace("/courier/navigate");
+      void reload();
+    } else router.push("/courier/earnings?delivered=1");
   }
 
   return (
     <div className="space-y-6">
       <PageIntro
         crumb="Rider / Active Delivery"
-        title={`${job.orderId ?? job.id} is in your hands.`}
+        title={many ? `${data!.deliveries.length} deliveries in your hands.` : `${job.orderId ?? job.id} is in your hands.`}
         subtitle={
           trackingAvailable()
             ? "Share your live location so the customer can follow you, and chat with them here."
             : "Your pickup and drop-off on the campus map, and the steps to finish this delivery."
         }
       />
+      {many && data && (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <Panel title="Recommended route" description="Pickups first, ready food first, urgent drop-offs first" icon={RouteIcon}>
+            <RoutePlan data={data} selected={job.id} />
+          </Panel>
+          <Panel title="Your deliveries" description="Tap one to open it. Each order is collected and handed over on its own." icon={Layers}>
+            <ActiveDeliveries data={data} />
+          </Panel>
+        </div>
+      )}
+      {message && <p className="note-ok rounded-xl px-3 py-2 text-sm">{message}</p>}
       <section className="panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-[color-mix(in_srgb,var(--surface-2)_45%,transparent)] px-5 py-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
@@ -74,7 +120,9 @@ export default function NavigatePage() {
             <ArrowRight aria-hidden className="h-3.5 w-3.5 text-subtle" />
             <span className="inline-flex items-center gap-1.5"><MapPin aria-hidden className="h-4 w-4 text-blue" />{job.to}</span>
           </div>
-          <Badge tone={picked ? "info" : "soft"} dot>{picked ? "Out for Delivery" : "Head to the counter"}</Badge>
+          <Badge tone={picked ? "info" : "soft"} dot>
+            {many ? `${job.orderId} · ${deliveryStage(job).label}` : picked ? "Out for Delivery" : "Head to the counter"}
+          </Badge>
         </div>
         <div className="p-5">
         {order && (
@@ -85,6 +133,14 @@ export default function NavigatePage() {
           </p>
         )}
         {order?.notes && <p className="mt-1 text-sm font-semibold">Note: {order.notes}</p>}
+        {(job.pickupEta || job.dropoffEta) && (
+          <p className="mt-1 text-xs text-muted">
+            {!picked && job.pickupEta ? `At the counter ~${clockTime(job.pickupEta)}` : ""}
+            {!picked && job.readyAt ? ` · food ready ~${clockTime(job.readyAt)}` : ""}
+            {job.dropoffEta ? `${!picked ? " · " : ""}drop-off ~${clockTime(job.dropoffEta)}` : ""}
+            {job.dueAt ? ` · due ${clockTime(job.dueAt)}` : ""}
+          </p>
+        )}
         <ol className="mt-5 grid gap-3 text-sm md:grid-cols-3">
           {[
             { done: picked, now: !picked, text: <>Collect {job.orderId} from the {job.from} counter.</> },
@@ -106,13 +162,34 @@ export default function NavigatePage() {
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">
           {!picked ? (
-            <Button
-              onClick={() => void run("pick", () => pickUpJob(job.id))}
-              disabled={busy === "pick" || order?.status !== "ready"}
-              title={order?.status !== "ready" ? "Wait for the kitchen to mark it ready" : ""}
-            >
-              {busy === "pick" ? "Updating…" : order?.status === "ready" ? "Picked up from counter" : "Waiting for kitchen…"}
-            </Button>
+            <>
+              {job.pickupCheck && (
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="inline-flex items-center gap-1.5 font-semibold"><Store aria-hidden className="h-4 w-4 text-brand" />Counter no. on the bag</span>
+                  <input
+                    className="field w-24 text-center font-display text-lg font-bold"
+                    inputMode="numeric"
+                    maxLength={5}
+                    placeholder="#"
+                    aria-describedby="pickup-check-note"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value.replace(/[^\d#]/g, "").slice(0, 5))}
+                  />
+                </label>
+              )}
+              <Button
+                onClick={() => void run("pick", () => pickUpJob(job.id, token || undefined), `${job.orderId} collected.`).then((r) => r && reload())}
+                disabled={busy === "pick" || order?.status !== "ready" || (job.pickupCheck && !token)}
+                title={order?.status !== "ready" ? "Wait for the kitchen to mark it ready" : ""}
+              >
+                {busy === "pick" ? "Updating…" : order?.status === "ready" ? `Picked up ${many ? job.orderId : "from counter"}` : "Waiting for kitchen…"}
+              </Button>
+              {job.pickupCheck && (
+                <p id="pickup-check-note" className="w-full text-xs text-muted">
+                  You&apos;re collecting several orders at this counter. Type the number printed on this order&apos;s bag so each bag goes to the right customer.
+                </p>
+              )}
+            </>
           ) : (
             <>
               <label className="flex items-center gap-2 text-sm">

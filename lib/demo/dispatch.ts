@@ -1,7 +1,7 @@
 /**
  * Browser demo only: automatic rider assignment, the same rules as backend/dispatch.py on the demo's
  * own data. A new delivery job is offered to the nearest eligible rider (approved, online, not on a
- * delivery, not already offered or declined, no other live offer, within the radius) for
+ * delivery at capacity, holding only food from the same or a nearby canteen, not already offered or declined, no other live offer, within the radius) for
  * `offerSeconds`; a decline, an expiry or going offline passes it on; after `maxOffers` offers, or
  * with nobody eligible, it goes to the open board. Riders' positions are the simulated ones
  * (lib/demo/gpsSim.ts): where each demo rider waits on campus.
@@ -12,6 +12,7 @@ import { notify } from "../mock-db/events";
 import type { CourierJob } from "../types";
 import { formatRs } from "../utils";
 import { demoGeoNow, riderHome, routeBetween, vendorPlace } from "./geo";
+import { capacityOf, demoFits } from "./batching";
 
 export const DEMO_DISPATCH = { enabled: true, offerSeconds: 60, maxOffers: 3, radiusM: 3000, presenceFreshSeconds: 120 };
 const ACTIVE: CourierJob["status"][] = ["accepted", "picked"];
@@ -44,7 +45,9 @@ export function demoCandidates(db: MockDb, job: CourierJob, geo: CampusGeo | nul
     const route = home && pickup && geo ? routeBetween(geo, home, pickup) : null;
     let reason: string | null = null;
     if (!online) reason = "offline";
-    else if (activeJobs > 0) reason = "busy";
+    else if (activeJobs >= capacityOf(db.settings.maxActiveJobsPerRider)) reason = "busy";
+    else if (db.jobs.some((j) => j.courierId === r.id && j.status === "picked")) reason = "carrying_order";
+    else if (activeJobs > 0 && !demoFits(db, r.id, order?.vendorId)) reason = "batch_mismatch";
     else if ((job.declinedBy ?? []).includes(r.id)) reason = "declined";
     else if (!pickup) reason = "no_pickup_point";
     else if (!home) reason = "no_location";

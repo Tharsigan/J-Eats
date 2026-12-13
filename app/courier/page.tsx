@@ -9,7 +9,8 @@ import { isLive } from "@/lib/api/client";
 import { jobDistanceText } from "@/lib/api/tracking";
 import { RiderPhoneCard } from "@/components/tracking/RiderPhoneCard";
 import { RiderLocationNote } from "@/components/courier/RiderLocationNote";
-import { acceptJob, declineJob, getOnline, getRiderStats, listJobs, setOnline } from "@/lib/api/courier";
+import { acceptJob, declineJob, getDeliveries, getOnline, getRiderStats, listJobs, setOnline } from "@/lib/api/courier";
+import { ActiveDeliveries } from "@/components/courier/ActiveDeliveries";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
 import { formatRs, formatWhen } from "@/lib/utils";
@@ -30,6 +31,7 @@ export default function CourierHome() {
   const { data: jobs } = useApi(listJobs);
   const { data: online } = useApi(getOnline);
   const { data: stats } = useApi(getRiderStats);
+  const { data: deliveries } = useApi(getDeliveries);
   const { data: vendors } = useApi(listVendors, [], 60_000);
   const mapPlaces = useMemo(
     () => CAMPUS_PLACES.filter((p) => p.category !== "canteen" || !vendors || vendors.some((v) => v.id === p.vendorId)),
@@ -40,7 +42,10 @@ export default function CourierHome() {
   const first = mounted ? (user?.name?.split(" ")[0] ?? "rider") : "";
 
   const open = (jobs ?? []).filter((j) => j.status === "open");
-  const active = (jobs ?? []).find((j) => j.courierId === user?.id && (j.status === "accepted" || j.status === "picked"));
+  const mineActive = (jobs ?? []).filter((j) => j.courierId === user?.id && (j.status === "accepted" || j.status === "picked"));
+  const active = mineActive[0];
+  const capacity = deliveries?.capacity ?? 1;
+  const full = mineActive.length >= capacity;
 
   async function take(id: string) {
     const job = await run(id, () => acceptJob(id), (j) => `Job accepted · head to ${j?.from ?? "pickup"}.`);
@@ -76,9 +81,13 @@ export default function CourierHome() {
         stats={[
           { label: "Today's earnings", value: formatRs(stats?.today ?? 0), hint: `${stats?.todayCount ?? 0} completed deliveries today`, icon: Wallet },
           {
-            label: "Active delivery",
-            value: active ? "1" : "0",
-            hint: active ? `${active.orderId} · ${formatRs(active.payout)} on completion` : "Accept a job to start",
+            label: "Active deliveries",
+            value: `${mineActive.length}/${capacity}`,
+            hint: mineActive.length
+              ? full
+                ? "Full: finish a delivery to take another"
+                : `${capacity - mineActive.length} more can be added`
+              : "Accept a job to start",
             icon: Navigation,
           },
           { label: "This week", value: formatRs(stats?.week ?? 0), hint: `${stats?.weekCount ?? 0} completed deliveries`, icon: CalendarDays },
@@ -101,8 +110,8 @@ export default function CourierHome() {
               </h2>
               <p className="mt-0.5 text-sm text-muted">
                 {isLive("courier")
-                  ? "Jobs open while the kitchen prepares a delivery order, so you can head over before it's ready. One active delivery at a time."
-                  : "Jobs open when a kitchen marks a delivery order ready. One active delivery at a time."}
+                  ? `Jobs open while the kitchen prepares a delivery order, so you can head over before it's ready. ${capacity > 1 ? `Hold up to ${capacity} deliveries at once; orders from the same counter go well together.` : "One active delivery at a time."}`
+                  : `Jobs open when a kitchen marks a delivery order ready. ${capacity > 1 ? `Hold up to ${capacity} deliveries at once.` : "One active delivery at a time."}`}
                 {trackingAvailable() ? " Share your live location from the active delivery so the customer can follow you." : ""}
               </p>
             </div>
@@ -131,7 +140,7 @@ export default function CourierHome() {
                   key={j.id}
                   job={j}
                   busy={busy === j.id}
-                  blocked={Boolean(active)}
+                  blocked={full}
                   onAccept={() => void take(j.id)}
                   onDecline={() => void run(`d${j.id}`, () => declineJob(j.id), "Job declined. It stays available for other riders.")}
                 />
@@ -140,8 +149,18 @@ export default function CourierHome() {
         </section>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <Panel title={`Active delivery${active ? ` · ${active.orderId}` : ""}`} icon={Navigation}>
-            {active ? (
+          <Panel
+            title={mineActive.length > 1 ? `Active deliveries · ${mineActive.length}/${capacity}` : `Active delivery${active ? ` · ${active.orderId}` : ""}`}
+            icon={Navigation}
+          >
+            {mineActive.length > 1 && deliveries ? (
+              <>
+                <ActiveDeliveries data={deliveries} compact />
+                <Link href="/courier/navigate" className={buttonClass({ className: "mt-4 w-full" })}>
+                  Open route and deliveries <ArrowRight aria-hidden className="h-4 w-4" />
+                </Link>
+              </>
+            ) : active ? (
               <>
                 <Badge tone="soft" dot>
                   {active.status === "picked" ? "Out for Delivery" : "Head to the counter"}

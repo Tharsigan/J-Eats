@@ -307,3 +307,69 @@ def remove_avatar(url: str | None) -> None:
         avatar_path(url.rsplit("/", 1)[-1]).unlink(missing_ok=True)
     except (OSError, UploadError):
         pass
+
+
+# ---------------------------------------------------------------- cafeteria promotions (routes/promotions.py)
+# Explore Foods ads: 16:9 (1200 x 675 recommended). Featured foods: 4:3 (800 x 600 recommended).
+# JPG, PNG or WebP by content (matching the file name), at most 5 MB, the ratio within 1%.
+PROMO_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+PROMO_SPECS = {
+    "ads": {"ratio": (16, 9), "recommended": (1200, 675), "minimum": (640, 360)},
+    "featured": {"ratio": (4, 3), "recommended": (800, 600), "minimum": (400, 300)},
+}
+PROMO_NAME = re.compile(r"^(ads|featured)/[0-9a-f]{32}\.(png|jpg|webp)$")
+
+
+def read_promo_image(file: FileStorage | None, kind: str) -> tuple[bytes, str] | None:
+    """Check an uploaded ad (kind 'ads') or featured-food (kind 'featured') image. None when none was sent."""
+    spec = PROMO_SPECS[kind]
+    if file is None or not file.filename:
+        return None
+    data = file.read(PROMO_IMAGE_MAX_BYTES + 1)
+    if not data:
+        return None
+    if len(data) > PROMO_IMAGE_MAX_BYTES:
+        raise UploadError("The image must be 5 MB or smaller.")
+    claimed = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+    claimed = EXT_ALIASES.get(claimed, claimed)
+    actual = _detect(data)
+    if actual not in ("jpg", "png", "webp") or claimed != actual:
+        raise UploadError("The image must be a JPG, JPEG, PNG or WebP file.")
+    size = image_size(data)
+    if not size or not all(size):
+        raise UploadError("That image could not be read. Try another file.")
+    w, h = size
+    (rw, rh), (mw, mh), (bw, bh) = spec["ratio"], spec["minimum"], spec["recommended"]
+    if w < mw or h < mh:
+        raise UploadError(f"The image is too small. Use at least {mw} x {mh} pixels ({bw} x {bh} recommended).")
+    want = rw / rh
+    if abs(w / h - want) / want > EVENT_RATIO_TOLERANCE:
+        raise UploadError(f"The image must be {rw}:{rh} (e.g. {bw} x {bh}). This one is {w} x {h}.")
+    return data, actual
+
+
+def save_promo_image(kind: str, data: bytes, ext: str) -> str:
+    folder = _root() / kind
+    folder.mkdir(parents=True, exist_ok=True)
+    rel = f"{kind}/{uuid.uuid4().hex}.{ext}"
+    with open(_root() / rel, "xb") as fh:
+        fh.write(data)
+    return rel
+
+
+def promo_image_path(rel: str) -> Path:
+    if not PROMO_NAME.match(rel or ""):
+        raise UploadError("Unknown image.")
+    path = (_root() / rel).resolve()
+    if _root() not in path.parents:
+        raise UploadError("Unknown image.")
+    return path
+
+
+def remove_promo_image(rel: str | None) -> None:
+    if not rel:
+        return
+    try:
+        promo_image_path(rel).unlink(missing_ok=True)
+    except (OSError, UploadError):
+        pass

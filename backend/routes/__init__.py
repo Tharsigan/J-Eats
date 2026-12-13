@@ -27,6 +27,8 @@ from .locations import bp as locations_bp
 from .menu import bp as menu_bp
 from .notifications import bp as notifications_bp
 from .orders import bp as orders_bp
+from .reorder import bp as reorder_bp
+from .promotions import bp as promotions_bp
 from .wallet import bp as wallet_bp
 
 
@@ -54,3 +56,5 @@ def register_routes(app: Flask) -> None:
     app.register_blueprint(live_bp, url_prefix="/api")
     app.register_blueprint(dispatch_admin_bp, url_prefix="/api")
     app.register_blueprint(complaints_bp, url_prefix="/api")
+    app.register_blueprint(reorder_bp, url_prefix="/api")
+    app.register_blueprint(promotions_bp, url_prefix="/api")
