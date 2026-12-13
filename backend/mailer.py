@@ -75,17 +75,32 @@ def _message(cfg, row) -> EmailMessage:
     return msg
 
 
+def _tls_context() -> ssl.SSLContext:
+    """A TLS context that can verify the mail server's certificate.
+
+    Some Python installs (e.g. python.org's macOS builds before running
+    "Install Certificates.command") ship with no root certificates, so every
+    send would fail with CERTIFICATE_VERIFY_FAILED. Use certifi's bundle when
+    it is installed so sending works whichever Python runs the app.
+    """
+    try:
+        import certifi
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
+
+
 def send_smtp(cfg, msg: EmailMessage) -> None:
     security = cfg["SMTP_SECURITY"]
     host, port, timeout = cfg["SMTP_HOST"], cfg["SMTP_PORT"], cfg["SMTP_TIMEOUT"]
     try:
         if security == "ssl":
-            server = smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl.create_default_context())
+            server = smtplib.SMTP_SSL(host, port, timeout=timeout, context=_tls_context())
         else:
             server = smtplib.SMTP(host, port, timeout=timeout)
         with server:
             if security == "starttls":
-                server.starttls(context=ssl.create_default_context())
+                server.starttls(context=_tls_context())
             if cfg["SMTP_USER"]:
                 server.login(cfg["SMTP_USER"], cfg["SMTP_PASSWORD"])
             server.send_message(msg)
