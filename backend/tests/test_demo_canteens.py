@@ -253,7 +253,14 @@ def test_demo_rating_never_overwrites_a_real_rating(app, setup, sql):
     assert 4.1 <= got["m_sky_egg_bun"] <= 5.0
 
 
-def test_first_real_review_replaces_the_demo_rating(client, setup, customer_headers):
+def test_first_real_review_replaces_the_demo_rating(client, setup, customer_headers, sql):
+    # Reviews need a completed order with the meal: give the customer one.
+    sql("""INSERT INTO orders (id, customer_id, vendor_id, status, fulfillment, payment_method, payment_status, total,
+                               delivery_fee, discount, created_at)
+           SELECT 'JE-9001', 'u_cus', vendor_id, 'delivered', 'pickup', 'wallet', 'paid', price, 0, 0, UTC_TIMESTAMP()
+           FROM menu_items WHERE id = 'm_open_rolls'""")
+    sql("""INSERT INTO order_lines (order_id, item_id, qty, unit_price) SELECT 'JE-9001', id, 1, price
+           FROM menu_items WHERE id = 'm_open_rolls'""")
     res = client.post("/api/menu/m_open_rolls/reviews", json={"rating": 3, "body": "A bit cold today."}, headers=customer_headers)
     assert res.status_code == 201, res.get_json()
     item = client.get("/api/menu/m_open_rolls").get_json()

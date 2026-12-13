@@ -267,6 +267,7 @@ PROTECTED = [
     ("POST", "/api/admin/complaints/x/resolve", {"admin"}),
     ("POST", "/api/admin/complaints/x/reject", {"admin"}),
     ("GET", "/api/cafeteria/complaints", {"cafeteria"}),
+    ("DELETE", "/api/admin/reviews/x", {"admin"}),
     ("GET", "/api/courier/stats", {"courier"}),
     ("POST", "/api/courier/withdraw", {"courier"}),
     ("GET", "/api/courier/payouts", {"courier"}),

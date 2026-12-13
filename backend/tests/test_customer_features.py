@@ -200,10 +200,10 @@ def test_one_review_per_meal_per_order(client, customer_headers, sql):
     assert first.status_code == 201
     again = client.post("/api/menu/m_kottu/reviews", json={"rating": 1, "body": "Changed my mind", "orderId": oid}, headers=h)
     assert again.status_code == 409
-    # A review that names an order without that meal is kept, but not linked to the order.
+    # A meal the customer never received can't be reviewed (only completed orders are eligible).
     other = client.post("/api/menu/m_choco/reviews", json={"rating": 4, "body": "Nice", "orderId": oid}, headers=h)
-    assert other.status_code == 201
-    assert sql("SELECT order_id FROM reviews WHERE item_id='m_choco' AND user_id='u_cus'") == [{"order_id": None}]
+    assert other.status_code == 403
+    assert sql("SELECT COUNT(*) n FROM reviews WHERE item_id='m_choco' AND user_id='u_cus'")[0]["n"] == 0
     assert sql("SELECT COUNT(*) n FROM reviews WHERE order_id=%s", (oid,))[0]["n"] == 1
 
 
