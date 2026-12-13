@@ -9,6 +9,7 @@ import { CAMPUS_PLACES, canteenPhoto } from "@/lib/campus-map/places";
 import { formatRs } from "@/lib/utils";
 import entrance from "@/public/images/campus/entrance.jpg";
 import { listMenu, listVendors } from "@/lib/api/menu";
+import { listActivePromos } from "@/lib/api/finance";
 import { useApi } from "@/lib/hooks/useApi";
 import { useCartStore } from "@/lib/stores/cart";
 import { useNotifyStore } from "@/lib/stores/notifications";
@@ -35,6 +36,9 @@ export default function Home() {
   // the error is shown instead.
   const { data: liveMenu, error: menuError } = useApi(listMenu);
   const { data: liveVendors, error: vendorsError } = useApi(listVendors);
+  // Promo offers are optional: if they fail to load, the section just stays hidden.
+  const { data: livePromos } = useApi(listActivePromos);
+  const promos = livePromos ?? [];
   const loadError = menuError || vendorsError;
   const menu = liveMenu ?? [];
   const vendors = liveVendors ?? [];
@@ -302,28 +306,50 @@ export default function Home() {
           </ul>
         </section>
 
-        <section className="mt-16 grid gap-4 md:grid-cols-2">
-          <Card tone="muted" className="relative overflow-hidden p-6 sm:p-7">
-            <p className="eyebrow">Student-sized prices</p>
-            <h3 className="mt-2 text-xl font-bold sm:text-2xl">Your first bite is on us.</h3>
-            <p className="mt-2 text-sm text-muted">Take 20% off your first order up to Rs. 350.</p>
-            <Button variant="primary" className="mt-5" size="sm" onClick={() => savePromo("FIRSTBITE")}>
-              Use FIRSTBITE
-            </Button>
-          </Card>
-          <Card tone="navy" className="relative overflow-hidden p-6 sm:p-7">
-            <p className="eyebrow !text-[#8fe3a8]">For groups</p>
-            <h3 className="mt-2 text-xl font-bold text-white sm:text-2xl">Lunch crew? Sorted.</h3>
-            <p className="mt-2 text-sm text-white/70">Free delivery on orders over Rs. 1,500.</p>
-            <button
-              type="button"
-              className="mt-5 inline-flex h-9 items-center rounded-lg bg-white px-3.5 text-[13px] font-semibold text-[#0d1f45] transition-colors hover:bg-white/90"
-              onClick={() => savePromo("CAMPUSCREW")}
-            >
-              Use CAMPUSCREW
-            </button>
-          </Card>
-        </section>
+        {/* Offers: only codes a cafeteria created and pays for (J Eats runs none). No codes, no section. */}
+        {promos.length > 0 && (
+          <section className="mt-16" aria-labelledby="offers">
+            <SectionHeader title={<span id="offers">Offers from campus cafeterias</span>} />
+            <ul className="mt-6 grid gap-4 md:grid-cols-2">
+              {promos.slice(0, 4).map((p, i) => {
+                const navy = i % 2 === 1;
+                const amount = p.kind === "percent" ? `${p.value}% off` : `${formatRs(p.value)} off`;
+                const terms = [
+                  p.maxDiscount ? `up to ${formatRs(p.maxDiscount)}` : "",
+                  p.minSubtotal > 0 ? `on ${formatRs(p.minSubtotal)} or more` : "",
+                  p.firstOrderOnly ? "first order only" : "",
+                ].filter(Boolean);
+                return (
+                  <li key={p.code}>
+                    <Card tone={navy ? "navy" : "muted"} className="relative h-full overflow-hidden p-6 sm:p-7">
+                      <p className={navy ? "eyebrow !text-[#8fe3a8]" : "eyebrow"}>{p.vendorName}</p>
+                      <h3 className={navy ? "mt-2 text-xl font-bold text-white sm:text-2xl" : "mt-2 text-xl font-bold sm:text-2xl"}>
+                        {amount} {p.vendorName} food
+                      </h3>
+                      <p className={navy ? "mt-2 text-sm text-white/70" : "mt-2 text-sm text-muted"}>
+                        {p.description}
+                        {terms.length ? ` · ${terms.join(", ")}` : ""}
+                      </p>
+                      {navy ? (
+                        <button
+                          type="button"
+                          className="mt-5 inline-flex h-9 items-center rounded-lg bg-white px-3.5 text-[13px] font-semibold text-[#0d1f45] transition-colors hover:bg-white/90"
+                          onClick={() => savePromo(p.code)}
+                        >
+                          Use {p.code}
+                        </button>
+                      ) : (
+                        <Button variant="primary" className="mt-5" size="sm" onClick={() => savePromo(p.code)}>
+                          Use {p.code}
+                        </Button>
+                      )}
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         <section className="mt-16" aria-labelledby="how">
           <SectionHeader title={<span id="how">From craving to campus in three steps.</span>} />

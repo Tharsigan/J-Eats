@@ -208,6 +208,19 @@ export async function updatePromo(code: string, patch: PromoInput): Promise<Prom
   return apiFetch(`/admin/promos/${encodeURIComponent(code)}`, { method: "PATCH", body: JSON.stringify(patch) });
 }
 
+// ---------------------------------------------------------------- customers
+/** A cafeteria's code that customers can use right now (GET /promos, public). */
+export type PublicPromo = Pick<Promo, "code" | "description" | "kind" | "value" | "maxDiscount" | "minSubtotal" | "firstOrderOnly" | "endsAt"> & {
+  vendorId: string;
+  vendorName: string;
+};
+
+/** Offers on the Home page: only codes a cafeteria created. The browser demo has none. */
+export async function listActivePromos(): Promise<PublicPromo[]> {
+  if (!isLive("orders")) return [];
+  return apiFetch("/promos");
+}
+
 // ---------------------------------------------------------------- cafeteria
 /** My cafeteria's promo codes: it pays for their discounts. */
 export async function listMyPromos(): Promise<Promo[]> {

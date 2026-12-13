@@ -13,6 +13,7 @@ GET   /api/admin/settlements?vendorId=           (+ date filters, ?limit=&offset
 GET   /api/admin/promos
 POST  /api/admin/promos                              refused (409): J Eats offers no promo codes
 PATCH /api/admin/promos/<code>                       {active?, description?, value?, ...}
+GET   /api/promos                                    public: cafeterias' codes customers can use right now
 GET   /api/cafeteria/promos                          my cafeteria's codes (it pays for their discounts)
 POST  /api/cafeteria/promos                          {code, description, kind: percent|fixed, value, ...}
 PATCH /api/cafeteria/promos/<code>                   {active?, description?, value?, ...}
@@ -642,6 +643,34 @@ def list_promos():
     rows = query("SELECT p.*, v.name AS vendor_name FROM promo_codes p LEFT JOIN vendors v ON v.id = p.vendor_id ORDER BY p.code")
     return jsonify([{**promo_json(r, uses.get(r["code"], 0)), **({"vendorName": r["vendor_name"]} if r["vendor_name"] else {})}
                     for r in rows])
+
+
+@bp.get("/promos")
+def public_promos():
+    """Cafeteria codes a customer can use right now, for the Home page offers.
+
+    Only codes a cafeteria created (vendor_id set), active, inside their dates and not
+    fully used. Old J Eats codes (no vendor) never show: they no longer work.
+    """
+    now = utcnow()
+    uses = _promo_uses()
+    rows = query(
+        """SELECT p.*, v.name AS vendor_name FROM promo_codes p JOIN vendors v ON v.id = p.vendor_id
+           WHERE p.active AND p.kind IN ('percent', 'fixed')
+             AND (p.starts_at IS NULL OR p.starts_at <= %s) AND (p.ends_at IS NULL OR p.ends_at > %s)
+           ORDER BY p.created_at DESC, p.code""",
+        (now, now),
+    )
+    out = []
+    for r in rows:
+        used = uses.get(r["code"], 0)
+        if r["max_uses"] is not None and used >= r["max_uses"]:
+            continue
+        j = promo_json(r)
+        for private in ("uses", "maxUses", "perUserLimit", "active"):
+            j.pop(private, None)
+        out.append({**j, "vendorName": r["vendor_name"]})
+    return jsonify(out)
 
 
 @bp.post("/admin/promos")

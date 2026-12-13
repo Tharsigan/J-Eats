@@ -611,3 +611,17 @@ def test_a_cash_order_writes_no_journal_until_delivery_and_reads_not_charged_onc
     o2 = place(client, customer_headers, payment="cash")["orders"][0]
     advance(client, caf, o2["id"], 4)
     assert [r["idempotency_key"] for r in sql("SELECT idempotency_key FROM journal_entries")] == [f"deliver:{o2['id']}"]
+
+
+def test_public_promos_list_only_live_cafeteria_codes(client, sql):
+    caf = headers(client, "cafeteria", "canteen@sjp.ac.lk")
+    # The old J Eats codes (FIRSTBITE, CAMPUSCREW) have no cafeteria, so the Home page shows nothing.
+    assert client.get("/api/promos").get_json() == []
+    assert client.post("/api/cafeteria/promos", json={"code": "EXAM50", "description": "Rs. 50 off during exams",
+                                                     "kind": "fixed", "value": 50, "maxUses": 5}, headers=caf).status_code == 201
+    assert client.post("/api/cafeteria/promos", json={"code": "OFF1", "description": "Paused", "kind": "fixed",
+                                                     "value": 10, "active": False}, headers=caf).status_code == 201
+    listed = client.get("/api/promos").get_json()
+    assert [p["code"] for p in listed] == ["EXAM50"]
+    assert listed[0]["vendorId"] == "v_cc" and listed[0]["vendorName"]
+    assert "uses" not in listed[0] and "maxUses" not in listed[0]
