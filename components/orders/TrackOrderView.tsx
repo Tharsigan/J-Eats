@@ -13,7 +13,7 @@ import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
 import { canCancel, cancelSummary } from "@/lib/cancel";
 import { CampusOrderMap } from "@/components/tracking/CampusOrderMap";
 import { CustomerLiveTracking } from "@/components/tracking/CustomerLiveTracking";
-import { trackingAvailable } from "@/lib/api/tracking";
+import { liveMapAvailable } from "@/lib/api/tracking";
 import { CounterPaymentNote, RefundNotes } from "@/components/orders/MoneyNotes";
 import { useApi } from "@/lib/hooks/useApi";
 import type { Order, OrderStatus } from "@/lib/types";
@@ -52,7 +52,7 @@ function eta(order: Order) {
     accepted: "Kitchen accepted · about 15 min",
     preparing: "Being prepared · about 10 min",
     ready: order.fulfillment === "pickup" ? "Ready at the counter — show your order number" : order.courierName ? `${order.courierName} is heading to the counter` : "Waiting for a rider to accept",
-    out_for_delivery: trackingAvailable() ? "On the way · the live map shows where your rider is" : "On the way · about 8 min walking",
+    out_for_delivery: liveMapAvailable() ? "On the way · the live map shows where your rider is" : "On the way · about 8 min walking",
     delivered: "Delivered. Enjoy your meal!",
     cancelled: cancelSummary(order),
   };
@@ -236,7 +236,7 @@ export function TrackOrderView() {
             />
           )}
         </Panel>
-        {order.fulfillment === "delivery" && trackingAvailable() ? (
+        {order.fulfillment === "delivery" && liveMapAvailable() ? (
           <Panel title="Live delivery" description={order.destination} icon={Radio}>
             <CustomerLiveTracking order={order} />
           </Panel>

@@ -27,6 +27,17 @@ proposal is documented. Those changes are listed under
   acceptance (expired offers count), refunds and what cafeterias are owed, complaints, live operations, and two
   new CSV downloads (summary vs previous period, riders).
 
+### Added (rider location and browser demo, 13 Dec 2026)
+- **Rider location status.** The rider dashboard says whether location is on (with accuracy), needs permission
+  (with a "Turn on location" button), is blocked (with how to allow it), has no GPS fix, wasn't used (outside
+  campus or too inaccurate) or is more than 2 minutes old (automatic offers paused). The open board always works.
+- **Browser demo: simulated GPS.** Automatic assignment, the live tracking map (customer, rider, canteen) and the
+  ETA bar now work in the browser demo. Riders walk the real campus paths at walking pace; everything is labelled
+  "Simulated GPS (browser demo)". The server refuses any position marked simulated.
+- **Browser demo: complaints and manual assignment.** Report a problem, complaint history, admin investigate,
+  reply, internal notes, resolve (with the same cafeteria-funded wallet refund rule) and reject all work on demo
+  data, and admins can assign a rider by hand.
+
 ### Fixed (same audit)
 - Meal reviews needed no purchase; now a review needs a delivered order with that item, once per order and item.
 - The delivery ETA treated any assigned rider as already at the counter. It now adds the rider's travel to the

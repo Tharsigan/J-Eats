@@ -242,6 +242,9 @@ export type Refund = {
   destination: "wallet" | "card" | "cash";
   amount: number;
   status: "pending" | "completed" | "failed";
+  /** Why: a cancellation, or a complaint an admin upheld against the cafeteria. */
+  kind?: "cancellation" | "complaint";
+  complaintId?: string;
   reference?: string;
   createdAt?: string;
   resolvedAt?: string;
@@ -338,6 +341,12 @@ export type CourierJob = {
   offeredTo?: string;
   /** When that offer ends and the job moves to the next rider. */
   offerExpiresAt?: string;
+  /** Browser demo only (lib/demo/dispatch.ts): offers made so far and to whom. */
+  offerCount?: number;
+  offeredBefore?: string[];
+  /** Browser demo only: when the rider accepted and collected the food (drives the simulated GPS). */
+  acceptedAt?: string;
+  pickedAt?: string;
 };
 
 export type InventoryRow = {

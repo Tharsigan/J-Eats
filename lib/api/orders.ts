@@ -9,6 +9,8 @@ import { ApiError, apiFetch, apiFetchOptional, goToCheckout, isLive, requireSess
 import { SLOT_LEAD_MINUTES, slotTooSoon } from "./menu";
 import { etaWindow, slotDate, type EtaWindow } from "../eta";
 import { countsAsLive, liveOrderBlock, mixedCartMessage } from "../orderRules";
+import { loadDemoGeo } from "../demo/geo";
+import { simulatedTrip } from "../demo/gpsSim";
 
 /** Why a slot outside a cafeteria's opening hours can't be booked (same words as the Flask API). */
 function hoursMessage(vendor: Vendor): string {
@@ -412,6 +414,7 @@ export type LiveOrders = { orders: LiveOrder[]; maxActive: number; sameCanteenOk
 export async function listLiveOrders(): Promise<LiveOrders> {
   if (!isLive("orders")) {
     const session = requireSession();
+    const geo = await loadDemoGeo();
     const db = readDb();
     const now = new Date();
     const mine = db.orders
@@ -431,6 +434,8 @@ export async function listLiveOrders(): Promise<LiveOrders> {
       const since = o.timeline?.filter((t) => t.status === o.status).at(-1)?.at;
       const spent = since ? (now.getTime() - new Date(since).getTime()) / 60_000 : 0;
       const prep = o.status === "preparing" ? Math.max(1, prepOf(o) - spent) : prepOf(o);
+      // Delivery: the simulated rider's walk to the counter and the route to the drop-off (lib/demo/gpsSim.ts).
+      const trip = o.fulfillment === "delivery" && geo ? simulatedTrip(db, o, geo, now.getTime()) : null;
       const eta = etaWindow({
         now,
         status: o.status,
@@ -439,6 +444,9 @@ export async function listLiveOrders(): Promise<LiveOrders> {
         prepMinutes: prep,
         queueMinutes: 0,
         riderAtCounter: Boolean(o.courierId),
+        riderArrivalMinutes: trip?.riderArrivalMinutes,
+        walkMinutes: trip ? trip.dropoffWalkMinutes : null,
+        liveEta: trip?.view.etaAt && o.status === "out_for_delivery" ? new Date(trip.view.etaAt) : null,
       });
       if (!eta) continue;
       orders.push({

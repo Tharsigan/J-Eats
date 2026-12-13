@@ -88,7 +88,8 @@ No applied migration was edited.
 
 ## 7. Known limits
 
-- The browser demo (mock mode) has no automatic assignment and no complaints; they work against the real API.
+- The browser demo (mock mode) runs automatic assignment, live tracking and the ETA on a simulated GPS (labelled on
+  screen) and complaints on demo data. Demo complaint photos are limited to 300 KB because they stay in the browser.
 - Rider ranking uses straight-line or campus-route distance, not road traffic.
 - Complaint evidence is limited to 3 photos per complaint.
 

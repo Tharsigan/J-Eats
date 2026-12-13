@@ -457,6 +457,9 @@ def post_presence():
     if not dispatch.ready_for_auto():
         return jsonify(used=False, reason="not_available")
     body = request.get_json(silent=True) or {}
+    if body.get("simulated") or body.get("source") == "simulated":
+        # The browser demo's simulated GPS never counts as a real position.
+        return error(400, "Simulated positions are never accepted.")
     lat, lng = body.get("lat"), body.get("lng")
     if not valid_lat_lng(lat, lng):
         return error(400, "A valid latitude and longitude are required.")

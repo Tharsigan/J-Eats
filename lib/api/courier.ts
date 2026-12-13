@@ -3,6 +3,8 @@ import { addLedger, logEvent, notify, notifyVendor, walletFor, walletTxn } from 
 import type { CourierJob, DeliveryProblemReason, Order } from "../types";
 import { delay, formatRs, uid } from "../utils";
 import { ApiError, apiFetch, isLive, requireSession } from "./client";
+import { expireOffers, passOn, reservedForOther } from "../demo/dispatch";
+import { loadDemoGeo } from "../demo/geo";
 
 const ACTIVE_JOB: CourierJob["status"][] = ["accepted", "picked"];
 
@@ -22,7 +24,12 @@ function withOrder(db: MockDb, job: CourierJob): JobView {
 /** Open jobs the rider has not declined, plus the rider's own jobs. */
 export async function listJobs(): Promise<JobView[]> {
   if (!isLive("courier")) {
-    await delay(120);
+    await Promise.all([delay(120), loadDemoGeo()]);
+    // Offers that ran out move to the next rider (the API does this in its background worker).
+    const now = Date.now();
+    if (readDb().jobs.some((j) => j.status === "open" && j.offerExpiresAt && new Date(j.offerExpiresAt).getTime() <= now)) {
+      writeDb((d) => expireOffers(d, now));
+    }
     const db = readDb();
     const rider = me(db);
     const online = db.riderOnline[rider.id] ?? true;
@@ -30,7 +37,7 @@ export async function listJobs(): Promise<JobView[]> {
       .filter(
         (j) =>
           j.courierId === rider.id ||
-          (online && j.status === "open" && !(j.declinedBy ?? []).includes(rider.id)),
+          (online && j.status === "open" && !(j.declinedBy ?? []).includes(rider.id) && !reservedForOther(j, rider.id, now)),
       )
       .map((j) => withOrder(db, j))
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
@@ -60,8 +67,12 @@ export async function acceptJob(id: string): Promise<CourierJob | undefined> {
       }
       const job = db.jobs.find((j) => j.id === id);
       if (!job || job.status !== "open") throw new ApiError(409, "This job was already taken by another rider.");
+      if (reservedForOther(job, rider.id)) throw new ApiError(409, "This job is being offered to another rider right now.");
       job.status = "accepted";
       job.courierId = rider.id;
+      job.acceptedAt = new Date().toISOString();
+      job.offeredTo = undefined;
+      job.offerExpiresAt = undefined;
       const order = db.orders.find((o) => o.id === job.orderId);
       if (order) {
         order.courierId = rider.id;
@@ -86,6 +97,7 @@ export async function declineJob(id: string): Promise<{ ok: boolean }> {
       const job = db.jobs.find((j) => j.id === id);
       if (!job) throw new ApiError(404, "Job not found.");
       job.declinedBy = [...new Set([...(job.declinedBy ?? []), rider.id])];
+      if (job.offeredTo === rider.id) passOn(db, rider.id);
       logEvent(db, "info", `Rider ${rider.name} declined ${job.id}`);
       return { ok: true };
     });
@@ -102,6 +114,7 @@ export async function pickUpJob(id: string): Promise<CourierJob> {
       const job = db.jobs.find((j) => j.id === id && j.courierId === rider.id);
       if (!job || job.status !== "accepted") throw new ApiError(409, "Accept the job before picking it up.");
       job.status = "picked";
+      job.pickedAt = new Date().toISOString();
       const order = db.orders.find((o) => o.id === job.orderId);
       if (order) {
         const at = new Date().toISOString();
@@ -183,6 +196,7 @@ export async function setOnline(online: boolean): Promise<boolean> {
     return writeDb((db) => {
       const rider = me(db);
       db.riderOnline[rider.id] = online;
+      if (!online) passOn(db, rider.id);
       logEvent(db, "info", `Rider ${rider.name} is ${online ? "online" : "offline"}`);
       return online;
     });

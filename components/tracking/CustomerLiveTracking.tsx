@@ -95,12 +95,13 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
       <p className={`${banner.tone === "ok" ? "note-ok" : banner.tone === "warn" ? "note-warn" : "bg-surface-2"} rounded-xl px-3 py-2 text-sm`} role="status">
         {banner.text}
         {live.connection === "polling" && <span className="ml-1 text-xs opacity-70">(reconnecting)</span>}
+        {v?.simulated && <span className="ml-1 text-xs font-semibold">· Simulated GPS (browser demo)</span>}
       </p>
       <TrackingMap
         className="h-80 sm:h-96"
         geo={geo}
         rider={v?.riderPosition}
-        riderLabel={v?.rider?.name.split(" ")[0] ?? v?.rider?.initials}
+        riderLabel={`${v?.rider?.name.split(" ")[0] ?? v?.rider?.initials ?? ""}${v?.simulated ? " (simulated)" : ""}` || undefined}
         // Before pickup both pins show, so you see the canteen the rider is heading to and then your spot.
         pickup={pickedUp ? null : pickup}
         dropoff={dropoff}
@@ -137,7 +138,7 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
             </span>
           ))}
       </div>
-      {canChangeDrop &&
+      {canChangeDrop && !v?.simulated &&
         (editingDrop ? (
           <div className="space-y-2 rounded-xl border border-border p-3">
             <p className="text-sm font-semibold">Change the delivery spot</p>
@@ -182,10 +183,17 @@ export function CustomerLiveTracking({ order }: { order: Order }) {
           />
         </div>
       )}
+      {v?.simulated ? (
+        <p className="text-[11px] text-muted">
+          Browser demo: the rider&apos;s position is simulated along campus paths from this order&apos;s times. It is not a real GPS
+          fix and is never sent to J Eats. With the J Eats server you see the rider&apos;s real location instead.
+        </p>
+      ) : (
       <p className="text-[11px] text-muted">
         Positions show only on campus and only while fresh. Your rider&apos;s location is never used to mark the order delivered:
         only your handover code does that.
       </p>
+      )}
     </div>
   );
 }

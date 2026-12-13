@@ -51,6 +51,8 @@ export type EtaInput = {
   queueMinutes?: number;
   walkMinutes?: number | null;
   riderAtCounter?: boolean;
+  /** Minutes until the assigned rider reaches the counter (from their position); overrides riderAtCounter. */
+  riderArrivalMinutes?: number | null;
   liveEta?: Date | null;
 };
 
@@ -75,6 +77,11 @@ export function etaWindow(i: EtaInput): EtaWindow | null {
         asap = i.liveEta.getTime();
         basis = "live";
       } else asap = now + walk * MIN;
+    } else if (i.riderArrivalMinutes != null) {
+      // The rider walks to the counter while the kitchen cooks: the later of the two sets pickup.
+      const arrive = Math.max(0, i.riderArrivalMinutes);
+      if (arrive > kitchen) basis = "live";
+      asap = now + (Math.max(kitchen, arrive) + walk) * MIN;
     } else {
       asap = now + (kitchen + (i.riderAtCounter ? 0 : RIDER_PICKUP_MINUTES) + walk) * MIN;
     }

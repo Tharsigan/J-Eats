@@ -37,6 +37,8 @@ import type {
   Wallet,
 } from "../types";
 
+import type { DemoComplaint } from "./complaints";
+
 export const DB_KEY = "jeats-mockdb-v1";
 export const DB_EVENT = "jeats:db";
 const DB_VERSION = 5; // 4: the eight demo canteens replace the old demo cafeterias; 5: Grind Cafe and Hela Bojuna join them
@@ -71,6 +73,10 @@ export type MockDb = {
   feeRates?: Record<CustomerSubRole, { normal: number; rainy: number }>;
   pricingChanges?: PricingChange[];
   deliveryProblems?: DeliveryProblem[];
+  /** Customer complaints (added lazily; lib/mock-db/complaints.ts). */
+  complaints?: DemoComplaint[];
+  /** Automatic rider assignment settings in the demo (added lazily; lib/demo/dispatch.ts). */
+  dispatch?: { enabled: boolean; offerSeconds: number; maxOffers: number };
   counters: { order: number; ref: number };
 };
 

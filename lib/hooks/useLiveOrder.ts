@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE, currentSession } from "../api/client";
 import {
   getMessages,
+  liveMapAvailable,
   liveTicket,
-  trackingAvailable,
+  simulatedGps,
   type ChatMessage,
   type Conversation,
   type TrackingView,
@@ -35,7 +36,8 @@ function mergeMessages(old: ChatMessage[], fresh: ChatMessage[]) {
  * Follow one order live: its tracking view (already filtered for my role by the
  * server) and its chat. One EventSource per page via GET /api/live with a
  * single-use ticket; on a drop it falls back to REST every 10 s and reconnects
- * with backoff. Never invents positions: no server, no marker.
+ * with backoff. Never invents positions: with the real API, no server means no marker.
+ * In the full browser demo it polls the simulated GPS instead (labelled on screen).
  */
 export function useLiveOrder(orderId: string | undefined, load: Loader, withChat = true): LiveOrder {
   const [view, setView] = useState<TrackingView>();
@@ -50,14 +52,15 @@ export function useLiveOrder(orderId: string | undefined, load: Loader, withChat
   });
 
   const reload = useCallback(async () => {
-    if (!orderId || !trackingAvailable()) return;
+    if (!orderId || !liveMapAvailable()) return;
     try {
       const v = await loadRef.current();
       if (v) setView(v);
     } catch {
       // keep the last view; the banner shows the connection state
     }
-    if (withChat) {
+    // The browser demo has no chat server; only its simulated GPS.
+    if (withChat && !simulatedGps()) {
       try {
         const c = await getMessages(orderId, lastId.current);
         if (c) {
@@ -81,7 +84,13 @@ export function useLiveOrder(orderId: string | undefined, load: Loader, withChat
   }, []);
 
   useEffect(() => {
-    if (!orderId || !trackingAvailable() || typeof window === "undefined") return;
+    if (!orderId || !liveMapAvailable() || typeof window === "undefined") return;
+    if (simulatedGps()) {
+      // Browser demo: the simulated rider moves every few seconds; no stream to open.
+      void reload();
+      const tick = window.setInterval(() => void reload(), 3_000);
+      return () => window.clearInterval(tick);
+    }
     let source: EventSource | null = null;
     let stopped = false;
     let failures = 0;

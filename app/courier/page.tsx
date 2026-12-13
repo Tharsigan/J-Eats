@@ -8,6 +8,7 @@ import { buttonClass } from "@/components/ui/Button";
 import { isLive } from "@/lib/api/client";
 import { jobDistanceText } from "@/lib/api/tracking";
 import { RiderPhoneCard } from "@/components/tracking/RiderPhoneCard";
+import { RiderLocationNote } from "@/components/courier/RiderLocationNote";
 import { acceptJob, declineJob, getOnline, getRiderStats, listJobs, setOnline } from "@/lib/api/courier";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -86,6 +87,7 @@ export default function CourierHome() {
       <div className="mb-6 empty:hidden">
         <RiderPhoneCard highlight={error.toLowerCase().includes("mobile number")} />
       </div>
+      <RiderLocationNote />
       {error && <p className="note-danger mb-4 rounded-xl px-3 py-2 text-sm">{error}</p>}
       {message && <p className="note-ok mb-4 rounded-xl px-3 py-2 text-sm">{message}</p>}
 
