@@ -20,6 +20,7 @@ one-time link are wiped once sent.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 import smtplib
 import ssl
 import threading
@@ -29,6 +30,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from common import utcnow
+from email_templates import LOGO_CID
 from db import transaction
 import heartbeat
 
@@ -58,6 +60,22 @@ def wake() -> None:
     _wake.set()
 
 
+LOGO_PATH = Path(__file__).with_name("data") / "email-logo.png"
+_logo_bytes: bytes | None = None
+
+
+def _logo() -> bytes | None:
+    """The logo shown in the email header, or None if the file is missing."""
+    global _logo_bytes
+    if _logo_bytes is None:
+        try:
+            _logo_bytes = LOGO_PATH.read_bytes()
+        except OSError:
+            log.warning("Email logo not found at %s; emails go out without it", LOGO_PATH)
+            _logo_bytes = b""
+    return _logo_bytes or None
+
+
 # ---------------------------------------------------------------- transports
 class SendError(Exception):
     pass
@@ -72,6 +90,11 @@ def _message(cfg, row) -> EmailMessage:
     msg.set_content(row["body_text"] or "")
     if row["body_html"]:
         msg.add_alternative(row["body_html"], subtype="html")
+        logo = _logo() if f"cid:{LOGO_CID}" in row["body_html"] else None
+        if logo:
+            html_part = msg.get_payload()[-1]
+            html_part.add_related(logo, maintype="image", subtype="png", cid=f"<{LOGO_CID}>",
+                                  disposition="inline", filename="j-eats-logo.png")
     return msg
 
 

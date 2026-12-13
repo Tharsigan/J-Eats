@@ -37,6 +37,14 @@ proposal is documented. Those changes are listed under
   live map. Every canteen's pin comes from its spot on the university campus map unless an admin has set
   a point. Plan and review: `docs/live-tracking/LIVE_MAP_REBUILD_PLAN.md`.
 
+### Fixed (Home offers and the account button, 13 Dec 2026)
+- **Home offers come from cafeterias only:** the hardcoded FIRSTBITE and CAMPUSCREW cards (old J Eats codes
+  that checkout already refused) are gone. Home lists the codes cafeterias created that work right now, from
+  the new public `GET /api/promos`, and hides the section when there are none.
+- **Same account button on every page:** Home and the public Explore Food showed a "Workspace" button while
+  customer pages showed the user's avatar, name and "Student account". Both headers now use one account menu,
+  and Explore Food from Home takes signed-in students to `/customer/explore`.
+
 ### Added (order alerts, ETA bar, cart bar and canteen rules, 13 Dec 2026)
 - **Phone notifications (Web Push):** every in-app notification a user has switched on is also pushed to
   the phones and browsers where they tapped "Turn on" (customers and riders get a one-tap card under the

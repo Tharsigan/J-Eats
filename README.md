@@ -154,8 +154,8 @@ customers can order once the cafeteria adds menu items.
 
 1. **Customer** (`mira.demo@example.edu`): Explore Food -> add *Campus
    Chicken Rice & Curry* -> checkout (Delivery, Wallet). Track Order shows
-   *Placed* and the handover code. Try promo codes `FIRSTBITE` and
-   `CAMPUSCREW`, pre-orders, reschedule and cancel (wallet refund).
+   *Placed* and the handover code. Try a promo code a cafeteria created
+   (Home lists them), pre-orders, reschedule and cancel (wallet refund).
 2. **Cafeteria** (`canteen@sjp.ac.lk`): Orders -> *Accept* -> *Start
    preparing* -> *Mark ready*. A delivery job opens for riders. Manage
    stock, prices, dietary labels and photos; set the walk-in queue.

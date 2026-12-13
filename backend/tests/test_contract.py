@@ -414,6 +414,7 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("GET", "/static/<p>"),  # Flask's built-in static folder (unused)
         ("GET", "/events"), ("GET", "/events/rules"),  # approved campus events only
         ("GET", "/events/<p>/image"),  # public once approved; otherwise the owner's or an admin's token is checked
+        ("GET", "/promos"),  # cafeterias' live codes for the Home offers (no usage counts or limits)
     }
     unlisted = _flask_paths(app) - covered - public
     assert not unlisted, f"routes missing from the role matrix: {sorted(unlisted)}"

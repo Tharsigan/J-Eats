@@ -84,7 +84,7 @@ export const NAV: Record<Role, NavItem[]> = {
 
 export const MARKETING_NAV = [
   { href: "/", label: "Home" },
-  { href: "/explore", label: "Explore Food" },
+  { href: "/explore", label: "Explore Food", target: "/customer/explore" },
   { href: "/login", label: "My Orders", target: "/customer/orders" },
   { href: "/login", label: "Pre-Orders", target: "/customer/pre-orders" },
   { href: "/login", label: "Wallet", target: "/customer/wallet" },

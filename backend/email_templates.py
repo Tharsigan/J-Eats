@@ -2,6 +2,9 @@
 from html import escape
 
 BRAND = "J Eats"
+# The logo travels inside each email as an inline image (see mailer.LOGO_CID),
+# so it shows even though the site may run on localhost.
+LOGO_CID = "jeats-logo"
 
 
 def _html(title: str, paragraphs: list[str], button: tuple[str, str] | None = None, footer: str = "") -> str:
@@ -20,7 +23,11 @@ def _html(title: str, paragraphs: list[str], button: tuple[str, str] | None = No
     return (
         '<!doctype html><html><body style="margin:0;background:#f6f4f1;font-family:Arial,Helvetica,sans-serif;color:#222">'
         '<div style="max-width:520px;margin:0 auto;padding:28px 20px">'
-        f'<div style="font-size:20px;font-weight:700;margin-bottom:18px">{BRAND}</div>'
+        '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:18px"><tr>'
+        f'<td style="vertical-align:middle"><img src="cid:{LOGO_CID}" width="56" height="56" alt="{BRAND}" '
+        'style="display:block;width:56px;height:56px;border:0"></td>'
+        f'<td style="vertical-align:middle;padding-left:12px;font-size:20px;font-weight:700">{BRAND}</td>'
+        '</tr></table>'
         '<div style="background:#fff;border-radius:14px;padding:24px">'
         f'<h1 style="font-size:20px;margin:0 0 14px">{escape(title)}</h1>'
         + "".join(parts)
