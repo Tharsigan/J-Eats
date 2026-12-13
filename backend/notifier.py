@@ -76,7 +76,7 @@ TYPES: dict[str, str] = {
     "payment_pending": "payments", "payment_received": "payments", "payment_failed": "payments",
     "topup": "payments", "topup_failed": "payments", "receipt": "payments", "refund": "payments",
     # riders
-    "job_new": "deliveries", "job_available": "deliveries", "job_released": "deliveries", "job_cancelled": "deliveries",
+    "job_new": "deliveries", "job_offer": "deliveries", "job_assigned": "deliveries", "job_available": "deliveries", "job_released": "deliveries", "job_cancelled": "deliveries",
     "chat_message_rider": "deliveries",  # the customer wrote in the order chat
     "job_updated": "deliveries",  # the customer changed the drop-off before pickup
     # cafeterias

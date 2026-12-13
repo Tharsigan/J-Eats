@@ -334,6 +334,10 @@ export type CourierJob = {
   compensation?: number;
   /** The rider's latest delivery-problem report on this job and the admin's answer. */
   problem?: { reason: DeliveryProblemReason; note?: string | null; status: DeliveryProblem["status"]; answer?: string | null } | null;
+  /** Automatic assignment: the rider this open job is offered to right now (only shown to that rider and admins). */
+  offeredTo?: string;
+  /** When that offer ends and the job moves to the next rider. */
+  offerExpiresAt?: string;
 };
 
 export type InventoryRow = {

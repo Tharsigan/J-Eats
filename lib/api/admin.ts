@@ -1,6 +1,7 @@
 import { readDb, resetDb, writeDb, type MockDb } from "../mock-db/db";
 import { logEvent, notify } from "../mock-db/events";
 import type {
+  CourierJob,
   CustomerSubRole,
   DeliveryProblem,
   LedgerEntry,
@@ -466,4 +467,29 @@ export async function resetDemoData(): Promise<{ ok: boolean }> {
     return { ok: true };
   }
   return apiFetch("/admin/reset", { method: "POST" });
+}
+
+/** A rider J Eats could give an open delivery job to (automatic assignment, live mode only). */
+export type DispatchCandidate = {
+  courierId: string;
+  name: string;
+  activeJobs: number;
+  /** Metres to the canteen from the rider's latest shared location (null: no fresh location). */
+  distanceM: number | null;
+  alongPaths: boolean;
+  locationAt: string | null;
+  /** True when the rider could get an automatic offer right now. */
+  eligible: boolean;
+  reason: string | null;
+};
+
+export async function listDispatchCandidates(jobId: string): Promise<DispatchCandidate[]> {
+  if (!isLive("admin")) return [];
+  return apiFetch(`/admin/jobs/${jobId}/candidates`);
+}
+
+/** Give an open delivery job straight to a rider (fallback when nobody takes it). */
+export async function assignJob(jobId: string, courierId: string): Promise<CourierJob> {
+  if (!isLive("admin")) throw new ApiError(409, "Assigning riders by hand needs the live backend.");
+  return apiFetch(`/admin/jobs/${jobId}/assign`, { method: "POST", body: JSON.stringify({ courierId }) });
 }

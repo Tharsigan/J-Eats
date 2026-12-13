@@ -11,7 +11,7 @@ returns plain dicts ready for JSON. Definitions used throughout:
     delivery time    rider accepts -> delivered    (courier_jobs.accepted_at -> completed_at)
     trip time        rider collects -> delivered   (courier_jobs.picked_at -> completed_at)
     on time          delivered within platform_settings.delivery_target_minutes of accepting
-    acceptance rate  accepted / (accepted + declined) answers in job_offers
+    acceptance rate  accepted / (accepted + declined + expired) answers in job_offers
     new customer     their first order ever falls in the period; returning: ordered before too
     waste            stock the cafeteria recorded as thrown away (inventory reason 'waste')
     sell-through     units sold / (stock at the start of the period + stock added in it)
@@ -355,7 +355,7 @@ def courier_rows(q, p: Period, courier_id: str | None = None) -> list[dict]:
                         COALESCE(d.n, 0) AS deliveries, COALESCE(d.earned, 0) AS earned,
                         d.deliver_s, d.trip_s, COALESCE(d.on_time, 0) AS on_time, COALESCE(d.timed, 0) AS timed,
                         COALESCE(x.accepted, 0) AS accepted, COALESCE(x.declined, 0) AS declined,
-                        COALESCE(x.released, 0) AS released,
+                        COALESCE(x.released, 0) AS released, COALESCE(x.expired, 0) AS expired,
                         s.avg AS rating, COALESCE(s.n, 0) AS rating_n
                  FROM users u
                  LEFT JOIN (SELECT j.courier_id, COUNT(*) AS n, SUM(j.payout) AS earned,
@@ -366,7 +366,8 @@ def courier_rows(q, p: Period, courier_id: str | None = None) -> list[dict]:
                             FROM courier_jobs j WHERE j.status = 'delivered' AND {jw} GROUP BY j.courier_id) d
                         ON d.courier_id = u.id
                  LEFT JOIN (SELECT x.courier_id, SUM(x.response = 'accepted') AS accepted,
-                                   SUM(x.response = 'declined') AS declined, SUM(x.response = 'released') AS released
+                                   SUM(x.response = 'declined') AS declined, SUM(x.response = 'released') AS released,
+                                   SUM(x.response = 'expired') AS expired
                             FROM job_offers x WHERE {ow} GROUP BY x.courier_id) x ON x.courier_id = u.id
                  LEFT JOIN (SELECT s.courier_id, AVG(s.delivery_rating) AS avg, COUNT(s.delivery_rating) AS n
                             FROM service_ratings s WHERE s.delivery_rating IS NOT NULL AND {sw} GROUP BY s.courier_id) s
@@ -375,13 +376,15 @@ def courier_rows(q, p: Period, courier_id: str | None = None) -> list[dict]:
                  ORDER BY u.name""", (target, *jp, *op, *sp, *((courier_id,) if courier_id else ())))
     out = []
     for r in rows:
-        answered = int(r["accepted"]) + int(r["declined"])
+        # A delivery request left unanswered until it expired counts like a decline.
+        answered = int(r["accepted"]) + int(r["declined"]) + int(r["expired"])
         out.append({
             "courierId": r["id"], "name": r["name"], "online": bool(r["is_online"]), "status": r["status"],
             "deliveries": int(r["deliveries"]), "earnings": money(r["earned"]),
             "avgDeliveryMinutes": _minutes(r["deliver_s"]), "avgTripMinutes": _minutes(r["trip_s"]),
             "onTimeRate": _rate(r["on_time"], int(r["timed"])), "targetMinutes": target,
             "accepted": int(r["accepted"]), "declined": int(r["declined"]), "released": int(r["released"]),
+            "expired": int(r["expired"]),
             "acceptanceRate": _rate(r["accepted"], answered),
             "deliveryRating": _avg(r["rating"]), "deliveryRatingCount": int(r["rating_n"]),
         })

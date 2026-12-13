@@ -85,13 +85,19 @@ def _lock_job_and_order(tx, job_id: str, courier_id: str | None = None):
 @require_role("courier")
 def list_jobs():
     me = current_user()["id"]
+    offers = dispatch.ready_for_auto()
+    if offers:
+        dispatch.expire_offers(transaction, utcnow())  # an unanswered request moves on before anyone looks
+    # A job offered to one rider (automatic assignment) is shown only to that rider until the offer ends.
+    reserved = ("AND (j.offered_to IS NULL OR j.offered_to = %s OR j.offer_expires_at <= %s)" if offers else "")
     rows = query(
-        """SELECT * FROM courier_jobs j
+        f"""SELECT * FROM courier_jobs j
            WHERE j.courier_id = %s
               OR (%s AND j.status = 'open'
-                  AND NOT EXISTS (SELECT 1 FROM job_declines d WHERE d.job_id = j.id AND d.courier_id = %s))
+                  AND NOT EXISTS (SELECT 1 FROM job_declines d WHERE d.job_id = j.id AND d.courier_id = %s)
+                  {reserved})
            ORDER BY j.created_at DESC, j.id DESC""",
-        (me, _is_online(me), me),
+        (me, _is_online(me), me, *((me, utcnow()) if offers else ())),
     )
     return jsonify([_board_view(j, me) for j in jobs_json(rows)])
 
@@ -105,6 +111,8 @@ _PRIVATE_ORDER_KEYS = ("customerId", "customerName", "notes", "paymentRef", "pic
 def _board_view(job: dict, me: str) -> dict:
     if job.get("courierId") == me:
         return job
+    if job.get("offeredTo") != me:  # whom a job is offered to is nobody else's business
+        job = {k: v for k, v in job.items() if k not in ("offeredTo", "offerExpiresAt")}
     job = {k: v for k, v in job.items() if k != "customerName"}
     if job.get("order"):
         order = {k: v for k, v in job["order"].items() if k not in _PRIVATE_ORDER_KEYS}
@@ -153,8 +161,13 @@ def accept_job(job_id: str):
         if not job or job["status"] != "open":
             return error(409, "This job was already taken by another rider.")
         now = utcnow()
+        if (job.get("offered_to") and job["offered_to"] != rider["id"] and job.get("offer_expires_at")
+                and job["offer_expires_at"] > now):
+            return error(409, "This job is being offered to another rider right now.")
         tx.execute("UPDATE courier_jobs SET status = 'accepted', courier_id = %s, accepted_at = %s WHERE id = %s",
                    (rider["id"], now, job_id))
+        if dispatch.ready_for_auto():
+            tx.execute("UPDATE courier_jobs SET offered_to = NULL, offer_expires_at = NULL WHERE id = %s", (job_id,))
         tx.execute("INSERT INTO job_offers (job_id, courier_id, response, created_at) VALUES (%s, %s, 'accepted', %s)",
                    (job_id, rider["id"], now))
         if order:
@@ -188,7 +201,8 @@ def release_job(job_id: str):
 def decline_job(job_id: str):
     rider = current_user()
     with transaction() as tx:
-        if not tx.query_one("SELECT id FROM courier_jobs WHERE id = %s", (job_id,)):
+        job, order = _lock_job_and_order(tx, job_id)
+        if not job:
             return error(404, "Job not found.")
         first = not tx.query_one("SELECT 1 FROM job_declines WHERE job_id = %s AND courier_id = %s FOR UPDATE",
                                  (job_id, rider["id"]))
@@ -197,6 +211,9 @@ def decline_job(job_id: str):
             tx.execute("INSERT INTO job_offers (job_id, courier_id, response, created_at) VALUES (%s, %s, 'declined', %s)",
                        (job_id, rider["id"], utcnow()))
         log_event(tx, "info", f"Rider {rider['name']} declined {job_id}")
+        if job["status"] == "open" and job.get("offered_to") == rider["id"]:
+            # A delivery request for me: it goes straight to the next nearest rider.
+            dispatch.pass_on(tx, order, job, utcnow(), None)  # the decline is logged above
     return jsonify(ok=True)
 
 
@@ -276,6 +293,10 @@ def set_status():
     rider = current_user()
     with transaction() as tx:
         tx.execute("UPDATE users SET is_online = %s WHERE id = %s", (online, rider["id"]))
+        if not online and dispatch.ready_for_auto():
+            # Offline: my location is forgotten and any delivery request moves to the next rider.
+            tx.execute("DELETE FROM rider_presence WHERE courier_id = %s", (rider["id"],))
+            dispatch.withdraw_offers_of(tx, rider["id"], utcnow())
         log_event(tx, "info", f"Rider {rider['name']} is {'online' if online else 'offline'}")
     return jsonify(online)
 
@@ -413,3 +434,79 @@ def report_problem(job_id: str):
         log_event(tx, "warn", f"Rider {rider['name']} reported a delivery problem on {order['id']}: {reason} ({pid})")
         out = _job_out(tx, job_id)
     return jsonify(out), 201
+
+
+# ---------------------------------------------------------------- location while waiting for jobs
+@bp.post("/courier/presence")
+@require_role("courier")
+def post_presence():
+    """{lat, lng, accuracy, t?} my latest position while online, so the nearest rider gets new jobs first.
+
+    Only the latest fix is kept (no history); it is used only to choose riders and is never shown to
+    customers or cafeterias. Positions outside the campus, too inaccurate or sent while offline are
+    not stored. -> {used, reason?}"""
+    import campus_geo
+    import tracking
+    from geo import valid_lat_lng
+    from .tracking import _limited
+
+    rider = current_user()
+    limited = _limited(f"presence:{rider['id']}", 12, 60)
+    if limited:
+        return limited
+    if not dispatch.ready_for_auto():
+        return jsonify(used=False, reason="not_available")
+    body = request.get_json(silent=True) or {}
+    lat, lng = body.get("lat"), body.get("lng")
+    if not valid_lat_lng(lat, lng):
+        return error(400, "A valid latitude and longitude are required.")
+    try:
+        acc = float(body.get("accuracy"))
+    except (TypeError, ValueError):
+        return error(400, "accuracy (metres) is required.")
+    if not 0 <= acc <= 5000:
+        return error(400, "accuracy must be between 0 and 5000 metres.")
+    fix_at = None
+    try:
+        t = int(body.get("t") or 0)
+        if t > 0:
+            fix_at = datetime.fromtimestamp(t / 1000, tz=timezone.utc).replace(tzinfo=None)
+    except (TypeError, ValueError, OverflowError, OSError):
+        fix_at = None
+    now = utcnow()
+    with transaction() as tx:
+        if not _is_online(rider["id"], tx.query_one):
+            tx.execute("DELETE FROM rider_presence WHERE courier_id = %s", (rider["id"],))
+            return jsonify(used=False, reason="offline")
+        limit = float(tracking.settings_of(tx.query_one)["tracking_max_accuracy_m"])
+        reason = None
+        if acc > limit:
+            reason = "low_accuracy"
+        else:
+            try:
+                if not campus_geo.campus().on_campus(float(lat), float(lng)):
+                    reason = "outside_campus"
+            except Exception:  # noqa: BLE001 - no campus outline: accept the fix
+                pass
+        if reason:
+            # A position we can't use must not keep an old one alive.
+            tx.execute("DELETE FROM rider_presence WHERE courier_id = %s", (rider["id"],))
+            return jsonify(used=False, reason=reason)
+        tx.execute(
+            """INSERT INTO rider_presence (courier_id, lat, lng, accuracy_m, fix_at, received_at)
+               VALUES (%s, %s, %s, %s, %s, %s)
+               ON DUPLICATE KEY UPDATE lat = VALUES(lat), lng = VALUES(lng), accuracy_m = VALUES(accuracy_m),
+                                       fix_at = VALUES(fix_at), received_at = VALUES(received_at)""",
+            (rider["id"], round(float(lat), 6), round(float(lng), 6), int(round(acc)), fix_at, now),
+        )
+    return jsonify(used=True)
+
+
+@bp.delete("/courier/presence")
+@require_role("courier")
+def delete_presence():
+    """Stop using my location for job offers (location permission turned off)."""
+    if dispatch.ready_for_auto():
+        with transaction() as tx:
+            tx.execute("DELETE FROM rider_presence WHERE courier_id = %s", (current_user()["id"],))
+    return jsonify(ok=True)

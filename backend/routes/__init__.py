@@ -15,6 +15,7 @@ from .cafeteria import bp as cafeteria_bp
 from .chat import bp as chat_bp
 from .courier import bp as courier_bp
 from .customer import bp as customer_bp
+from .dispatch_admin import bp as dispatch_admin_bp
 from .events import bp as events_bp
 from .finance import bp as finance_bp
 from .health import bp as health_bp
@@ -50,3 +51,4 @@ def register_routes(app: Flask) -> None:
     app.register_blueprint(tracking_bp, url_prefix="/api")
     app.register_blueprint(chat_bp, url_prefix="/api")
     app.register_blueprint(live_bp, url_prefix="/api")
+    app.register_blueprint(dispatch_admin_bp, url_prefix="/api")
