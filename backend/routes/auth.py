@@ -247,6 +247,10 @@ def logout():
             if user and user["role"] == claims["role"] and token_is_current(claims, user):
                 with transaction() as tx:
                     revoke_tokens(tx, user["id"])
+                    import push
+
+                    if push.table_ready():  # signed out everywhere: no more phone alerts on any device
+                        push.delete_subscription(tx, user["id"], None)
     return jsonify(ok=True)
 
 

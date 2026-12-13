@@ -100,6 +100,15 @@ class Config:
     NOTIFY_STREAM_POLL_SECONDS = float(os.getenv("NOTIFY_STREAM_POLL_SECONDS", "3"))
     NOTIFY_STREAM_KEEPALIVE_SECONDS = float(os.getenv("NOTIFY_STREAM_KEEPALIVE_SECONDS", "15"))
 
+    # Phone notifications (Web Push, push.py). Off until both VAPID keys are set. Make a key pair once:
+    #   python push.py --keys     (prints VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY lines for .env)
+    # VAPID_SUBJECT is a contact for the push services: mailto:you@example.com or your site's URL.
+    VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+    VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+    VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "").strip() or "mailto:hello@jeats.lk"
+    # Tests only: send pushes in the request thread instead of a background thread.
+    PUSH_SYNC = _bool(os.getenv("PUSH_SYNC"), default=False)
+
     # Live tracking and chat (GET /api/live, live_hub.py). One thread per API process polls
     # tracking_sessions / order_messages every LIVE_HUB_POLL_SECONDS and wakes the streams.
     LIVE_HUB_ENABLED = _bool(os.getenv("LIVE_HUB_ENABLED"), default=True)
