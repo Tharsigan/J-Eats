@@ -57,20 +57,20 @@ def test_english_recording_comes_back_as_text_and_is_never_sent_to_joe(client, c
 def test_tamil_goes_to_the_tamil_provider_and_stays_in_tamil(client, customer_headers, fake_voice):
     joe_ready(client, customer_headers)
     spoken = "எனக்கு 100 ரூபாய்க்குள் ஒரு நல்ல lunch recommend பண்ணுங்க."
-    fake_voice.replies["gemini"] = spoken
+    fake_voice.replies["transcribe"] = spoken
     body = _send(client, customer_headers, language="ta").get_json()
     assert body["text"] == spoken  # never translated
-    assert body["language"] == "mixed" and body["provider"] == "gemini"
-    assert fake_voice.calls[0]["provider"] == "gemini" and fake_voice.calls[0]["language"] == "ta"
+    assert body["language"] == "mixed" and body["provider"] == "transcribe"
+    assert fake_voice.calls[0]["provider"] == "transcribe" and fake_voice.calls[0]["language"] == "ta"
 
 
 def test_tamil_provider_is_configurable(client, app, customer_headers, fake_voice):
-    app.config["AI_TRANSCRIBE_TAMIL_PROVIDER"] = "transcribe"
+    app.config["AI_TRANSCRIBE_TAMIL_PROVIDER"] = "gemini"
     try:
         joe_ready(client, customer_headers)
-        fake_voice.replies["transcribe"] = "வணக்கம்"
+        fake_voice.replies["gemini"] = "வணக்கம்"
         body = _send(client, customer_headers, language="ta").get_json()
-        assert body["provider"] == "transcribe" and body["language"] == "ta"
+        assert body["provider"] == "gemini" and body["language"] == "ta"
     finally:
         app.config.pop("AI_TRANSCRIBE_TAMIL_PROVIDER")
 

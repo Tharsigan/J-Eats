@@ -113,7 +113,7 @@ def to_webm(wav: bytes) -> bytes | None:
 def speak(client, types, model: str, voice: str, text: str) -> bytes:
     res = client.models.generate_content(
         model=model,
-        contents=f"Say this naturally, exactly as written: {text}",
+        contents=text,  # only the words: an instruction here gets read aloud into the clip
         config=types.GenerateContentConfig(
             response_modalities=["AUDIO"],
             speech_config=types.SpeechConfig(

@@ -399,12 +399,15 @@ minute is about 240 KB. The mic is hidden when the browser has no
    - `gemini`: `GEMINI_MODEL` with the audio and a "write exactly what is said,
      keep each language in its own script, never translate" prompt.
    English and Auto use `AI_TRANSCRIBE_PROVIDER`; Tamil uses
-   `AI_TRANSCRIBE_TAMIL_PROVIDER`, because Tamil is **not** on
-   gemini-transcribe-1's published language list (checked 14 Dec 2026). With
+   `AI_TRANSCRIBE_TAMIL_PROVIDER` (default `transcribe`). Tamil is **not** on
+   gemini-transcribe-1's published language list (checked 14 Dec 2026), so it
+   has its own switch; the real-audio check below picked `transcribe`. With
    `AI_TRANSCRIBE_FALLBACK` the other provider is tried once if the first fails
    or hears nothing (not after a 429 or a bad key: same key, same quota).
-6. The answer is the text as spoken. Tamil stays in Tamil script and English
-   words in a Tamil sentence stay English; `language` says `en`, `ta` or `mixed`.
+6. The answer is the text as spoken, never translated; `language` says `en`,
+   `ta` or `mixed`. The transcription model and the Interactions API need
+   Google's `v1beta` API (the SDK default `v1` answers 404); `_client(beta=True)`
+   sets that.
 
 Errors: 400 `empty_audio`/`audio_too_short`/`bad_language`, 413
 `audio_too_large`/`audio_too_long`, 415 `unsupported_audio`, 422 `no_speech`,
@@ -424,6 +427,23 @@ It scores both providers (character error rate, and whether Tamil came back in
 Tamil script) and writes `evals/reports/<date>-voice.md` ending with the
 `AI_TRANSCRIBE_*_PROVIDER` values to use.
 
+**Result on 14 Dec 2026** (free-tier key, macOS voices Rishi and Vani, 9 clips,
+36 calls, no errors; synthetic speech, so real voices and noise are still to
+test):
+
+| Provider | Speech | Character error rate | Tamil kept in Tamil script | Median time |
+| --- | --- | --- | --- | --- |
+| transcribe (gemini-transcribe-1) | English | 0.00 | | 4.5 s |
+| transcribe | Tamil and mixed | 0.17 | 100% | 4.2 s |
+| gemini (gemini-3.5-flash-lite) | English | 0.08 | | 2.3 s |
+| gemini | Tamil and mixed | 0.22 | 92% | 1.9 s |
+
+Neither provider ever translated Tamil. `transcribe` was exact on pure Tamil
+except "500 ரூபாய்" written as "₹500"; in mixed speech it writes English words
+in Tamil script ("order" → ஆர்டர்). `gemini` kept English words in English
+letters more often but twice changed meaning ("order" → "rider") and once
+wrote Tamil in English letters, so `transcribe` is the default for both.
+
 ## 10. Known limits
 
 - Joe acts only through the five confirmed action kinds above. It never
@@ -436,7 +456,9 @@ Tamil script) and writes `evals/reports/<date>-voice.md` ending with the
 - The panel's own labels are English; Joe answers in the user's language.
   Order status words inside a Tamil or Sinhala reply are filled in English.
 - Voice input understands English and Tamil (and a mix). Sinhala speech is not
-  offered. Tamil accuracy depends on the provider chosen with the voice eval.
+  offered. In mixed Tamil-English, English words may come back in Tamil script
+  (ஆர்டர் for "order"); the person can edit before sending. Tamil was checked
+  with synthetic voices only.
 - Sinhala is beta until native speakers review it (average 4 of 5 or better).
 - Keyword search can miss questions phrased very differently from the help
   text; Gemini embeddings are the next step if the evaluation shows misses.

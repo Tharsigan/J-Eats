@@ -16,7 +16,7 @@ config.py. Every value has a free-tier-safe default; see docs/joe/JOE-IMPLEMENTA
     AI_VOICE_PER_10MIN, AI_VOICE_PER_DAY   recordings per user
     AI_TRANSCRIBE_MODEL          Google's speech model for the "transcribe" provider
     AI_TRANSCRIBE_PROVIDER       transcribe | gemini, for English and Auto
-    AI_TRANSCRIBE_TAMIL_PROVIDER transcribe | gemini, for Tamil (gemini until Tamil is verified)
+    AI_TRANSCRIBE_TAMIL_PROVIDER transcribe | gemini, for Tamil (transcribe: best in the 14 Dec 2026 real-audio check)
     AI_TRANSCRIBE_FALLBACK       try the other provider once when the first fails or hears nothing
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ DEFAULTS: dict[str, object] = {
     "AI_VOICE_PER_DAY": 80,
     "AI_TRANSCRIBE_MODEL": "gemini-transcribe-1",
     "AI_TRANSCRIBE_PROVIDER": "transcribe",
-    "AI_TRANSCRIBE_TAMIL_PROVIDER": "gemini",
+    "AI_TRANSCRIBE_TAMIL_PROVIDER": "transcribe",
     "AI_TRANSCRIBE_FALLBACK": True,
 }
 
