@@ -18,6 +18,7 @@ import {
   RotateCcw,
   ScrollText,
   Settings,
+  Shield,
   Star,
   Tag,
   ShoppingBag,
@@ -83,6 +84,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/rider-fees", label: "Unpaid Rider Fees", icon: HandCoins, group: "Money" },
     { href: "/admin/refunds", label: "Refunds", icon: RotateCcw, group: "Money" },
     { href: "/admin/analytics", label: "Reports", icon: BarChart3, group: "Platform" },
+    { href: "/admin/security", label: "Security Centre", icon: Shield, group: "Platform" },
     { href: "/admin/logs", label: "System Settings", icon: Settings, group: "Platform" },
   ],
 };

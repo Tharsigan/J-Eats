@@ -33,7 +33,7 @@ _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{8,64}$")
 # Actions written by Phase D (extend in later phases; keep names stable).
 ACTIONS = frozenset({
     "auth.login_success", "auth.login_failed", "auth.logout", "auth.logout_all",
-    "auth.session_revoked",
+    "auth.session_revoked", "auth.admin_session_revoked", "auth.admin_sessions_revoked_all",
     "mfa.enabled", "mfa.disabled", "mfa.verify_failed", "mfa.admin_reset",
     "mfa.recovery_codes_regenerated",
     "order.status_override", "order.admin_cancel",
@@ -42,6 +42,10 @@ ACTIONS = frozenset({
     "rider_fee_claim.confirmed", "wallet.topup_credited",
     "handover.failed", "handover.locked",
     "settings.changed",
+    # Campus Shield Phase E / F
+    "api.rate_limited", "api.unauthorized",
+    "stream.ticket_denied", "ai.rate_limited",
+    "security.alert_raised", "security.alert_acknowledged",
 })
 
 
@@ -116,6 +120,14 @@ def record(tx, *, action: str, outcome: str, actor_type: str = "anonymous",
          (ip_address or None) and str(ip_address)[:45],
          _safe_meta(meta)),
     )
+    try:
+        import security_alerts
+        security_alerts.on_audit_event(
+            tx, action=action, actor_id=actor_id, target_type=target_type,
+            target_id=target_id, audit_event_id=eid, outcome=outcome,
+        )
+    except Exception:  # noqa: BLE001
+        pass
     return eid
 
 

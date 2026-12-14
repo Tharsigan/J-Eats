@@ -77,6 +77,14 @@ def top_up():
         return error(400, f"Top-ups must be between {rs(TOPUP_MIN)} and {rs(TOPUP_MAX)}.")
     method = str(body.get("method") or "Demo gateway").strip()[:60] or "Demo gateway"
     user = current_user()
+    import security
+    blocked = security.consume(
+        ("wallet_topup_user", user["id"]),
+        message="Too many top-up attempts. Please wait before trying again.",
+        actor_id=user["id"], actor_role="customer", target_type="wallet",
+    )
+    if blocked:
+        return blocked
     ref = short_ref("TU")
     with transaction() as tx:
         pay = payments.create(tx, ref=ref, purpose="topup", user_id=user["id"], amount=amount)

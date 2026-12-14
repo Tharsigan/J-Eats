@@ -168,6 +168,17 @@ class Config:
         "change_password_user": (10, 15 * 60),  # wrong current password for one account
         "mfa_verify_user": (10, 15 * 60),    # wrong second-step codes for one account (all challenges)
         "mfa_send_user": (6, 15 * 60),       # emailed or texted codes for one account
+        # Campus Shield Phase E: shared DB-backed limits (auth_rate_limits). Per-account
+        # first; campus Wi-Fi shares IPs so IP buckets stay generous where used.
+        "order_create_user": (40, 10 * 60),     # place orders (lunch rush)
+        "order_cancel_user": (20, 15 * 60),     # cancel storms
+        "job_accept_user": (60, 10 * 60),       # riders sampling open jobs
+        "wallet_topup_user": (12, 60 * 60),     # top-up attempts (card / simulated)
+        "complaint_user": (10, 60 * 60),        # open complaints
+        "stream_ticket_user": (40, 5 * 60),     # SSE ticket minting
+        "upload_user": (30, 15 * 60),           # avatars, evidence, menu photos
+        "reauth_user": (15, 15 * 60),           # password / MFA reauth attempts
+        "ai_message_burst_user": (30, 10 * 60), # Joe chat burst (quota still applies)
     }
 
     # Two-step verification (mfa.py, Campus Shield phase C).

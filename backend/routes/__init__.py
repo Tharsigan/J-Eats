@@ -8,6 +8,7 @@ from flask import Flask
 from .admin import bp as admin_bp
 from .admin_ai import bp as admin_ai_bp
 from .admin_ops import bp as admin_ops_bp
+from .admin_security import bp as admin_security_bp
 from .analytics import bp as analytics_bp
 from .assistant import bp as assistant_bp
 from .auth import bp as auth_bp
@@ -45,6 +46,7 @@ def register_routes(app: Flask) -> None:
     app.register_blueprint(courier_bp, url_prefix="/api")
     app.register_blueprint(notifications_bp, url_prefix="/api")
     app.register_blueprint(admin_ops_bp, url_prefix="/api")
+    app.register_blueprint(admin_security_bp, url_prefix="/api")
     app.register_blueprint(locations_bp, url_prefix="/api")
     app.register_blueprint(finance_bp, url_prefix="/api")
     app.register_blueprint(customer_bp, url_prefix="/api")

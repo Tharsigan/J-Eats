@@ -85,6 +85,26 @@ def create_app(config_class=Config) -> Flask:
         res.status_code = exc.status
         if exc.retry_after:
             res.headers["Retry-After"] = str(int(exc.retry_after))
+        # Campus Shield E7: structured audit when Joe usage limits trip (no message text).
+        if exc.status == 429 or exc.code in ("rate_limited", "platform_cap", "voice_limit", "voice_quota"):
+            try:
+                import security_audit
+                from auth import current_user
+                user = None
+                try:
+                    user = current_user()
+                except Exception:  # noqa: BLE001
+                    user = None
+                security_audit.record_standalone(
+                    action="ai.rate_limited", outcome="rate_limited",
+                    actor_type="user" if user else "anonymous",
+                    actor_id=user["id"] if user else None,
+                    actor_role=user.get("role") if user else None,
+                    target_type="assistant", reason_code=exc.code or "rate_limited",
+                    meta={"status": exc.status},
+                )
+            except Exception:  # noqa: BLE001
+                pass
         return res
 
     # A status change that order_flow.TRANSITIONS doesn't allow (the transaction rolls back).

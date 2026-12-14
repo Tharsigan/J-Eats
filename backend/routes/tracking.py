@@ -26,6 +26,14 @@ Cafeteria
 GET /api/cafeteria/riders/approaching                 riders coming to my counter (never destinations)
 
 Nothing here changes an order's status or money. Not yours -> 404.
+
+Campus Shield E6 notes:
+* Ownership is enforced server-side (rider on the job, customer on their order, cafeteria
+  approaching list only). GPS updates never complete delivery or settle money.
+* Browser GPS can be spoofed; the server validates coordinate shape and rate, but cannot
+  prove physical presence. Handover PIN (not GPS) completes delivery.
+* High-frequency location POSTs use a per-process limiter (_limited) for latency; minting
+  of notification stream tickets uses DB-backed auth_rate_limits (shared across workers).
 """
 from __future__ import annotations
 

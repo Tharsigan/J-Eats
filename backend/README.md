@@ -281,12 +281,18 @@ suspending or rejecting an account takes effect immediately.
   get 401. Tokens issued before Phase 1 carry no version and keep working
   until they expire.
 - **Rate limits** (HTTP 429 with `Retry-After`), stored in `auth_rate_limits`
-  with hashed keys: 10 failed sign-ins per account per 15 min, 100 per IP;
-  20 new accounts per IP per hour; 3 reset or confirmation emails per address
-  per hour, 20 per IP; 30 wrong email links per IP per 15 min; 10 wrong
-  current passwords per account per 15 min. Change them in `Config.RATE_LIMITS`,
-  or set `RATE_LIMITS_ENABLED=false`. Per-IP limits are loose on purpose,
-  because campus Wi-Fi puts many students behind one address.
+  with hashed keys (shared across workers): 10 failed sign-ins per account per
+  15 min, 100 per IP; 20 new accounts per IP per hour; 3 reset or confirmation
+  emails per address per hour, 20 per IP; 30 wrong email links per IP per 15 min;
+  10 wrong current passwords per account per 15 min; MFA verify/send buckets;
+  plus Campus Shield Phase E per-account soft limits for order create/cancel,
+  job accept, wallet top-up, complaints, stream tickets, uploads and reauth
+  (see `Config.RATE_LIMITS`). Change them there, or set `RATE_LIMITS_ENABLED=false`.
+  Per-IP limits are loose on purpose, because campus Wi-Fi puts many students
+  behind one address. Limits never permanently lock an account.
+- **Admin Security Centre** (Phase F): `/admin/security*` APIs and the admin UI
+  under `/admin/security` read `security_audit_events` and `security_alerts`
+  (migrations 036–037). Session revoke and MFA reset reuse existing secure flows.
 - Links store only a SHA-256 hash of their token in the database.
 
 Approving an application updates `verification_applications` and the matching

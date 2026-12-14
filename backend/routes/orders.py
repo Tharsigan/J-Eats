@@ -205,6 +205,14 @@ def _payment_ref(tx, prefix: str) -> str:
 def place_order():
     body = request.get_json(silent=True) or {}
     user = current_user()
+    import security
+    blocked = security.consume(
+        ("order_create_user", user["id"]),
+        message="You're placing orders too quickly. Please wait a moment and try again.",
+        actor_id=user["id"], actor_role="customer", target_type="orders",
+    )
+    if blocked:
+        return blocked
     lines = body.get("lines") or []
     fulfillment = body.get("fulfillment")
     payment = body.get("payment")
@@ -569,6 +577,14 @@ def cancel_order(order_id: str):
     and a cancel on the same order run one after the other, and the second one is refused. A repeated cancel is
     refused too (409), so it can never refund twice."""
     user = current_user()
+    import security
+    blocked = security.consume(
+        ("order_cancel_user", user["id"]),
+        message="Too many cancellation attempts. Please wait a moment.",
+        actor_id=user["id"], actor_role="customer", target_type="order", target_id=order_id,
+    )
+    if blocked:
+        return blocked
     reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:200] or "Cancelled by customer"
     with transaction() as tx:
         order = tx.query_one("SELECT * FROM orders WHERE id = %s AND customer_id = %s FOR UPDATE", (order_id, user["id"]))

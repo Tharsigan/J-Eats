@@ -94,10 +94,48 @@ def first_blocked(*checks: tuple[str, str]) -> int:
 def too_many(seconds: int, message: str | None = None):
     minutes = max(1, (seconds + 59) // 60)
     text = message or f"Too many attempts. Please wait {minutes} minute{'s' if minutes != 1 else ''} and try again."
-    res = jsonify(error=text)
+    res = jsonify(error=text, code="rate_limited")
     res.status_code = 429
     res.headers["Retry-After"] = str(seconds)
     return res
+
+
+def _audit_rate_limited(bucket: str, *, actor_id: str | None = None, actor_role: str | None = None,
+                        target_type: str | None = None, target_id: str | None = None) -> None:
+    """Record a structured rate-limit event (Campus Shield E1 / F5). Never raises."""
+    try:
+        import security_audit
+        import security_alerts
+
+        security_audit.record_standalone(
+            action="api.rate_limited", outcome="rate_limited",
+            actor_type="user" if actor_id else "anonymous",
+            actor_id=actor_id, actor_role=actor_role,
+            target_type=target_type or "rate_limit", target_id=bucket,
+            reason_code="rate_limited", meta={"bucket": bucket},
+        )
+        security_alerts.note_rate_limit(bucket=bucket, actor_id=actor_id)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def consume(*checks: tuple[str, str], message: str | None = None,
+            actor_id: str | None = None, actor_role: str | None = None,
+            target_type: str | None = None, target_id: str | None = None):
+    """Campus Shield E1: if any (bucket, key) is full, return a 429 response; else count a hit.
+
+    Database-backed via auth_rate_limits (shared across workers). Soft throttle only —
+    never a permanent lockout. Returns None when the caller may proceed.
+    """
+    wait = first_blocked(*checks)
+    if wait:
+        bucket = checks[0][0] if checks else "unknown"
+        _audit_rate_limited(bucket, actor_id=actor_id, actor_role=actor_role,
+                            target_type=target_type, target_id=target_id)
+        return too_many(wait, message)
+    for bucket, key in checks:
+        hit(bucket, key)
+    return None
 
 
 # ---------------------------------------------------------------- single-use stream tickets

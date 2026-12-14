@@ -74,6 +74,14 @@ def _mine_or_admin(complaint_id: str):
 @require_role("customer")
 def open_complaint(order_id: str):
     user = current_user()
+    import security
+    blocked = security.consume(
+        ("complaint_user", user["id"]),
+        message="Too many complaints in a short time. Please wait and try again.",
+        actor_id=user["id"], actor_role="customer", target_type="order", target_id=order_id,
+    )
+    if blocked:
+        return blocked
     body = request.get_json(silent=True) or {}
     description, bad = _text(body, "description", 10, 2000, "The description")
     if bad:
@@ -146,6 +154,14 @@ def add_message(complaint_id: str):
 @require_role("customer")
 def add_evidence(complaint_id: str):
     user = current_user()
+    import security
+    blocked = security.consume(
+        ("upload_user", user["id"]),
+        message="Too many file uploads. Please wait a moment.",
+        actor_id=user["id"], actor_role="customer", target_type="complaint", target_id=complaint_id,
+    )
+    if blocked:
+        return blocked
     try:
         upload = uploads.read_upload(request.files.get("file"), "complaint evidence")
     except uploads.UploadError as exc:
@@ -193,11 +209,17 @@ def get_evidence(complaint_id: str, evidence_id: int):
         return error(404, "File not found.")
     if not path.is_file():
         return error(404, "The file is missing on the server.")
-    resp = send_file(path, mimetype=uploads.content_type(ev["file_path"]), as_attachment=False,
+    # Campus Shield E4: PDFs always download (never inline); images may display with nosniff.
+    ctype = uploads.content_type(ev["file_path"])
+    as_attachment = not ctype.startswith("image/")
+    resp = send_file(path, mimetype=ctype, as_attachment=as_attachment,
                      download_name=ev["file_name"], max_age=0)
     resp.headers["Cache-Control"] = "private, no-store"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"
+    resp.headers["Content-Disposition"] = resp.headers.get("Content-Disposition") or (
+        f'{"attachment" if as_attachment else "inline"}; filename="{ev["file_name"]}"'
+    )
     return resp
 
 

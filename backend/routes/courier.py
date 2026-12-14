@@ -223,6 +223,14 @@ def _job_out(tx, job_id: str) -> dict:
 @require_role("courier")
 def accept_job(job_id: str):
     rider = current_user()
+    import security
+    blocked = security.consume(
+        ("job_accept_user", rider["id"]),
+        message="Too many job accepts. Slow down a little.",
+        actor_id=rider["id"], actor_role="courier", target_type="courier_job", target_id=job_id,
+    )
+    if blocked:
+        return blocked
     with transaction() as tx:
         # Lock my own row first so two accepts from the same rider can't both pass the limit.
         tx.query_one("SELECT id FROM users WHERE id = %s FOR UPDATE", (rider["id"],))
