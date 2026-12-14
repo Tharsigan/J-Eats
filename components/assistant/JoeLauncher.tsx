@@ -1,6 +1,6 @@
 "use client";
 
-import { JoeAvatar } from "./JoeAvatar";
+import { JoeMascot } from "./JoeMascot";
 import { JoePanel } from "./JoePanel";
 import { joeAvailable } from "@/lib/api/assistant";
 import { useJoeStore } from "@/lib/stores/assistant";
@@ -55,9 +55,9 @@ export function JoeLauncher() {
             void loadStatus();
           }
         }}
-        className="fixed bottom-[calc(5.25rem+var(--dock-h,0rem)+env(safe-area-inset-bottom))] right-4 z-50 hidden h-14 w-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-[var(--shadow-raised)] transition hover:bg-brand-hover md:bottom-[calc(1.5rem+var(--dock-h,0rem))] md:right-6 sm:flex [&:not([aria-expanded=true])]:flex"
+        className="fixed bottom-[calc(5.25rem+var(--dock-h,0rem)+env(safe-area-inset-bottom))] right-4 z-50 hidden h-14 w-14 items-center justify-center rounded-full border-2 border-brand bg-navy text-white shadow-[var(--shadow-raised)] transition hover:scale-105 motion-reduce:hover:scale-100 md:bottom-[calc(1.5rem+var(--dock-h,0rem))] md:right-6 sm:flex [&:not([aria-expanded=true])]:flex"
       >
-        {open ? <X className="h-6 w-6" /> : <JoeAvatar mood="idle" size={46} />}
+        {open ? <X className="h-6 w-6" /> : <JoeMascot state="idle" size={52} decorative className="-mt-1" />}
       </button>
     </>
   );

@@ -157,7 +157,7 @@ export function JoeActionCard({ card, onNavigate }: { card: AssistantActionCard;
     setAsking(false);
     const next = await run("confirm", () => confirmAssistantAction(card.id));
     if (!next) return;
-    setFlash(next.status === "succeeded" ? "success" : "error");
+    setFlash(next.status !== "succeeded" ? "error" : next.actionKind === "place_order" ? "celebrating" : "happy");
     // Add to cart happens in this browser (the cart lives here), with the lines the server priced.
     if (next.status === "succeeded" && next.result?.clientAction === "add_to_cart") {
       for (const l of next.result.lines ?? []) {

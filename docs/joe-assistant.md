@@ -333,7 +333,31 @@ key, checks the results in code (no AI judge) and writes
 `--delay 8` or more: the free tier allows about 15 Gemini calls a minute and a
 message takes 2 or 3.
 
-## 8. Known limits
+## 8. Joe the mascot
+
+`components/assistant/JoeMascot.tsx` is the only way Joe is drawn, so he looks
+the same everywhere (chat button, chat header, welcome screen, typing
+indicator, and the customer Home page card `JoeHomeCard.tsx`).
+
+- **Art.** `public/images/joe/joe-full.webp` (whole character, 720 px wide,
+  about 65 KB) and `joe-head.webp` (head and hat, 256 px, about 15 KB), cut out
+  of the approved mascot image with the face removed from the visor.
+  `next/image` serves them at the size each place needs.
+- **Face.** The glowing cyan eyes and mouth are SVG drawn over the visor, so
+  expressions change without new images. `VISOR` in the component holds where
+  the visor is in each image; update it if the art is replaced.
+- **States.** `idle`, `welcome`, `thinking`, `talking`, `happy`,
+  `celebrating`, `recommending`, `confused`, `error` (type `JoeState` in
+  `lib/types.ts`). The chat picks one from what is happening: thinking while
+  waiting, talking after an answer, recommending when the answer has food
+  cards, confused after a refusal, celebrating after an order is placed, happy
+  after another confirmed action, error on a failure, welcome on a new chat.
+- **Motion.** CSS transforms and opacity only, no animation library and no
+  JavaScript timers per frame; everything stops under `prefers-reduced-motion`.
+- Use `<JoeMascot state="..." variant="head|full" size={px} />`, with
+  `decorative` when visible text already names Joe.
+
+## 9. Known limits
 
 - Joe acts only through the five confirmed action kinds above. It never
   cancels orders, moves money, tops up wallets or changes settings.
@@ -341,8 +365,7 @@ message takes 2 or 3.
   menu items.
 - The router understands short, common phrasings; anything else needs Gemini,
   so in basic mode Joe can answer fewer questions.
-- Joe's face is an SVG drawing (`components/assistant/JoeAvatar.tsx`); a
-  drawn character can replace it there alone.
+- Joe's look is the approved mascot art; see "Joe the mascot" below.
 - The panel's own labels are English; Joe answers in the user's language.
   Order status words inside a Tamil or Sinhala reply are filled in English.
 - Sinhala is beta until native speakers review it (average 4 of 5 or better).

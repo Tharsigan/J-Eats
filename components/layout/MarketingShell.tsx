@@ -5,6 +5,7 @@ import { CampusBanner } from "./CampusBanner";
 import { Logo } from "./Logo";
 import { BottomDock } from "./BottomDock";
 import { NotificationPopups } from "./NotificationPopups";
+import { JoeLauncher } from "@/components/assistant/JoeLauncher";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { buttonClass } from "@/components/ui/Button";
 import { MARKETING_NAV, WORKSPACE_META } from "@/lib/nav";
@@ -134,6 +135,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
       </main>
       <AppFooter />
       {user && <NotificationPopups />}
+      {user?.role === "customer" && <JoeLauncher />}
     </div>
   );
 }

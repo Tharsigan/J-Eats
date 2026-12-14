@@ -26,11 +26,12 @@ import type {
   AssistantMessage,
   AssistantReply,
   AssistantStatus,
+  JoeState as JoeFace,
 } from "../types";
 import { useCartStore } from "./cart";
 
-/** Joe's face: what the avatar shows. Derived from the chat, never stored on the server. */
-export type JoeMood = "idle" | "greeting" | "thinking" | "responding" | "success" | "error";
+/** Joe's face: what the mascot shows. Derived from the chat, never stored on the server. */
+export type JoeMood = JoeFace;
 
 /** The browser cart as Joe may see it: item ids and quantities, nothing else. */
 export function cartContext() {
@@ -70,6 +71,8 @@ type JoeState = {
   /** Put the server's newer copy of a card (an action after Confirm, Cancel or an edit) in every message that shows it. */
   replaceCard: (card: AssistantCard) => void;
   setFlash: (mood: JoeMood) => void;
+  /** Open the panel and ask (from the Home page). Without the privacy notice accepted it only opens. */
+  openAndAsk: (text: string, page: string) => void;
 };
 
 const EMPTY = {
@@ -249,4 +252,9 @@ export const useJoeStore = create<JoeState>()((set, get) => ({
     })),
 
   setFlash: (mood) => set({ flash: { mood, at: Date.now() } }),
+
+  openAndAsk: (text, page) => {
+    set({ open: true });
+    if (get().status?.noticeAccepted && !get().sending) void get().send(text, page);
+  },
 }));
