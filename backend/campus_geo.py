@@ -288,6 +288,24 @@ def map_point(place: dict) -> tuple[float, float, bool] | None:
     return None
 
 
+def nearest_place_name(lat: float, lng: float, within: float = 150) -> str | None:
+    """The name of the campus place closest to a point, within `within` metres; None when nothing is near.
+
+    Every named place counts, verified or placed from the campus map (map_point): with only the
+    verified ones, a spot beside the New FMSC Building was named after Bandaranayake Hall, 150 m away.
+    """
+    best = None
+    for f in campus().places:
+        pt = map_point(f)
+        name = (f.get("properties") or {}).get("name")
+        if not pt or not name:
+            continue
+        d = haversine_m(float(lat), float(lng), pt[0], pt[1])
+        if best is None or d < best[0]:
+            best = (d, name)
+    return best[1] if best and best[0] <= within else None
+
+
 def vendor_map_point(vendor_id: str | None, c: "Campus | None" = None) -> tuple[float, float, bool] | None:
     """The canteen's spot on the campus map (verified or estimated), by vendor id."""
     if not vendor_id:

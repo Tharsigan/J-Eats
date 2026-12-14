@@ -85,6 +85,8 @@ export function shortName(name: string): string {
     "Department of Zoology": "Zoology",
     "Department of Botany": "Botany",
   };
+  const near = /^Near (.+)$/.exec(name);
+  if (near && known[near[1]]) return `Near ${known[near[1]]}`;
   return known[name] ?? name;
 }
 
