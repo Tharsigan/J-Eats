@@ -15,7 +15,7 @@ last_verified: 2026-12-14
 6. You pay the rider the rider fee in cash, and you can rate the delivery.
 
 ## Delivery fee
-Delivery has a rider fee that you pay the rider in cash at the door, never online, even if the food was paid from your wallet. J-Eats takes nothing from it. It is Student Rs. 20 (rainy season Rs. 30), lecturer or academic staff Rs. 50 (rainy Rs. 60), non-academic staff Rs. 10 (rainy Rs. 30). A J-Eats administrator switches between normal and rainy-season rates. Several items from one cafeteria pay one fee; items from two cafeterias at the same time are two orders and two fees. Your wallet must keep the fee free as a guarantee from ordering until 24 hours after delivery. If you don't pay the rider, the rider can report it and an administrator can move the fee from your wallet to the rider.
+Delivery has a rider fee that you pay the rider in cash at the door, never online, even if the food was paid from your wallet. J-Eats takes nothing from it. It is Student Rs. 20 (rainy season Rs. 30), lecturer or academic staff Rs. 50 (rainy Rs. 60), non-academic staff Rs. 10 (rainy Rs. 30). A J-Eats administrator switches between normal and rainy-season rates. Several items from one cafeteria pay one fee; items from two cafeterias at the same time are two orders and two fees. Nothing is held in your wallet for it. If you don't pay the rider, the rider can report it within 24 hours; an administrator reviews it and may record it as a charge you owe, collected in cash or from money already in your wallet.
 
 ## Delivery areas
 Deliveries go to campus locations (faculties, halls, the library and similar). Customers can save campus delivery addresses on their Profile page or at checkout.

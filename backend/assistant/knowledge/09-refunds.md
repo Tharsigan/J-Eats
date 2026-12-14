@@ -7,7 +7,7 @@ last_verified: 2026-12-14
 ---
 
 ## When you get a refund
-Refunds for cancelled orders are automatic and follow who caused the cancellation. Before the cafeteria accepts an order, everything paid for the food is refunded. After it accepts: if the cafeteria or J-Eats is at fault, you get a full refund; if you cancel, the cafeteria keeps 50% of the food price (never the rider fee) and the rest is refunded. Orders no one accepts in time are cancelled and refunded in full. Wallet refunds arrive in the wallet at once; Wallet > Refunds lists every refund on your orders. A card payment that arrives after the order was cancelled is also refunded. These rules may change: the app's cancel dialog always shows the exact amount before you confirm.
+Cancelled orders are refunded 100% of the food price. You can cancel while the order is placed or accepted; once the cafeteria starts preparing it, you can't. If the cafeteria cancels, the refund goes back the way you paid: wallet credit, card refund, or cash handed back at the counter (a cash refund shows Refund pending until the staff confirm the handover; it never goes to the wallet). Orders no one accepts in time are cancelled and refunded in full. Wallet refunds arrive in the wallet at once; Wallet > Refunds lists every refund on your orders. A card payment that arrives after the order was cancelled is also refunded. These rules may change: the app's cancel dialog always shows the exact amount before you confirm.
 
 ## Cash orders
 A cancelled cash order had no charge, so there is nothing to refund.
