@@ -1,7 +1,7 @@
 """Joe, the J-Eats assistant. Everything here is a thin layer over assistant/.
 
 GET    /api/ai/status                         {enabled, languages, betaLanguages, noticeVersion,
-                                              maxMessageChars}; with a token also noticeAccepted.
+                                              maxMessageChars, voice}; with a token also noticeAccepted.
                                               Never the model, key or limits' internals.
 POST   /api/ai/privacy/accept                 {noticeVersion} -> {ok}
 GET    /api/ai/conversations                  my last 20: [{id, title, lastMessageAt, language}]
