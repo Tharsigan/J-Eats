@@ -231,6 +231,13 @@ def update_me():
 def set_avatar():
     body = request.get_json(silent=True) or {}
     user = current_user()
+    blocked = security.consume(
+        ("upload_user", user["id"]),
+        message="Too many photo uploads. Please wait a moment.",
+        actor_id=user["id"], actor_role=user.get("role"), target_type="avatar",
+    )
+    if blocked:
+        return blocked
     try:
         url = uploads.save_avatar(body.get("image"))
     except uploads.UploadError as exc:
@@ -363,6 +370,13 @@ def reauthenticate():
     body = request.get_json(silent=True) or {}
     password = str(body.get("password") or "")
     user = current_user()
+    blocked = security.consume(
+        ("reauth_user", user["id"]),
+        message="Too many re-authentication attempts. Please wait a moment.",
+        actor_id=user["id"], actor_role=user.get("role"), target_type="session",
+    )
+    if blocked:
+        return blocked
     wait = security.retry_after("change_password_user", user["id"])
     if wait:
         return security.too_many(wait)

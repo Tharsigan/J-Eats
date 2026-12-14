@@ -261,10 +261,13 @@ def download_document(doc_id: int):
         return _error(404, "Document not found.")
     if not path.is_file():
         return _error(404, "The document file is missing on the server.")
+    # Campus Shield E4: verification docs are private; PDF always as attachment.
+    ctype = uploads.content_type(doc["file_url"])
+    as_attachment = not ctype.startswith("image/")
     resp = send_file(
         path,
-        mimetype=uploads.content_type(doc["file_url"]),
-        as_attachment=False,
+        mimetype=ctype,
+        as_attachment=as_attachment,
         download_name=doc["name"],
         max_age=0,
     )

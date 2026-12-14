@@ -48,6 +48,7 @@ python migrate.py            # apply pending migrations
 | `034_device_sessions.sql` | Campus Shield phase B: device sessions and re-authentication. |
 | `035_mfa.sql` | Campus Shield phase C: two-step verification tables. |
 | `036_security_audit_events.sql` | Campus Shield phase D: append-only `security_audit_events` (structured security audit; app INSERT-only, no mutation API; optional production REVOKE UPDATE/DELETE — migrate.py does not support triggers). Only adds. |
+| `037_security_alerts.sql` | Campus Shield phases E+F: `security_alerts` for Admin Security Centre (thresholded, fingerprint-deduped). Only adds. |
 
 Naming: `NNN_short_description.sql` (three digits, lowercase, underscores), next
 free number. Never edit or delete a file once it has been applied; add a new one.

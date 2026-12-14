@@ -219,6 +219,13 @@ PROTECTED = [
     ("POST", "/api/admin/orders/x/status", {"admin"}),
     ("POST", "/api/admin/orders/x/cancel", {"admin"}),
     ("GET", "/api/admin/security-audit", {"admin"}),
+    ("GET", "/api/admin/security/summary", {"admin"}),
+    ("GET", "/api/admin/security/alerts", {"admin"}),
+    ("POST", "/api/admin/security/alerts/x/acknowledge", {"admin"}),
+    ("GET", "/api/admin/security/sessions", {"admin"}),
+    ("DELETE", "/api/admin/security/sessions/x", {"admin"}),
+    ("POST", "/api/admin/security/users/x/sessions/revoke-all", {"admin"}),
+    ("GET", "/api/admin/security/users/x/mfa", {"admin"}),
     ("GET", "/api/admin/stats", {"admin"}),
     ("PUT", "/api/admin/settings", {"admin"}),
     # Demo reset is switched off against MariaDB: everyone, admin included, gets 403.

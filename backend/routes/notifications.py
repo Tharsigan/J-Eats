@@ -310,6 +310,14 @@ def push_unsubscribe():
 @require_auth
 def stream_ticket():
     user = current_user()
+    import security
+    blocked = security.consume(
+        ("stream_ticket_user", user["id"]),
+        message="Too many live connections requested. Close a tab and try again shortly.",
+        actor_id=user["id"], actor_role=user.get("role"), target_type="stream",
+    )
+    if blocked:
+        return blocked
     now = datetime.now(timezone.utc)
     ticket = jwt.encode(
         {"sub": user["id"], "ver": int(user.get("token_version") or 0), **_session_claim(), "aud": TICKET_AUDIENCE,
