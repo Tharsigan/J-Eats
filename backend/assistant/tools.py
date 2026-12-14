@@ -171,7 +171,7 @@ DECLARATIONS: dict[str, dict] = {
             "date": {**_S, "description": "YYYY-MM-DD for a pre-order on a later day"},
             "address_id": {**_S, "description": "A saved address id"},
             "drop_location_id": {**_S, "description": "A campus drop-off point id"},
-            "destination": {**_S, "description": "Campus delivery place as the user wrote it"},
+            "destination": {**_S, "description": "Campus building or place as the user wrote it; J-Eats matches it to a campus building"},
         }, "required": ["items"]},
     },
     "prepare_add_to_cart": {

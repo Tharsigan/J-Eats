@@ -676,7 +676,11 @@ export type AssistantActionQuote = {
     payments: PaymentMethod[];
     addresses: { id: string; label?: string | null; destination?: string | null }[];
     dropoffs: { id: string; name: string }[];
+    /** Campus buildings and drop-off points the customer can choose ("place:<id>" or "drop:<id>"). */
+    buildings?: { id: string; name: string; kind: string }[];
   };
+  building?: string | null;
+  usesCurrentLocation?: boolean;
   // complaint
   orderId?: string;
   orderStatus?: string;

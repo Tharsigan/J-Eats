@@ -85,6 +85,10 @@ export type AssistantActionChanges = {
   addressId?: string | null;
   dropLocationId?: string | null;
   destination?: string | null;
+  /** A campus building from quote.options.buildings. */
+  building?: string;
+  /** The phone's position; the server checks it is on campus and reachable, like checkout does. */
+  currentLocation?: { lat: number; lng: number };
   date?: string;
   category?: string;
   description?: string;
