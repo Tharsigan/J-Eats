@@ -291,12 +291,17 @@ def approve_payout(payout_id: str):
         notifier.email_payout(tx, rider["id"], row["amount"], approved=True, reference=reference)
         log_event(tx, "ok", f"Admin {admin['name']} approved {rs(row['amount'])} payout for {rider['name']}"
                             f"{' · ' + reference if reference else ''}")
+        import security_audit
+        security_audit.record(tx, action="payout.approved", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="payout", target_id=payout_id,
+                              meta={"amount": money(row["amount"]), "courierId": rider["id"]})
         out = tx.query_one("SELECT * FROM payout_requests WHERE id = %s", (payout_id,))
     return jsonify(payout_json(out))
 
 
 @bp.post("/admin/payouts/<payout_id>/reject")
 @require_role("admin")
+@require_recent_auth  # Campus Shield D-03: decides a withdrawal request (money stays, but liability changes)
 def reject_payout(payout_id: str):
     reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:255]
     if not reason:
@@ -315,6 +320,10 @@ def reject_payout(payout_id: str):
                body=f"{rs(row['amount'])}: {reason}. The money is still in your wallet.", href="/courier/earnings", type="payout_rejected")
         notifier.email_payout(tx, row["courier_id"], row["amount"], approved=False, reason=reason)
         log_event(tx, "warn", f"Admin {admin['name']} rejected payout {payout_id}: {reason}")
+        import security_audit
+        security_audit.record(tx, action="payout.rejected", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="payout", target_id=payout_id,
+                              meta={"courierId": row["courier_id"]})
         out = tx.query_one("SELECT * FROM payout_requests WHERE id = %s", (payout_id,))
     return jsonify(payout_json(out))
 
@@ -384,12 +393,17 @@ def refund_sent(refund_id: str):
                body=f"{rs(row['amount'])} was refunded to your card (ref {reference}). Banks can take a few days to show it.",
                href="/customer/orders", type="refund")
         log_event(tx, "ok", f"Admin {admin['name']} sent the {rs(row['amount'])} card refund for {row['order_id']} ({reference})")
+        import security_audit
+        security_audit.record(tx, action="refund.sent", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="refund", target_id=refund_id,
+                              meta={"orderId": row["order_id"], "amount": money(row["amount"])})
         out = tx.query_one(_REFUND_SQL + " WHERE r.id = %s", (refund_id,))
     return jsonify(refund_json(out))
 
 
 @bp.post("/admin/refunds/<refund_id>/failed")
 @require_role("admin")
+@require_recent_auth  # Campus Shield D-03: marks a card refund failed (ops follow-up)
 def refund_failed(refund_id: str):
     reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:255]
     if not reason:
@@ -404,6 +418,10 @@ def refund_failed(refund_id: str):
         notify(tx, role="admin", title=f"Card refund failed · {row['order_id']}", body=f"{rs(row['amount'])}: {reason}. "
                "Retry it in the merchant portal and mark it sent.", href="/admin/refunds", type="refund_to_send")
         log_event(tx, "warn", f"Admin {admin['name']} marked the card refund for {row['order_id']} failed: {reason}")
+        import security_audit
+        security_audit.record(tx, action="refund.failed", outcome="failure", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="refund", target_id=refund_id,
+                              reason_code="refund_marked_failed", meta={"orderId": row["order_id"]})
         out = tx.query_one(_REFUND_SQL + " WHERE r.id = %s", (refund_id,))
     return jsonify(refund_json(out))
 
@@ -517,6 +535,10 @@ def settle_vendor(vendor_id: str):
         notifier.email_settlement(tx, vendor_id, amount, reference, method)
         log_event(tx, "ok", f"Admin {admin['name']} paid {vendor['name']} {rs(amount)} ({method}"
                             f"{' · ' + reference if reference else ''})")
+        import security_audit
+        security_audit.record(tx, action="vendor.settlement_created", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="settlement", target_id=sid,
+                              meta={"vendorId": vendor_id, "amount": money(amount), "method": method})
         row = tx.query_one("SELECT s.*, v.name AS vendor_name FROM vendor_settlements s JOIN vendors v ON v.id = s.vendor_id "
                            "WHERE s.id = %s", (sid,))
     return jsonify(settlement_json(row)), 201

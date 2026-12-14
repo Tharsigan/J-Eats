@@ -130,6 +130,56 @@ def logs():
                          filename="system-log", csv_rows=[{**i, "time": local_text(r["created_at"])} for i, r in zip(items, rows)])
 
 
+@bp.get("/admin/security-audit")
+@require_role("admin")
+def security_audit_list():
+    """Campus Shield D-4: read-only structured security events (foundation for Phase F).
+
+    Filters: action, actorId, targetType, targetId, outcome, plus the usual date period.
+    No edit/delete routes exist; the table is append-only.
+    """
+    import security_audit
+
+    if not security_audit.ready():
+        return error(503, "Security audit needs database migration 036.")
+    cond, params = period("all").where("occurred_at")
+    action = (request.args.get("action") or "").strip()
+    if action:
+        if action not in security_audit.ACTIONS:
+            return error(400, "Unknown action filter.")
+        cond += " AND action = %s"
+        params += (action,)
+    actor_id = (request.args.get("actorId") or "").strip()[:36]
+    if actor_id:
+        cond += " AND actor_id = %s"
+        params += (actor_id,)
+    target_type = (request.args.get("targetType") or "").strip()[:32]
+    if target_type:
+        cond += " AND target_type = %s"
+        params += (target_type,)
+    target_id = (request.args.get("targetId") or "").strip()[:64]
+    if target_id:
+        cond += " AND target_id = %s"
+        params += (target_id,)
+    outcome = (request.args.get("outcome") or "").strip()
+    if outcome:
+        if outcome not in security_audit.OUTCOMES:
+            return error(400, "Outcome must be success, failure, denied or rate_limited.")
+        cond += " AND outcome = %s"
+        params += (outcome,)
+    limit, offset = paging(100)
+    if limit is not None and limit > 200:
+        return error(400, "Page size can be at most 200.")
+    total = query_one(f"SELECT COUNT(*) AS n FROM security_audit_events WHERE {cond}", params)["n"]
+    page, page_params = limit_sql(limit, offset)
+    rows = query(
+        f"SELECT * FROM security_audit_events WHERE {cond} ORDER BY occurred_at DESC, id DESC{page}",
+        (*params, *page_params),
+    )
+    items = [security_audit.event_json(r) for r in rows]
+    return list_response(items, total, limit, offset)
+
+
 @bp.get("/admin/analytics/peak")
 @require_role("admin")
 def peak_hours():
@@ -186,6 +236,7 @@ STATUS_COPY = {
 
 @bp.post("/admin/orders/<order_id>/status")
 @require_role("admin")
+@require_recent_auth  # Campus Shield D-03: status override can settle money (e.g. delivered)
 def override_status(order_id: str):
     body = request.get_json(silent=True) or {}
     target = str(body.get("status") or "")
@@ -199,19 +250,25 @@ def override_status(order_id: str):
         order = tx.query_one("SELECT * FROM orders WHERE id = %s FOR UPDATE", (order_id,))
         if not order:
             return error(404, "Order not found.")
+        from_status = order["status"]
         change_status(tx, order, target, actor_of(admin), note=f"Admin: {note}" if note else "Admin override")
         notify(tx, user_id=order["customer_id"], title=f"Order {order_id}",
                body=f"Your order {STATUS_COPY[target]} (updated by J Eats support).", href=f"/customer/track?id={order_id}", type="order_update")
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} updated",
                       f"J Eats support moved it to {target.replace('_', ' ')}.", "/cafeteria/orders", type="kitchen_order_updated")
-        log_event(tx, "warn", f"Admin {admin['name']} moved {order_id} {order['status']} → {target}"
+        log_event(tx, "warn", f"Admin {admin['name']} moved {order_id} {from_status} → {target}"
                               f"{': ' + note if note else ''}")
+        import security_audit
+        security_audit.record(tx, action="order.status_override", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="order", target_id=order_id,
+                              meta={"from": from_status, "to": target})
         out = orders_json(tx.query("SELECT * FROM orders WHERE id = %s", (order_id,)), tx.query, show_code=True)[0]
     return jsonify(out)
 
 
 @bp.post("/admin/orders/<order_id>/cancel")
 @require_role("admin")
+@require_recent_auth  # Campus Shield D-03: cancel triggers refunds and rider compensation
 def admin_cancel(order_id: str):
     body = request.get_json(silent=True) or {}
     reason = str(body.get("reason") or "").strip()[:200]
@@ -231,6 +288,10 @@ def admin_cancel(order_id: str):
                body=f"J Eats support cancelled it: {reason}. {settlement.customer_note(tx, order)}", href="/customer/orders", type="order_cancelled")
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"J Eats support: {reason}", "/cafeteria/orders", type="kitchen_order_cancelled")
         log_event(tx, "warn", f"Admin {admin['name']} cancelled {order_id}: {reason}")
+        import security_audit
+        security_audit.record(tx, action="order.admin_cancel", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="order", target_id=order_id,
+                              meta={"fault": fault if fault in ("customer", "cafeteria", "system") else None})
         out = orders_json(tx.query("SELECT * FROM orders WHERE id = %s", (order_id,)), tx.query, show_code=True)[0]
     return jsonify(out)
 
@@ -370,6 +431,10 @@ def save_settings():
         if was_open != open_now:
             notify(tx, role="customer", title="Ordering is open" if open_now else "Ordering paused",
                    body="Campus kitchens are taking orders again." if open_now else "New orders are paused by campus operations.", type="ordering_status")
+        import security_audit
+        security_audit.record(tx, action="settings.changed", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="settings",
+                              target_id="platform", meta={"orderingOpen": open_now})
         log_event(tx, "ok", f"Settings saved · delivery {rs(fee)} · rider payout {rs(payout)} · cash until {cutoff}:00 · "
                             f"ordering {'open' if open_now else 'paused'}")
         row = tx.query_one("SELECT * FROM platform_settings WHERE id = 1")
@@ -623,6 +688,7 @@ def _claim_out(tx, claim_id: str) -> dict:
 
 @bp.post("/admin/rider-fee-claims/<claim_id>/confirm")
 @require_role("admin")
+@require_recent_auth  # Campus Shield D-03: confirmed charges pause the customer's new orders
 def confirm_rider_fee_claim(claim_id: str):
     """The admin confirms the customer owes this charge. New orders pause until it is settled."""
     admin = current_user()
@@ -636,6 +702,10 @@ def confirm_rider_fee_claim(claim_id: str):
         charges.confirm(tx, claim, admin, note)
         log_event(tx, "warn", f"Admin {admin['name']} confirmed charge {claim_id}: {rs(claim['amount'])} "
                               f"for {claim['order_id']}")
+        import security_audit
+        security_audit.record(tx, action="rider_fee_claim.confirmed", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="rider_fee_claim",
+                              target_id=claim_id, meta={"orderId": claim["order_id"]})
         out = _claim_out(tx, claim_id)
     return jsonify(out)
 
@@ -669,6 +739,10 @@ def approve_rider_fee_claim(claim_id: str):
             charges.collect(tx, claim, admin, via, reference, note)
             log_event(tx, "warn", f"Admin {admin['name']} settled charge {claim_id} via {via}: {rs(claim['amount'])} "
                                   f"for {claim['order_id']}")
+            import security_audit
+            security_audit.record(tx, action="rider_fee_claim.approved", outcome="success", actor_type="user",
+                                  actor_id=admin["id"], actor_role="admin", target_type="rider_fee_claim",
+                                  target_id=claim_id, meta={"orderId": claim["order_id"], "via": via})
             out = _claim_out(tx, claim_id)
     except InsufficientFunds:
         if via == "cafeteria":
@@ -681,6 +755,7 @@ def approve_rider_fee_claim(claim_id: str):
 
 @bp.post("/admin/rider-fee-claims/<claim_id>/reject")
 @require_role("admin")
+@require_recent_auth  # Campus Shield D-03: closes an outstanding rider/customer liability
 def reject_rider_fee_claim(claim_id: str):
     admin = current_user()
     note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:300]
@@ -697,6 +772,10 @@ def reject_rider_fee_claim(claim_id: str):
                body="Nothing is owed and nothing was taken from your wallet.", href="/customer/orders",
                type="rider_fee_claim")
         log_event(tx, "info", f"Admin {admin['name']} rejected rider fee report {claim_id}: {note}")
+        import security_audit
+        security_audit.record(tx, action="rider_fee_claim.rejected", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="rider_fee_claim",
+                              target_id=claim_id, meta={"orderId": claim["order_id"]})
         out = _claim_out(tx, claim_id)
     return jsonify(out)
 

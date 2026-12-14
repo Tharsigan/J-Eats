@@ -218,6 +218,7 @@ PROTECTED = [
     ("GET", "/api/admin/orders", {"admin"}),
     ("POST", "/api/admin/orders/x/status", {"admin"}),
     ("POST", "/api/admin/orders/x/cancel", {"admin"}),
+    ("GET", "/api/admin/security-audit", {"admin"}),
     ("GET", "/api/admin/stats", {"admin"}),
     ("PUT", "/api/admin/settings", {"admin"}),
     # Demo reset is switched off against MariaDB: everyone, admin included, gets 403.

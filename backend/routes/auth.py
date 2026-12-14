@@ -120,6 +120,11 @@ def login():
     )
     if not user:
         other = matching[0] if matching else None
+        import security_audit
+        # Standalone: no main transaction; never log the identifier (may be an email).
+        security_audit.record_standalone(
+            action="auth.login_failed", outcome="failure", actor_type="anonymous",
+            reason_code="invalid_credentials", meta={"role": role})
         if other and other["role"] != role:
             return _error(401, f"This account is registered as {ROLE_LABEL[other['role']]}. Use that login instead.")
         if other and other["customer_sub_role"]:
@@ -128,6 +133,10 @@ def login():
         return _error(401, "Incorrect email/ID or password.")
 
     if user["status"] == "suspended":
+        import security_audit
+        security_audit.record_standalone(
+            action="auth.login_failed", outcome="denied", actor_type="user", actor_id=user["id"],
+            actor_role=user["role"], reason_code="account_suspended")
         return _error(403, "This account has been suspended by an administrator. Contact J Eats support.")
     status = "approved" if user["role"] == "admin" else user["verification_status"]
     if status == "rejected":
@@ -170,6 +179,13 @@ def _signed_in(user: dict, *, mfa: bool = False):
             )
         except pymysql.MySQLError:  # logging must never block a valid sign-in
             log.exception("Could not write the sign-in log entry")
+        try:
+            import security_audit
+            security_audit.record(tx, action="auth.login_success", outcome="success", actor_type="user",
+                                  actor_id=user["id"], actor_role=user["role"], session_id=sid,
+                                  meta={"mfa": bool(mfa)})
+        except Exception:  # noqa: BLE001 - audit must never block a valid sign-in
+            log.exception("Could not write the sign-in security audit event")
     mailer.wake()
     return jsonify(user=user_json(user), token=issue_token(user, sid))
 
@@ -278,6 +294,10 @@ def logout():
                 sessions.revoke(tx, user["id"], reason="signed_out", session_id=claims["sid"])
             else:  # a token from before device sessions: the old rule, every device
                 revoke_tokens(tx, user["id"])
+            import security_audit
+            security_audit.record(tx, action="auth.logout", outcome="success", actor_type="user",
+                                  actor_id=user["id"], actor_role=user["role"],
+                                  session_id=claims.get("sid") if claims else None)
     return jsonify(ok=True)
 
 
@@ -294,6 +314,9 @@ def logout_all():
             push.delete_subscription(tx, user["id"], None)
         tx.execute("INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
                    (new_id("log"), f"{user['name']} signed out on every device", _utcnow()))
+        import security_audit
+        security_audit.record(tx, action="auth.logout_all", outcome="success", actor_type="user",
+                              actor_id=user["id"], actor_role=user["role"])
     return jsonify(ok=True)
 
 
@@ -316,6 +339,10 @@ def end_session(session_id: str):
         if not found:
             return _error(404, "That session has already ended.")
         sessions.revoke(tx, user["id"], reason="signed_out_remotely", session_id=found["id"])
+        import security_audit
+        security_audit.record(tx, action="auth.session_revoked", outcome="success", actor_type="user",
+                              actor_id=user["id"], actor_role=user["role"], target_type="session",
+                              target_id=found["id"])
     return jsonify(ok=True)
 
 

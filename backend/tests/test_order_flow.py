@@ -179,9 +179,11 @@ def test_rider_needs_the_right_code(client, customer_headers, caf, rider, sql):
 
     res = client.post(f"/api/courier/jobs/{jid}/complete", json={}, headers=rider)
     assert res.status_code == 400 and "4-digit" in res.get_json()["error"]
-    res = client.post(f"/api/courier/jobs/{jid}/complete", json={"code": wrong}, headers=rider)
-    assert res.status_code == 400 and "4 tries left" in res.get_json()["error"]
+    # Campus Shield D-01: empty/malformed codes count toward the lockout.
     assert sql("SELECT handover_attempts FROM courier_jobs WHERE id=%s", (jid,)) == [{"handover_attempts": 1}]
+    res = client.post(f"/api/courier/jobs/{jid}/complete", json={"code": wrong}, headers=rider)
+    assert res.status_code == 400 and "3 tries left" in res.get_json()["error"]
+    assert sql("SELECT handover_attempts FROM courier_jobs WHERE id=%s", (jid,)) == [{"handover_attempts": 2}]
     assert sql("SELECT status FROM orders WHERE id=%s", (o["id"],)) == [{"status": "out_for_delivery"}]
     assert balance(sql, "u_cou") == 0
 

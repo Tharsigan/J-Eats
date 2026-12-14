@@ -45,6 +45,9 @@ python migrate.py            # apply pending migrations
 | `029_rider_multi_delivery.sql` | Riders carry several deliveries: the default of `platform_settings.max_active_jobs_per_rider` becomes 10, and a setting still at the old 1 is raised to 10 (admins can lower it; the API never allows more than 10). Creates `rider_route_plans` (one row per rider: the recommended stop order and when it was computed, so the route doesn't reshuffle needlessly). No order, job or money rows change. |
 | `030_cafeteria_promotions.sql` | Cafeteria promotions, two unrelated tables: `explore_ads` (Explore Foods ad requests: title, description, image, requested start, status pending/approved/rejected/withdrawn, approved start and end, reviewer and reason; unique per cafeteria per campus day) and `vendor_featured_items` (up to 3 featured foods per cafeteria, positions 1 to 3, optional own photo; removed with the food). Only new tables. |
 | `032_assistant_actions.sql` | Joe 2.0: creates `ai_actions`, one row per action Joe prepared and the user confirmed or not (kind, owner, conversation, validated payload, quote shown, status, verified result, timestamps). The audit trail for Joe's confirmed actions. Only adds. (031 is reserved for the cancellation-charges migration in pull request 77.) |
+| `034_device_sessions.sql` | Campus Shield phase B: device sessions and re-authentication. |
+| `035_mfa.sql` | Campus Shield phase C: two-step verification tables. |
+| `036_security_audit_events.sql` | Campus Shield phase D: append-only `security_audit_events` (structured security audit; app INSERT-only, no mutation API; optional production REVOKE UPDATE/DELETE — migrate.py does not support triggers). Only adds. |
 
 Naming: `NNN_short_description.sql` (three digits, lowercase, underscores), next
 free number. Never edit or delete a file once it has been applied; add a new one.
