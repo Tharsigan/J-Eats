@@ -1,6 +1,7 @@
 "use client";
 
 import { MarketingShell } from "@/components/layout/MarketingShell";
+import { JoeHomeCard } from "@/components/assistant/JoeHomeCard";
 import { FoodCard } from "@/components/food/FoodCard";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card, SectionHeader } from "@/components/ui/Card";
@@ -194,6 +195,8 @@ export default function Home() {
 
       <div className="mx-auto max-w-7xl px-4 lg:px-6">
         {loadError && <p className="note-danger mb-6 rounded-lg px-3 py-2 text-sm">Could not load the menu: {loadError}</p>}
+
+        <JoeHomeCard />
 
         <section aria-labelledby="canteens">
           <SectionHeader

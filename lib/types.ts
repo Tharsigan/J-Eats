@@ -774,6 +774,18 @@ export type AssistantCard =
   | AssistantJobsCard
   | AssistantKitchenCard;
 
+/** Joe the mascot's expressions (components/assistant/JoeMascot.tsx). */
+export type JoeState =
+  | "idle"
+  | "welcome"
+  | "thinking"
+  | "talking"
+  | "happy"
+  | "celebrating"
+  | "recommending"
+  | "confused"
+  | "error";
+
 /** GET /api/ai/hint: the page-aware greeting and chips (no Gemini call). */
 export type AssistantHint = { page: string | null; greeting: string; suggestions: string[] };
 /** How an answer was made: gemini, router (no AI call), or fallback:<reason> (basic mode while Gemini is unavailable). */

@@ -10,6 +10,14 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (Joe the mascot, 14 Dec 2026)
+- **Joe has his official look.** The approved mascot (white robot chef, green hat, blue J-Eats apron) replaces
+  the placeholder drawing in the chat button, chat header, welcome screen and typing indicator, with a live
+  glowing face for nine moods: idle, welcome, thinking, talking, happy, celebrating, recommending, confused and
+  error. Light CSS motion that stops for reduced-motion users; two small images (about 80 KB together).
+- **Joe on the Home page.** Signed-in customers see a Joe card with three quick asks (find food, place an
+  order, track my order) that open the chat, and the Joe button now also appears on Home.
+
 ### Added (Joe 2.0, the role-aware assistant, 14 Dec 2026)
 - **Joe can do things, with your confirmation.** Customers can have Joe prepare an order, add food to the cart
   or report a problem with an order; riders can accept, decline, hand back or pick up a job; cafeteria staff

@@ -4,7 +4,7 @@ Each phase is one commit on the Joe 2.0 branch, with its tests passing before
 the next starts. Existing behaviour is kept unless a phase says otherwise.
 
 **Status (14 Dec 2026): all seven phases are built.** Follow-ups that are not
-part of this work: a drawn Joe character to replace the SVG one, Sinhala
+part of this work: Sinhala
 review by native speakers, wallet top-ups and order cancellation through Joe
 (they wait for the counter top-up routes and PR 77's cancellation rules), and
 a real-key evaluation run of the new intents with `evals/run_joe_eval.py`.
@@ -47,9 +47,8 @@ changes. Joe 2.0's counters reuse `ai_usage_counters`.
 - **Slot capacity** is advisory in the app (`/slots` shows full, checkout does
   not refuse). Joe shows the same hint and does not enforce a rule the app
   doesn't have.
-- **Character art**: no Joe image exists in the repository or the project
-  folder, so the widget ships an SVG Joe; replacing it is one component
-  (`JoeAvatar.tsx`).
+- **Character art**: the approved mascot image is used through one component
+  (`JoeMascot.tsx`), with the face drawn live over the visor.
 - **Card payments**: when `PAYMENT_GATEWAY=payhere`, a confirmed order answers
   with the PayHere checkout, and the widget sends the user there, as checkout
   does.

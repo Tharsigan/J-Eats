@@ -1,6 +1,6 @@
 "use client";
 
-import { JoeAvatar } from "./JoeAvatar";
+import { JoeMascot } from "./JoeMascot";
 import { JoeActions, JoeCard } from "./JoeCards";
 import { JoePrivacyNotice } from "./JoePrivacyNotice";
 import { JoeText } from "./JoeText";
@@ -122,7 +122,7 @@ function Typing() {
   }, []);
   return (
     <div className="flex items-center gap-2" role="status" aria-live="polite">
-      <JoeAvatar mood="thinking" size={28} />
+      <JoeMascot state="thinking" size={30} decorative />
       <span className="flex gap-1 rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-3">
         {[0, 150, 300].map((d) => (
           <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />
@@ -145,14 +145,18 @@ function useMood(): JoeMood {
   const answeredAt = last?.role === "model" && !last.id.startsWith("local-") ? Date.parse(last.createdAt) : 0;
   // Re-render once the short-lived faces end.
   useEffect(() => {
-    const t = setTimeout(() => setNow(Date.now()), 2600);
+    const t = setTimeout(() => setNow(Date.now()), 3200);
     return () => clearTimeout(t);
   }, [flash, answeredAt, sending]);
   if (sending) return "thinking";
-  if (flash && now - flash.at < 2500) return flash.mood;
+  if (flash && now - flash.at < 3000) return flash.mood;
   if (failure) return "error";
-  if (answeredAt && now - answeredAt < 2000) return "responding";
-  if (empty && now - openedAt < 2500) return "greeting";
+  if (answeredAt && now - answeredAt < 3000) {
+    if (last?.status === "blocked" || last?.status === "error") return "confused";
+    if (last?.cards?.some((c) => c.kind === "item")) return "recommending";
+    return "talking";
+  }
+  if (empty && now - openedAt < 3000) return "welcome";
   return "idle";
 }
 
@@ -210,8 +214,8 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
       }}
     >
       <header className="flex items-center gap-2 bg-navy px-4 py-3 text-on-navy">
-        <span className="relative flex h-10 w-10 items-center justify-center">
-          <JoeAvatar mood={mood} size={40} />
+        <span className="relative flex h-11 w-11 items-center justify-center">
+          <JoeMascot state={mood} size={44} />
           <span aria-hidden className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-navy bg-[#8fe3a8]" />
         </span>
         <span className="min-w-0 flex-1 leading-tight">
@@ -286,8 +290,9 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
             {s.messages.length === 0 && (
               <div className="space-y-3">
                 <div className="flex flex-col items-center gap-2 pt-2 text-center motion-safe:animate-[rise-in_.4s_ease-out]">
-                  <JoeAvatar mood={mood} size={72} />
+                  <JoeMascot state={mood} variant="full" size={150} priority />
                   <p className="font-display text-base font-bold">Hi, I&apos;m Joe</p>
+                  <p className="-mt-2 text-xs text-muted">Your AI food assistant</p>
                 </div>
                 <p className="rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-3 text-sm">
                   {s.hint?.greeting ??
