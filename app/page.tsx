@@ -25,7 +25,7 @@ const CATS = [
   { name: "Kottu", img: "/images/menu/chicken-kottu.jpg" },
   { name: "South Indian", img: "/images/menu/masala-dosa.jpg" },
   { name: "Snacks", img: "https://images.unsplash.com/photo-1626700051175-6818013e1d4f?auto=format&fit=crop&w=400&q=80" },
-  { name: "Drinks", img: "https://images.unsplash.com/photo-1542990253-0b8be3adc3d8?auto=format&fit=crop&w=400&q=80" },
+  { name: "Drinks", img: "https://images.unsplash.com/photo-1572490122747-3968b75cc699?auto=format&fit=crop&w=400&q=80" },
 ];
 
 export default function Home() {
