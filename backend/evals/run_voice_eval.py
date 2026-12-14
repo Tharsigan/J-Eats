@@ -52,14 +52,15 @@ sys.path.insert(0, str(BACKEND))
 
 TAMIL = re.compile(r"[஀-௿]")
 
-# (id, language the speaker would choose, reference text)
+# (id, language the speaker would choose, reference text). Numbers are written in digits, as Joe asks
+# the models to write them; TTS and `say` read the digits aloud.
 PHRASES = [
     ("en-1", "en", "I want two chicken kottu from the Central Canteen."),
-    ("en-2", "en", "Where is my order? It has been twenty minutes."),
-    ("en-3", "en", "Show me vegetarian food under five hundred rupees."),
+    ("en-2", "en", "Where is my order? It has been 20 minutes."),
+    ("en-3", "en", "Show me vegetarian food under 500 rupees."),
     ("ta-1", "ta", "எனக்கு இரண்டு கோழி கொத்து வேண்டும்."),
     ("ta-2", "ta", "என்னுடைய ஆர்டர் எங்கே இருக்கிறது?"),
-    ("ta-3", "ta", "ஐநூறு ரூபாய்க்குள் சைவ உணவு காட்டுங்கள்."),
+    ("ta-3", "ta", "500 ரூபாய்க்குள் சைவ உணவு காட்டுங்கள்."),
     ("mix-1", "ta", "எனக்கு ஒரு chicken kottu வேணும், Central Canteen-ல இருந்து."),
     ("mix-2", "ta", "என்னோட order எப்போ வரும்?"),
     ("mix-3", "ta", "Wallet-ல எவ்வளவு balance இருக்கு?"),
@@ -149,7 +150,7 @@ def main() -> int:
 
     samples: list[dict] = []
     with app.app_context():
-        client, types = transcribe._client()
+        client, types = transcribe._client(beta=True)  # TTS speech_config is v1beta only
         if not args.no_tts:
             for sid, lang, ref in PHRASES:
                 if args.only and not any(sid.startswith(o) for o in args.only.split(",")):

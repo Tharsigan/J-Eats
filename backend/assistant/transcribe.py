@@ -53,9 +53,11 @@ LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
 PROMPT = (
     "Write down exactly what is said in this audio clip. It is a customer speaking to J-Eats, a campus food "
     "ordering app in Sri Lanka, in English, Tamil, or both mixed.\n"
-    "- Keep every word in the language it was spoken in. Tamil words in Tamil script; English words in English "
-    "letters, even inside a Tamil sentence. Never translate.\n"
-    "- Add natural punctuation. Write amounts as spoken numbers (\"100 ரூபாய்\", \"Rs. 250\").\n"
+    "- Keep every word in the language it was spoken in. Never translate.\n"
+    "- Tamil words go in Tamil script, never in English letters. English words (food names, order, wallet, "
+    "balance, canteen names) go in English letters, even inside a Tamil sentence. For example: "
+    "\"எனக்கு ஒரு chicken kottu வேணும்\", \"என்னோட order எப்போ வரும்?\".\n"
+    "- Add natural punctuation. Write amounts and numbers in digits, exactly the number spoken (\"Rs. 250\").\n"
     "- Output only the words spoken: no quotes, labels, notes or descriptions of sounds.\n"
     f"- If nobody speaks, output exactly {NO_SPEECH}\n"
 )
@@ -157,13 +159,15 @@ def vocabulary() -> list[str]:
 
 
 # ---------------------------------------------------------------- providers
-def _client():
+def _client(beta: bool = False):
+    """The same key and timeout as chat. `beta`: the transcription model and the Interactions API are served
+    on v1beta only (the SDK's default is v1, which answers 404 "model not found" for them)."""
     from google import genai
     from google.genai import types
 
     cfg = current_app.config
-    return genai.Client(api_key=cfg["GEMINI_API_KEY"],
-                        http_options=types.HttpOptions(timeout=int(cfg["AI_TIMEOUT_SECONDS"] * 1000))), types
+    opts = types.HttpOptions(timeout=int(cfg["AI_TIMEOUT_SECONDS"] * 1000), **({"api_version": "v1beta"} if beta else {}))
+    return genai.Client(api_key=cfg["GEMINI_API_KEY"], http_options=opts), types
 
 
 def _language_codes(language: str) -> list[str]:
@@ -171,7 +175,7 @@ def _language_codes(language: str) -> list[str]:
 
 
 def _call_transcribe_model(audio: bytes, mime: str, language: str, vocab: list[str]) -> str:
-    client, _ = _client()
+    client, _ = _client(beta=True)
     cfg = {"mode": "verbatim", "language_codes": _language_codes(language)}
     if vocab:
         cfg["custom_vocabulary"] = vocab
