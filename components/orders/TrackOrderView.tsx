@@ -6,7 +6,7 @@ import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState, Panel } from "@/components/ui/Panel";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { Bike, Check, KeyRound, MapPin, Radio, Receipt } from "lucide-react";
+import { Bike, Check, FileText, KeyRound, MapPin, Radio, Receipt } from "lucide-react";
 import { getVendorQueue } from "@/lib/api/menu";
 import { listMyOrders, ACTIVE_STATUSES } from "@/lib/api/orders";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
@@ -215,6 +215,12 @@ export function TrackOrderView() {
             )}
             {order.status === "delivered" && !order.reviewed && (
               <Link href={`/customer/profile?order=${order.id}`} className={buttonClass({ size: "sm" })}>Rate this meal</Link>
+            )}
+            {(order.payment !== "card" || order.paymentStatus !== "pending") && (order.status !== "cancelled" || (order.paymentStatus && order.paymentStatus !== "pending")) && (
+              <Link href={`/customer/receipt?id=${order.id}`} className={buttonClass({ variant: "outline", size: "sm" })}>
+                <FileText aria-hidden className="h-4 w-4" />
+                {order.paymentStatus === "pending" ? "Order receipt" : "Receipt"} · RC-{order.id.slice(3)}
+              </Link>
             )}
             <Link href="/customer/orders" className={buttonClass({ variant: "outline", size: "sm" })}>All orders</Link>
           </div>

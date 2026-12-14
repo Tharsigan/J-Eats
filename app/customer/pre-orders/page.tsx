@@ -275,7 +275,10 @@ export default function CheckoutPage() {
         // ignore
       }
       toast("Order placed", `${result.orders.map((o) => o.id).join(", ")} · ${formatRs(result.total)}`);
-      router.push(`/customer/track?id=${result.orders[0].id}`);
+      // A paid checkout (wallet, or a card the demo charges at once) shows the payment confirmation and
+      // receipt first; a cash order has nothing paid yet, so it goes straight to tracking.
+      const paid = result.orders[0].paymentStatus === "paid";
+      router.push(paid ? `/customer/payment/complete?id=${result.orders[0].id}` : `/customer/track?id=${result.orders[0].id}`);
     }
   }
 

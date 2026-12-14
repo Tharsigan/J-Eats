@@ -5,7 +5,7 @@ import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState, Panel, PillTabs } from "@/components/ui/Panel";
-import { ArrowRight, Bike, CalendarClock, CalendarRange, CircleX, Download, Receipt, RotateCcw, ShoppingBag, Store } from "lucide-react";
+import { ArrowRight, Bike, CalendarClock, CalendarRange, CircleX, Download, FileText, Receipt, RotateCcw, ShoppingBag, Store } from "lucide-react";
 import { listSlots } from "@/lib/api/menu";
 import { ACTIVE_STATUSES, getReceipt, listMyOrders, rescheduleOrder } from "@/lib/api/orders";
 import { CancelOrderDialog } from "@/components/orders/CancelOrderDialog";
@@ -181,18 +181,28 @@ export default function OrdersPage() {
                     {({ refunded: "Refunded", part_refunded: "Part refunded", refund_pending: "Refund pending", paid: "Not refunded" } as Record<string, string>)[
                       o.paymentStatus ?? ""
                     ] ?? "No charge"}
+                    {o.paymentStatus && o.paymentStatus !== "pending" && (
+                      <>
+                        {" · "}
+                        <Link href={`/customer/receipt?id=${o.id}`} className="font-semibold text-brand hover:underline">
+                          Receipt
+                        </Link>
+                      </>
+                    )}
                   </span>
+                ) : o.payment === "card" && o.paymentStatus === "pending" ? (
+                  <span className="text-xs text-muted">Awaiting card payment</span>
                 ) : (
-                  <button
-                    type="button"
+                  <Link
+                    href={`/customer/receipt?id=${o.id}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                    onClick={() => void getReceipt(o.id).then((t) => downloadText(`receipt-${o.id}.txt`, t))}
+                    aria-label={`Receipt for ${o.id}`}
                   >
                     {o.paymentStatus === "pending"
                       ? o.counterPayment ? "Pay at the cafeteria counter" : "Pay on pickup"
                       : "Paid"} · RC-{o.id.slice(3)}
-                    <Download aria-hidden className="h-3 w-3" />
-                  </button>
+                    <FileText aria-hidden className="h-3 w-3" />
+                  </Link>
                 )}
               </div>
             </li>

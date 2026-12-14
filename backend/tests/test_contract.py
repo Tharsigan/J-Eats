@@ -362,6 +362,7 @@ PROTECTED = [
     ("POST", "/api/favourites/x", None),
     ("GET", "/api/orders/x", None),
     ("GET", "/api/orders/x/receipt", None),
+    ("GET", "/api/orders/x/receipt-data", None),
     # Joe (any signed-in user; admin-only controls)
     ("POST", "/api/ai/privacy/accept", None),
     ("GET", "/api/ai/conversations", None),

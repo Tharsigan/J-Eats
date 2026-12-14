@@ -361,7 +361,7 @@ def test_payhere_card_order_waits_for_the_gateway(client, payhere, customer_head
     assert f["order_id"] == ref and f["amount"] == "1100.00" and f["currency"] == "LKR" and f["merchant_id"] == MERCHANT
     assert f["hash"] == md5u(f"{MERCHANT}{ref}1100.00LKR{md5u(SECRET)}")
     assert f["notify_url"] == "https://api.example.test/api/payments/payhere/notify"
-    assert f["return_url"] == f"https://app.example.test/customer/track?id={o['id']}"
+    assert f["return_url"] == f"https://app.example.test/customer/payment/complete?id={o['id']}"
     assert SECRET not in str(body)
     assert rows(sql, o["id"]) == []
     # The kitchen is not told yet and can't accept an unpaid card order.
