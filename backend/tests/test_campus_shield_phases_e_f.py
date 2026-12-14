@@ -96,13 +96,16 @@ def test_customer_cannot_revoke_via_security_api(client, customer_headers):
     ).status_code == 403
 
 
-def test_verification_document_download_has_nosniff(client, admin_headers, sql):
+def test_verification_document_download_has_nosniff(client, admin_headers, sql, app):
     docs = sql("SELECT id FROM verification_documents LIMIT 1")
-    if not docs:
-        pytest.skip("no verification documents in fixture")
+    assert docs
+    from uploads import Upload, save
+
+    with app.app_context():
+        file_url = save(Upload(data=b"%PDF-1.4\n%%EOF\n", ext="pdf", display_name="test.pdf", kind="test"))
+    sql("UPDATE verification_documents SET file_url = %s WHERE id = %s", (file_url, docs[0]["id"]))
     res = client.get(f"/api/admin/documents/{docs[0]['id']}", headers=admin_headers)
-    if res.status_code == 404:
-        pytest.skip("document file missing on disk in test env")
+    assert res.status_code == 200
     assert res.headers.get("X-Content-Type-Options") == "nosniff"
     assert "no-store" in (res.headers.get("Cache-Control") or "")
 
