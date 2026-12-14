@@ -17,7 +17,7 @@ POST   /api/ai/messages/<id>/feedback         {rating: up|down, comment?}
 Joe 2.0 confirmed actions (assistant/actions.py). Only the action's owner; anyone else gets 404.
 GET    /api/ai/actions/<id>                   the action card now
 PATCH  /api/ai/actions/<id>                   {quantities?, fulfillment?, slot?, payment?, addressId?,
-                                              dropLocationId?, destination?, date?, category?, description?}
+                                              dropLocationId?, destination?, building?, currentLocation? {lat, lng}, date?, category?, description?}
                                               -> the card re-quoted (no Gemini call)
 POST   /api/ai/actions/<id>/confirm           the user's confirmation: runs the existing J-Eats route as the
                                               user, verifies the result in the database -> the card with result

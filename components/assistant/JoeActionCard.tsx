@@ -8,11 +8,12 @@ import {
   type AssistantActionChanges,
 } from "@/lib/api/assistant";
 import { ApiError, goToCheckout } from "@/lib/api/client";
+import { GeoError, requestFix } from "@/lib/geolocation";
 import { useJoeStore } from "@/lib/stores/assistant";
 import { useCartStore } from "@/lib/stores/cart";
 import type { AssistantActionCard, AssistantActionLine } from "@/lib/types";
 import { cn, formatRs } from "@/lib/utils";
-import { CheckCircle2, Clock, Loader2, Minus, Plus, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Crosshair, Loader2, Minus, Plus, XCircle } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -26,7 +27,7 @@ const MISSING: Record<string, string> = {
   fulfillment: "Pickup or delivery",
   slot: "A time slot",
   payment: "How you'll pay",
-  destination: "Where to deliver",
+  destination: "Where to deliver: your current location or a building",
   description: "What went wrong (a sentence or two)",
 };
 const PAY_LABEL: Record<string, string> = { wallet: "Wallet", cash: "Cash", card: "Card" };
@@ -124,6 +125,7 @@ export function JoeActionCard({ card, onNavigate }: { card: AssistantActionCard;
   const [busy, setBusy] = useState<null | "edit" | "confirm" | "cancel">(null);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
   const [description, setDescription] = useState(card.quote.description ?? "");
   const q = card.quote;
   const open = card.status === "proposed";
@@ -176,11 +178,26 @@ export function JoeActionCard({ card, onNavigate }: { card: AssistantActionCard;
     }
   };
 
-  const destinations = [
-    ...(q.options?.addresses ?? []).map((a) => ({ value: `a:${a.id}`, label: [a.label, a.destination].filter(Boolean).join(" · ") })),
-    ...(q.options?.dropoffs ?? []).map((d) => ({ value: `d:${d.id}`, label: d.name })),
-  ];
-  const destValue = q.addressId ? `a:${q.addressId}` : q.dropLocationId ? `d:${q.dropLocationId}` : "";
+  /** The phone's position for "My current location": asked only when tapped; the server checks it. */
+  const locateMe = async () => {
+    setError(null);
+    setLocating(true);
+    try {
+      const fix = await requestFix(true, { timeoutMs: 15_000, maximumAgeMs: 60_000 });
+      edit({ currentLocation: { lat: fix.lat, lng: fix.lng } });
+    } catch (err) {
+      const kind = err instanceof GeoError ? err.kind : "unavailable";
+      setError(
+        kind === "denied"
+          ? "Location is blocked for J-Eats. Allow it in your browser, or choose a building."
+          : kind === "unsupported"
+            ? "This browser can't share your location. Choose a building instead."
+            : "Couldn't get your location. Try again, or choose a building.",
+      );
+    } finally {
+      setLocating(false);
+    }
+  };
   const result = card.result;
   const resultHref = safeHref(result?.href);
 
@@ -245,26 +262,39 @@ export function JoeActionCard({ card, onNavigate }: { card: AssistantActionCard;
             ))}
           </div>
           {q.fulfillment === "delivery" && (
-            <label className="flex items-center gap-1.5">
-              <span className="w-16 shrink-0 text-[11px] text-muted">To</span>
-              <select
-                value={destValue}
-                disabled={!!busy}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v.startsWith("a:")) edit({ addressId: v.slice(2) });
-                  else if (v.startsWith("d:")) edit({ dropLocationId: v.slice(2) });
-                }}
-                className="min-w-0 flex-1 rounded-xl border border-border bg-bg-elevated px-2 py-1.5 text-xs"
-              >
-                <option value="">{q.destination ?? "Choose where to deliver"}</option>
-                {destinations.map((d) => (
-                  <option key={d.value} value={d.value}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="w-16 shrink-0 text-[11px] text-muted">To</span>
+                <Chip on={!!q.usesCurrentLocation} disabled={!!busy || locating} onClick={() => void locateMe()}>
+                  <span className="inline-flex items-center gap-1">
+                    {locating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Crosshair className="h-3 w-3" />}
+                    My current location
+                  </span>
+                </Chip>
+              </div>
+              <label className="flex items-center gap-1.5">
+                <span className="w-16 shrink-0 text-[11px] text-muted">or</span>
+                <select
+                  value={q.building ?? ""}
+                  disabled={!!busy}
+                  aria-label="Choose a building"
+                  onChange={(e) => e.target.value && edit({ building: e.target.value })}
+                  className="min-w-0 flex-1 rounded-xl border border-border bg-bg-elevated px-2 py-1.5 text-xs"
+                >
+                  <option value="">Choose a building</option>
+                  {(q.options?.buildings ?? []).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} · {b.kind}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {q.destination && (
+                <p className="pl-[4.4rem] text-[11px] text-muted">
+                  Rider goes to: <span className="font-semibold text-text">{q.destination}</span>
+                </p>
+              )}
+            </div>
           )}
           <label className="flex items-center gap-1.5">
             <span className="w-16 shrink-0 text-[11px] text-muted">Time</span>

@@ -23,7 +23,9 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 
+import campus_geo
 import catalog
+import dropoffs
 import order_rules
 from common import local_now, log_event, money, new_id, rs, settings, utcnow
 from db import query, query_one, transaction
@@ -148,6 +150,50 @@ def _dropoff_points() -> list[dict]:
     return [{"id": r["id"], "name": r["name"]} for r in rows]
 
 
+def _buildings() -> list[dict]:
+    """Campus buildings a customer can pick, from J-Eats' own campus map (the list checkout's search uses),
+    plus any verified drop-off points. Ids: "place:<id>" or "drop:<id>"."""
+    out, seen = [], set()
+    for d in _dropoff_points():
+        out.append({"id": f"drop:{d['id']}", "name": d["name"], "kind": "Drop-off point"})
+        seen.add(d["name"].lower())
+    places = []
+    for f in campus_geo.campus().places:
+        props = f.get("properties") or {}
+        if props.get("category") == "area" or not campus_geo.map_point(f):
+            continue
+        if props.get("name", "").lower() in seen:
+            continue
+        places.append({"id": f"place:{props['id']}", "name": props["name"],
+                       "kind": {"canteen": "Canteen", "hostel": "Hostel"}.get(props.get("category"), "Building")})
+    return out + sorted(places, key=lambda x: x["name"].lower())
+
+
+def _building_point(building_id: str):
+    """(name, lat, lng) of a campus place by its "place:<id>" id, from the server's own map; None if unknown."""
+    if not building_id.startswith("place:"):
+        return None
+    pid = building_id.split(":", 1)[1]
+    for f in campus_geo.campus().places:
+        props = f.get("properties") or {}
+        if props.get("id") == pid and props.get("category") != "area":
+            pt = campus_geo.map_point(f)
+            return (props["name"], pt[0], pt[1]) if pt else None
+    return None
+
+
+def _match_building(text: str) -> str | None:
+    """A building id when the typed destination names exactly one campus building (e.g. "Library")."""
+    t = " ".join(text.lower().split())
+    if len(t) < 3:
+        return None
+    exact = [b for b in _buildings() if b["name"].lower() == t]
+    if exact:
+        return exact[0]["id"]
+    near = [b for b in _buildings() if t in b["name"].lower()]
+    return near[0]["id"] if len(near) == 1 else None
+
+
 def _order_payload(a: dict, base: dict | None = None) -> dict:
     p = dict(base or {})
     if "items" in a or "lines" in a:
@@ -161,6 +207,22 @@ def _order_payload(a: dict, base: dict | None = None) -> dict:
                 p[key] = str(v).strip()[:160] if v not in (None, "") else None
     if "pre_order" in a or "preOrder" in a:
         p["preOrder"] = bool(a.get("pre_order", a.get("preOrder")))
+    # Where to deliver (Joe's card): a campus building, or the customer's current location.
+    for k in ("building", "building_id"):
+        if a.get(k):
+            p["building"] = str(a[k]).strip()[:80]
+            p.update(currentLocation=None, addressId=None, dropLocationId=None, destination=None)
+    cur = a.get("currentLocation", a.get("current_location"))
+    if isinstance(cur, dict):
+        try:
+            p["currentLocation"] = {"lat": round(float(cur["lat"]), 6), "lng": round(float(cur["lng"]), 6)}
+        except (KeyError, TypeError, ValueError):
+            raise ActionError("That location couldn't be read. Try again or choose a building.") from None
+        p.update(building=None, addressId=None, dropLocationId=None, destination=None)
+    if p.get("destination") and not p.get("building") and not p.get("currentLocation"):
+        hit = _match_building(p["destination"])
+        if hit:
+            p.update(building=hit, destination=None)
     if p.get("fulfillment") not in (None, "pickup", "delivery"):
         raise ActionError("Fulfilment must be pickup or delivery.")
     if p.get("payment") not in (None, *PAYMENTS):
@@ -168,9 +230,11 @@ def _order_payload(a: dict, base: dict | None = None) -> dict:
     if p.get("fulfillment") == "pickup":
         p.update(addressId=None, dropLocationId=None, destination=None)
     if p.get("addressId"):
-        p.update(dropLocationId=None, destination=None)
+        p.update(dropLocationId=None, destination=None, building=None, currentLocation=None)
     if p.get("dropLocationId"):
-        p["addressId"] = None
+        p.update(addressId=None, building=None, currentLocation=None)
+    if p.get("fulfillment") == "pickup":
+        p.update(building=None, currentLocation=None)
     if p.get("scheduledFor"):
         try:
             day = datetime.strptime(p["scheduledFor"][:10], "%Y-%m-%d").date()
@@ -239,7 +303,8 @@ def quote_order(user: dict, p: dict) -> dict:
     gateway = s.get("paymentGateway", "unavailable")
     if p.get("fulfillment") == "delivery":
         fee = float(s.get("myRiderFee") or 0)
-        if not (p.get("addressId") or p.get("dropLocationId") or p.get("destination")):
+        if not (p.get("addressId") or p.get("dropLocationId") or p.get("destination") or p.get("building")
+                or p.get("currentLocation")):
             missing.append("destination")
     if p.get("payment") == "card" and gateway not in ("payhere", "simulated"):
         problems.append("Card payments aren't available yet. Pay with your wallet or cash.")
@@ -255,7 +320,7 @@ def quote_order(user: dict, p: dict) -> dict:
     ar = bridge.call("GET", "/api/me/addresses")
     if ar.ok and isinstance(ar.data, list):
         addresses = [{"id": x["id"], "label": x.get("label"), "destination": x.get("destination")} for x in ar.data]
-    dest_label = None
+    dest_label, resolved = None, None
     if p.get("addressId"):
         dest_label = next((f"{x['label']} · {x['destination']}" for x in addresses if x["id"] == p["addressId"]), None)
         if not dest_label:
@@ -264,6 +329,28 @@ def quote_order(user: dict, p: dict) -> dict:
         dest_label = next((x["name"] for x in _dropoff_points() if x["id"] == p["dropLocationId"]), None)
         if not dest_label:
             problems.append("That drop-off point isn't available. Choose another.")
+    elif p.get("building") or p.get("currentLocation"):
+        # The same checks as checkout's location picker (dropoffs.py): on campus, not restricted, reachable.
+        try:
+            if (p.get("building") or "").startswith("drop:"):
+                spot = dropoffs.point(p["building"].split(":", 1)[1])
+                drop_pin = None
+            elif p.get("building"):
+                bp = _building_point(p["building"])
+                if not bp:
+                    raise dropoffs.DropoffError("unknown_place", "That building isn't on the campus map. Choose another.")
+                spot = dropoffs.pin(bp[1], bp[2], place=True)
+                spot["name"] = bp[0] if spot["kind"] == "pin" else spot["name"]
+                drop_pin = {"lat": bp[1], "lng": bp[2], "place": True}
+            else:
+                cur = p["currentLocation"]
+                spot = dropoffs.pin(cur["lat"], cur["lng"])
+                drop_pin = {"lat": cur["lat"], "lng": cur["lng"]}
+            dest_label = spot["name"]
+            resolved = {"name": spot["name"], "dropPin": drop_pin,
+                        "dropLocationId": spot["locationId"] if (p.get("building") or "").startswith("drop:") else None}
+        except dropoffs.DropoffError as exc:
+            problems.append(str(exc))
     elif p.get("destination"):
         dest_label = p["destination"]
 
@@ -275,9 +362,11 @@ def quote_order(user: dict, p: dict) -> dict:
         "slotLabel": next((s["label"] for s in slots if s["id"] == p.get("slot")), None),
         "date": day.isoformat(), "preOrder": pre_order, "payment": p.get("payment"),
         "destination": dest_label, "addressId": p.get("addressId"), "dropLocationId": p.get("dropLocationId"),
+        "building": p.get("building"), "usesCurrentLocation": bool(p.get("currentLocation")), "drop": resolved,
         "walletBalance": money(wallet["balance"]),
         "options": {"slots": slots, "payments": ["wallet", "cash"] + (["card"] if gateway in ("payhere", "simulated") else []),
-                    "addresses": addresses, "dropoffs": _dropoff_points() if p.get("fulfillment") == "delivery" else []},
+                    "addresses": addresses, "dropoffs": _dropoff_points() if p.get("fulfillment") == "delivery" else [],
+                    "buildings": _buildings() if p.get("fulfillment") == "delivery" else []},
         "missing": missing, "problems": list(dict.fromkeys(problems)),
         "ready": not missing and not problems,
         "notes": ["Prices, stock and the fee are checked again when you confirm."]
@@ -461,7 +550,7 @@ def update(user: dict, action_id: str, changes) -> dict:
                 changes = {**changes, "lines": lines}
             allowed = {k: v for k, v in changes.items() if k in (
                 "lines", "fulfillment", "slot", "payment", "addressId", "dropLocationId", "destination", "date",
-                "preOrder")}
+                "preOrder", "building", "currentLocation")}
             payload = _order_payload(allowed, payload)
         elif row["kind"] == "add_to_cart" and isinstance(changes.get("quantities"), dict):
             payload["lines"] = _clean_lines([{**l, "quantity": int(changes["quantities"].get(l["itemId"], l["quantity"]))}
@@ -513,6 +602,14 @@ def _run_order(user: dict, row: dict, payload: dict, quote: dict) -> tuple[str, 
         body["addressId"] = payload["addressId"]
     if payload.get("dropLocationId"):
         body["dropLocationId"] = payload["dropLocationId"]
+    drop = quote.get("drop") or {}
+    if payload["fulfillment"] == "delivery" and (payload.get("building") or payload.get("currentLocation")):
+        # Building or current location: the rider's drop point, resolved again by POST /api/orders (dropoffs.py).
+        if drop.get("dropLocationId"):
+            body["dropLocationId"] = drop["dropLocationId"]
+        elif drop.get("dropPin"):
+            body["dropPin"] = drop["dropPin"]
+        body["destination"] = (drop.get("name") or quote.get("destination") or "")[:160]
     if payload["fulfillment"] == "delivery":
         body["expectedFee"] = quote.get("riderFee")  # the fee the card showed: a changed fee is refused (409)
     res = bridge.call("POST", "/api/orders", json=body)

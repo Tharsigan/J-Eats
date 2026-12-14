@@ -72,10 +72,10 @@ Legend: **Full** = fully implemented end to end; **Partial**; **UI-only**;
 | Time-slot capacity ("Fully booked") | **Partial** | `GET /api/slots` shows 6 per slot as full, but `POST /api/orders` does not refuse a full slot |
 | Wallet payments | Full | `finance.py` ledger with journals |
 | Cash at the cafeteria counter (pickup), cash cutoff hour | Full | default 11:00 |
-| Cash delivery with counter prepayment | Full, **Config** | needs wallet top-ups (a gateway) for the rider-fee guarantee |
+| Cash delivery with counter prepayment | Full | needs no wallet balance since PR 77 (the wallet is optional) |
 | Card payments and online top-ups (PayHere) | **Config** | code and tests exist; `PAYMENT_GATEWAY=unavailable` by default |
 | Counter top-ups confirmed by cafeteria staff | **Not built** | tables exist (migration 018) but no route or page uses them; wallet top-ups need a card gateway |
-| Order lifecycle, kitchen steps, cancellation with fault and settlement | Full | `order_flow.py`, `settlement.py` **(PR 77 pending)** |
+| Order lifecycle, kitchen steps, cancellation with fault and settlement | Full | `order_flow.py`, `settlement.py`, rider compensation in `charges.py` (PR 77) |
 | Reorder a past order into the cart | Full | `routes/reorder.py` |
 | Order tracking (status steps, queue position, ETA) | Full | `order_eta.py`, `/customer/track` |
 | Live GPS rider tracking on a campus map | Full | `tracking.py`, migration 022; own order only, stops at delivery |
@@ -113,21 +113,23 @@ Ordering (`routes/orders.py`, `order_rules.py`, `catalog.py`):
 - Cash pickup closes at `cash_cutoff_hour` (11:00 by default) for same-day
   orders. Riders never collect food money.
 - Cash delivery: one cafeteria, the food paid at that cafeteria's counter
-  and confirmed by staff 30 minutes before the slot; the wallet must hold the
-  rider fee as a guarantee.
+  and confirmed by staff 30 minutes before the slot. No wallet balance is
+  needed (PR 77: the wallet is optional and holds no guarantee).
 - Delivery: the customer pays the rider fee in cash at the door. Fee per
   customer category and weather (normal/rain) from `delivery_fee_rates`; it is
   frozen on the order, and checkout sends `expectedFee` so a changed fee is
   refused (409) instead of charged silently.
-- Wallet orders are paid at once (402 when the balance minus held guarantees
-  is too low).
+- Wallet orders are paid at once (402 when the balance is below the food
+  total).
 - Order statuses: placed → accepted → preparing → ready → (out_for_delivery)
   → delivered, or cancelled. Only `order_flow.change_status` changes a status.
-- Cancellation: customers may cancel while placed or accepted. Fault-based
-  settlement: before the kitchen accepts, a full refund; after it accepts and
-  the customer is at fault, the cafeteria keeps 50% of the food **(PR 77
-  changes this to 100% refunds with cancellation charges)**. Orders not
-  accepted within 20 minutes are cancelled and refunded automatically.
+- Cancellation (PR 77): customers may cancel while placed or accepted, with a
+  100% food refund; once preparing starts only the cafeteria or an admin can.
+  A cafeteria cancel refunds 100% the way it was paid (cash back at the
+  counter stays Refund pending until staff confirm). A cafeteria cancel after
+  a rider accepted pays the rider 100% of the delivery fee from the
+  cafeteria's balance (outstanding if short). Orders not accepted within 20
+  minutes are cancelled and refunded automatically.
 - Delivery handover: the customer tells the rider a 4-digit code; five wrong
   codes lock the handover.
 

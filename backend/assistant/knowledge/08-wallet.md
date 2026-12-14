@@ -16,7 +16,7 @@ Open Wallet (/customer/wallet), enter an amount between Rs. 100 and Rs. 50,000 a
 The wallet page lists every transaction (top-ups, payments, refunds, donations, earnings and withdrawals) with filters for Top-ups, Payments and Refunds.
 
 ## Low balance
-A wallet order is refused if the balance (less any rider-fee guarantee set aside) is lower than the total. Top up, or pay cash at the counter.
+The wallet is optional: no order needs a wallet balance, and nothing is held in it for the rider's fee. A wallet-paid order needs only the food total in the balance; otherwise pay cash at the counter.
 
 ## For riders: getting your earnings
 Riders see earnings on Earnings (/courier/earnings) and can ask for a payout of up to their wallet balance. An administrator approves it and sends the money by bank transfer. Only one payout request can wait at a time.

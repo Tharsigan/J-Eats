@@ -16,7 +16,7 @@ Check spam. You can ask for the confirmation email again from the "check your em
 Same-day cash orders close at the daily cash cutoff (11:00 by default). After it, pay with your wallet (card only where online payments are switched on), or make it a pre-order for a later day and pay cash then. The checkout shows this reason under the payment buttons. Cash delivery has its own rule instead: pay the food at the cafeteria counter before the slot (see Ordering).
 
 ## "Wallet balance is too low"
-Top up on the Wallet page (when online top-ups are switched on), or pay cash at the counter. Part of the balance may be set aside as a rider-fee guarantee for a recent delivery.
+Top up on the Wallet page (when online top-ups are switched on), or pay cash at the counter.
 
 ## "Item is sold out" or "Only N left"
 Stock changed while you were checking out. Lower the quantity or choose another item.

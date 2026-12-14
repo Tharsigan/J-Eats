@@ -235,3 +235,56 @@ def test_kitchen_cannot_touch_another_cafeterias_order(client, fake_gemini):
                        answer("Not found."))
     ask(client, caf, conv, "accept JE-1043")
     assert all("error" in r["result"] for r in fake_gemini.last.tool_results[0])
+
+
+# ---------------------------------------------------------------- where to deliver
+def _delivery_card(client, headers, fake_gemini, **args):
+    conv = joe_ready(client, headers)
+    return _prepare_order(client, headers, fake_gemini, conv, fulfillment="delivery", **args)
+
+
+def test_delivery_card_offers_campus_buildings_even_without_drop_off_points(client, customer_headers, fake_gemini, sql):
+    sql("UPDATE campus_locations SET is_dropoff = FALSE")
+    card = _delivery_card(client, customer_headers, fake_gemini)
+    q = card["quote"]
+    assert "destination" in q["missing"]
+    names = {b["name"] for b in q["options"]["buildings"]}
+    assert "Faculty of Computing" in names and len(names) > 10
+    assert all(b["id"].startswith(("place:", "drop:")) for b in q["options"]["buildings"])
+
+
+def test_building_choice_places_a_delivery_with_a_drop_point(client, customer_headers, fake_gemini, sql):
+    card = _delivery_card(client, customer_headers, fake_gemini)
+    res = client.patch(f"/api/ai/actions/{card['id']}", json={"building": "place:faculty-of-computing"},
+                       headers=customer_headers)
+    q = res.get_json()["quote"]
+    assert res.status_code == 200 and q["ready"], q
+    assert q["destination"] == "Faculty of Computing" and q["building"] == "place:faculty-of-computing"
+    done = client.post(f"/api/ai/actions/{card['id']}/confirm", headers=customer_headers).get_json()
+    assert done["status"] == "succeeded", done
+    oid = done["result"]["orders"][0]["id"]
+    row = sql("SELECT fulfillment, destination, drop_lat, drop_lng FROM orders WHERE id = %s", (oid,))[0]
+    assert row["fulfillment"] == "delivery" and row["destination"] == "Faculty of Computing"
+    assert row["drop_lat"] is not None and row["drop_lng"] is not None  # the rider has a point to go to
+
+
+def test_current_location_on_campus_is_accepted_and_off_campus_refused(client, customer_headers, fake_gemini):
+    card = _delivery_card(client, customer_headers, fake_gemini)
+    url = f"/api/ai/actions/{card['id']}"
+    off = client.patch(url, json={"currentLocation": {"lat": 6.9271, "lng": 79.8612}}, headers=customer_headers)
+    q = off.get_json()["quote"]
+    assert not q["ready"] and any("campus" in p for p in q["problems"]), q
+    # A spot on a campus path (the point checkout resolves for the Faculty of Computing).
+    spot = client.post("/api/campus/dropoff/resolve", json={"lat": 6.854264, "lng": 79.90489, "place": True},
+                       headers=customer_headers).get_json()
+    on = client.patch(url, json={"currentLocation": {"lat": spot["lat"], "lng": spot["lng"]}}, headers=customer_headers)
+    q = on.get_json()["quote"]
+    assert q["ready"] and q["usesCurrentLocation"] and q["destination"], q
+    bad = client.patch(url, json={"currentLocation": {"lat": "x"}}, headers=customer_headers)
+    assert bad.status_code in (400, 422)
+
+
+def test_typed_building_name_is_matched_to_the_campus_building(client, customer_headers, fake_gemini):
+    card = _delivery_card(client, customer_headers, fake_gemini, destination="faculty of computing")
+    q = card["quote"]
+    assert q["building"] == "place:faculty-of-computing" and q["destination"] == "Faculty of Computing", q
