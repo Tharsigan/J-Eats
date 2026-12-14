@@ -273,6 +273,7 @@ covers Tamil and Sinhala questions.
 | `POST /api/ai/actions/<id>/cancel` | owner | cancel a proposed action |
 | `GET /api/ai/suggestions` | signed in | starter questions for my role |
 | `POST /api/ai/messages/<id>/feedback` | owner | `{rating: "up"\|"down", comment?}` |
+| `POST /api/ai/transcribe` | signed in, notice accepted, Joe on | multipart `audio` (≤ `AI_VOICE_MAX_BYTES`), `language` (`auto`\|`en`\|`ta`), `durationMs` → `{text, language: "en"\|"ta"\|"mixed", requestedLanguage, provider, ms}`. Never sends a chat message |
 | `GET /api/admin/ai/usage` | admin | `?range=today\|week\|month` usage, errors, latency, tools, feedback, cost estimate, today's caps |
 | `PATCH /api/admin/ai/settings` | admin | `{enabled}`: the kill switch, logged in system logs |
 
@@ -357,7 +358,73 @@ indicator, and the customer Home page card `JoeHomeCard.tsx`).
 - Use `<JoeMascot state="..." variant="head|full" size={px} />`, with
   `decorative` when visible text already names Joe.
 
-## 9. Known limits
+## 9. Voice input
+
+The mic in Joe's message box turns speech into text. **It never sends anything:**
+the words are added after whatever is already typed, and the person reads,
+edits and presses Send as usual. A failure leaves the typed text alone.
+
+**In the browser** (`components/assistant/JoeVoiceInput.tsx`, helpers in
+`lib/voice.ts`): press the mic, the browser asks for the microphone once, a red
+dot, a live waveform (still bars with reduced motion) and a `0:07 / 1:00` timer
+show while recording. Stop (or the mic again) uploads; Cancel or Escape throws
+the recording away. At the time limit it stops by itself and uses what was said.
+While Google works, Joe's thinking face and a progress bar show, with Cancel.
+Errors say what to do (microphone blocked, no microphone, nothing heard, too
+long, busy, offline) and Retry re-sends the same recording when that can help,
+so the person does not have to speak again. A language choice (Auto, English,
+தமிழ்) sits in the recording bar and is remembered in `localStorage`. Chrome,
+Edge and Firefox record WebM/Opus; Safari records MP4/AAC; 32 kbit/s mono, so a
+minute is about 240 KB. The mic is hidden when the browser has no
+`MediaRecorder`, the page is not HTTPS, or `voice.enabled` is false in
+`/api/ai/status`.
+
+**On the server** (`backend/assistant/transcribe.py`, route in
+`routes/assistant.py`):
+
+1. Signed in, privacy notice accepted, Joe on, voice on (`AI_VOICE_ENABLED`).
+2. Checks before Google: the request size, the file type (by its first bytes,
+   not just the name), not empty, at least 0.4 s, at most `AI_VOICE_MAX_SECONDS`
+   (+2 s slack) and `AI_VOICE_MAX_BYTES`, a known language.
+3. Per-person limits (`AI_VOICE_PER_10MIN`, `AI_VOICE_PER_DAY`, 429 `voice_limit`)
+   and the shared Gemini meter and cooldown (429 `voice_quota`), like chat.
+4. The audio is read into memory, sent once inline to Google with the same
+   `GEMINI_API_KEY` and is never written to disk or the database; the upload
+   is closed when the request ends. Only the usual Gemini metrics are kept.
+5. Providers, chosen per language:
+   - `transcribe`: `AI_TRANSCRIBE_MODEL` (default `gemini-transcribe-1`) through
+     the Interactions API with `transcription_config` (verbatim mode, language
+     codes `en-IN,en-US` for English, none for Auto so it detects and follows
+     code-switching) and J-Eats words, canteen and menu names as custom vocabulary.
+   - `gemini`: `GEMINI_MODEL` with the audio and a "write exactly what is said,
+     keep each language in its own script, never translate" prompt.
+   English and Auto use `AI_TRANSCRIBE_PROVIDER`; Tamil uses
+   `AI_TRANSCRIBE_TAMIL_PROVIDER`, because Tamil is **not** on
+   gemini-transcribe-1's published language list (checked 14 Dec 2026). With
+   `AI_TRANSCRIBE_FALLBACK` the other provider is tried once if the first fails
+   or hears nothing (not after a 429 or a bad key: same key, same quota).
+6. The answer is the text as spoken. Tamil stays in Tamil script and English
+   words in a Tamil sentence stay English; `language` says `en`, `ta` or `mixed`.
+
+Errors: 400 `empty_audio`/`audio_too_short`/`bad_language`, 413
+`audio_too_large`/`audio_too_long`, 415 `unsupported_audio`, 422 `no_speech`,
+429 `voice_limit`/`voice_quota` (with `Retry-After`), 503 `voice_off`/
+`voice_timeout`/`voice_failed`.
+
+**Checking real accuracy.** The tests use a fake Gemini. To measure the real
+models, run on a computer that has the key:
+
+```
+cd backend
+python evals/run_voice_eval.py                         # Gemini TTS speaks English, Tamil and mixed phrases
+python evals/run_voice_eval.py --samples ~/joe-voice   # plus your own NAME.webm + NAME.txt recordings
+```
+
+It scores both providers (character error rate, and whether Tamil came back in
+Tamil script) and writes `evals/reports/<date>-voice.md` ending with the
+`AI_TRANSCRIBE_*_PROVIDER` values to use.
+
+## 10. Known limits
 
 - Joe acts only through the five confirmed action kinds above. It never
   cancels orders, moves money, tops up wallets or changes settings.
@@ -368,6 +435,8 @@ indicator, and the customer Home page card `JoeHomeCard.tsx`).
 - Joe's look is the approved mascot art; see "Joe the mascot" below.
 - The panel's own labels are English; Joe answers in the user's language.
   Order status words inside a Tamil or Sinhala reply are filled in English.
+- Voice input understands English and Tamil (and a mix). Sinhala speech is not
+  offered. Tamil accuracy depends on the provider chosen with the voice eval.
 - Sinhala is beta until native speakers review it (average 4 of 5 or better).
 - Keyword search can miss questions phrased very differently from the help
   text; Gemini embeddings are the next step if the evaluation shows misses.

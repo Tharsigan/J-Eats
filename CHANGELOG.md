@@ -10,6 +10,16 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (Joe voice input, 14 Dec 2026)
+- **Talk to Joe.** A mic in Joe's message box records up to a minute (red dot, live waveform, timer, Stop and
+  Cancel), then Joe writes the words into the box after anything already typed. Nothing is sent until you
+  press Send. English, Tamil and Tamil-English mixes are kept as spoken, never translated. Clear messages and
+  Retry for a blocked microphone, silence, a busy service or a lost connection.
+- `POST /api/ai/transcribe` uses the existing Gemini key on the server only, checks type, size, length,
+  sign-in and per-person limits, and keeps no audio. Tamil goes to a configurable provider
+  (`AI_TRANSCRIBE_TAMIL_PROVIDER`) because gemini-transcribe-1 does not list Tamil;
+  `evals/run_voice_eval.py` measures both providers with real audio.
+
 ### Added (Joe the mascot, 14 Dec 2026)
 - **Joe has his official look.** The approved mascot (white robot chef, green hat, blue J-Eats apron) replaces
   the placeholder drawing in the chat button, chat header, welcome screen and typing indicator, with a live

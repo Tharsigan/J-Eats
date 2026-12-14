@@ -10,6 +10,14 @@ config.py. Every value has a free-tier-safe default; see docs/joe/JOE-IMPLEMENTA
     AI_ROUTER_ENABLED            answer common questions without Gemini
     AI_CACHE_SECONDS             cache for knowledge-only answers (0: off)
     AI_ACTION_TTL_MINUTES        how long an unconfirmed action stays valid
+    AI_VOICE_ENABLED             voice input in Joe's message box (speech to editable text)
+    AI_VOICE_MAX_SECONDS         longest recording
+    AI_VOICE_MAX_BYTES           largest upload (60 s of browser Opus/AAC is about 0.5 MB)
+    AI_VOICE_PER_10MIN, AI_VOICE_PER_DAY   recordings per user
+    AI_TRANSCRIBE_MODEL          Google's speech model for the "transcribe" provider
+    AI_TRANSCRIBE_PROVIDER       transcribe | gemini, for English and Auto
+    AI_TRANSCRIBE_TAMIL_PROVIDER transcribe | gemini, for Tamil (gemini until Tamil is verified)
+    AI_TRANSCRIBE_FALLBACK       try the other provider once when the first fails or hears nothing
 """
 from __future__ import annotations
 
@@ -25,6 +33,15 @@ DEFAULTS: dict[str, object] = {
     "AI_ROUTER_ENABLED": True,
     "AI_CACHE_SECONDS": 600,
     "AI_ACTION_TTL_MINUTES": 10,
+    "AI_VOICE_ENABLED": True,
+    "AI_VOICE_MAX_SECONDS": 60,
+    "AI_VOICE_MAX_BYTES": 2_000_000,
+    "AI_VOICE_PER_10MIN": 15,
+    "AI_VOICE_PER_DAY": 80,
+    "AI_TRANSCRIBE_MODEL": "gemini-transcribe-1",
+    "AI_TRANSCRIBE_PROVIDER": "transcribe",
+    "AI_TRANSCRIBE_TAMIL_PROVIDER": "gemini",
+    "AI_TRANSCRIBE_FALLBACK": True,
 }
 
 
