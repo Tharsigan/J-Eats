@@ -46,8 +46,10 @@ def test_donation_cannot_spend_a_rider_fee_held_by_a_racing_order(app, client, c
     [t.start() for t in threads]
     [t.join() for t in threads]
     w = client.get("/api/wallet", headers=customer_headers).get_json()
-    assert sorted(out.values()) == [200, 402]
-    assert w["balance"] >= w["riderFeeHeld"]  # the guarantee is never spent
+    # Nothing is held for deliveries any more (the wallet is optional): both go through, and the wallet
+    # never goes below zero.
+    assert sorted(out.values()) == [200, 201], out
+    assert w["balance"] == 0 and w["riderFeeHeld"] == 0
 
 
 def test_rider_hears_when_an_accepted_job_is_cancelled(client, customer_headers, caf, rider, admin_headers, sql):

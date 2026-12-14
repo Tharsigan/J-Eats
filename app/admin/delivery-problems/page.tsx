@@ -16,7 +16,7 @@ import { useState } from "react";
 type Fault = "customer" | "cafeteria" | "system";
 
 const FAULTS: { id: Fault; label: string; hint: string }[] = [
-  { id: "customer", label: "Customer's fault", hint: "The cafeteria keeps 50% of the food; the rider's fee comes from the customer's wallet." },
+  { id: "customer", label: "Customer's fault", hint: "Full food refund; the rider's fee comes from the customer's wallet." },
   { id: "cafeteria", label: "Cafeteria's fault", hint: "Full refund; the cafeteria pays the rider's fee." },
   { id: "system", label: "Nobody's fault", hint: "Full refund; nobody pays the rider." },
 ];

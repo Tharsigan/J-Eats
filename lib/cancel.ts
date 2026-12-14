@@ -5,14 +5,23 @@ import type { CancelRole, Order, OrderStatus } from "./types";
  *  - customers until the kitchen starts preparing (placed, accepted);
  *  - the cafeteria until the food leaves with a rider (placed .. ready), always with a reason;
  *  - J Eats support (admin) any active order, with a reason and who caused it.
- * The money follows the existing rules (lib/settlement.ts): a customer who cancels after the
- * kitchen accepted gets 50% of the food back; a cafeteria cancel refunds everything.
+ * The money follows lib/settlement.ts: every cancel refunds 100% of the food paid. Customers can
+ * cancel only before the kitchen starts preparing; accepting alone does not stop a cancel.
  */
 export const CANCELLABLE: Record<CancelRole, OrderStatus[]> = {
   customer: ["placed", "accepted"],
   cafeteria: ["placed", "accepted", "preparing", "ready"],
   admin: ["placed", "accepted", "preparing", "ready", "out_for_delivery"],
 };
+
+/** Shown to the customer once the kitchen has started (the API refuses the cancel with the same words). */
+export const PREP_STARTED_MESSAGE =
+  "Your cafeteria has started preparing your food. Orders cannot be cancelled once food preparation has started.";
+
+/** The kitchen has started this order, so the customer can no longer cancel it. */
+export function preparationStarted(order: Pick<Order, "status">): boolean {
+  return ["preparing", "ready", "out_for_delivery"].includes(order.status);
+}
 
 export function canCancel(order: Pick<Order, "status">, role: CancelRole): boolean {
   return CANCELLABLE[role].includes(order.status);

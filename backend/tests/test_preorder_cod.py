@@ -203,7 +203,7 @@ def test_unverified_order_is_cancelled_at_the_deadline_once(app, client, custome
     assert verify(client, caf, paid["id"], receipt="R-6001", amount=paid["total"]).status_code == 200
     assert stock(sql) == s0 - 1
     fee = sql("SELECT delivery_fee FROM orders WHERE id=%s", (o["id"],))[0]["delivery_fee"]
-    assert reserved(app) == 2 * fee  # each delivery's rider fee is held in the wallet, never charged
+    assert fee > 0 and reserved(app) == 0  # nothing is held in the wallet (the wallet is optional)
     row = sql("SELECT * FROM orders WHERE id=%s", (o["id"],))[0]
     with app.app_context():
         pay_by = settlement.verify_by(row)
@@ -222,7 +222,7 @@ def test_unverified_order_is_cancelled_at_the_deadline_once(app, client, custome
     assert sql("SELECT COUNT(*) n FROM inventory_movements WHERE order_id=%s AND reason='cancel'", (o["id"],))[0]["n"] == 1
     assert sql("SELECT COUNT(*) n FROM refunds WHERE order_id=%s", (o["id"],))[0]["n"] == 0
     assert sql("SELECT COUNT(*) n FROM journal_entries WHERE order_id=%s", (o["id"],))[0]["n"] == 0
-    assert reserved(app) == fee  # only the verified order still holds its fee; no journal moved money above
+    assert reserved(app) == 0  # nothing held; no journal moved money above
     # Customer and cafeteria were told.
     assert sql("SELECT COUNT(*) n FROM notifications WHERE user_id='u_cus' AND type='order_cancelled' "
                "AND title LIKE %s", (f"%{o['id']}%",))[0]["n"] == 1

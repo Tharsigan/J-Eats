@@ -143,7 +143,7 @@ def test_018_marks_earlier_cancellation_claims_and_rider_outcomes(client, admin_
     assert {r["order_id"]: r["rider_status"] for r in sql("SELECT order_id, rider_status FROM cancellation_settlements")} == status
 
 
-def test_holds_are_identical_to_the_cent_without_a_backfill(client, admin_headers, customer_headers, sql):
+def test_no_order_holds_wallet_money_any_more(client, admin_headers, customer_headers, sql):
     """Test 13a: every kind of order, three points in time, the old and the new hold must agree."""
     set_wallet(client, admin_headers, sql, "u_cus", 20000)
     kinds = ["cash_active", "cash_delivered_recent", "cash_delivered_old", "cash_open_claim", "cash_approved_claim",
@@ -188,14 +188,11 @@ def test_holds_are_identical_to_the_cent_without_a_backfill(client, admin_header
             checked = 0
             for at in (now, now + timedelta(hours=23), now + timedelta(hours=25)):
                 for cid in customers:
-                    old = rider_fee.reserved(q, cid, at)
-                    new = rider_fee.finance.dec(q(NEW_RESERVED_SQL, (cid, at))["n"])
-                    assert old == new, (cid, at, old, new)
+                    # Since 13 Dec 2026 the wallet is optional: no order holds anything, whatever the old
+                    # rule (NEW_RESERVED_SQL, kept as the record of what was planned) would have said.
+                    assert rider_fee.reserved(q, cid, at) == 0
                     checked += 1
-            # The fixture really exercises the hold: active, recent delivery and the two open claims;
-            # approved and rejected claims, cancelled, card, wallet, v1 and pickup hold nothing.
-            cur.execute(rider_fee._RESERVED_SQL, ("u_cus", now))
-            assert float(cur.fetchone()["n"]) == 4 * fee
+            assert float(q(NEW_RESERVED_SQL, ("u_cus", now))["n"]) == 4 * fee  # the fixture had holds under it
         assert checked == 3 * len(customers)
     finally:
         conn.close()

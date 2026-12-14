@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { PREP_STARTED_MESSAGE, canCancel, preparationStarted } from "../../lib/cancel";
 import { cancelPreview, foodPaid, isCounterPaid, payBy } from "../../lib/settlement";
 import type { Order } from "../../lib/types";
 
@@ -15,10 +16,11 @@ test("full refund before the kitchen accepts", () => {
   assert.equal(q.cafeteriaKept, 0);
 });
 
-test("50% of the food only (Rs. 120 → 60/60), never the rider fee", () => {
+test("after acceptance, before preparation: still 100% of the food (no 50% rule), never the rider fee", () => {
   const q = cancelPreview(order({ status: "accepted" }));
-  assert.equal(q.customerRefund, 60);
-  assert.equal(q.cafeteriaKept, 60);
+  assert.equal(q.customerRefund, 120);
+  assert.equal(q.cafeteriaKept, 0);
+  assert.equal(q.riderFee, 0);
 });
 
 test("counter-paid cash delivery counts as paid only once the cafeteria verified it", () => {
@@ -52,4 +54,16 @@ test("pre-orders and pay-at-the-cafeteria delivery are placed 60 minutes ahead, 
   assert.equal(slotTooSoon("12:00", day, at(11, 1), SLOT_LEAD_MINUTES), true);
   assert.equal(slotTooSoon("12:00", day, at(11, 30), SAME_DAY_SLOT_LEAD_MINUTES), false);
   assert.equal(slotTooSoon("12:00", day, at(11, 31)), true); // default: the 30-minute rule
+});
+
+test("customers can cancel only before preparation starts", () => {
+  for (const status of ["placed", "accepted"] as const) {
+    assert.equal(canCancel(order({ status }), "customer"), true);
+    assert.equal(preparationStarted(order({ status })), false);
+  }
+  for (const status of ["preparing", "ready", "out_for_delivery"] as const) {
+    assert.equal(canCancel(order({ status }), "customer"), false);
+    assert.equal(preparationStarted(order({ status })), true);
+  }
+  assert.match(PREP_STARTED_MESSAGE, /cannot be cancelled once food preparation has started/);
 });

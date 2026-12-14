@@ -142,15 +142,15 @@ def test_checkout_refuses_a_fee_that_changed(client, admin_headers, customer_hea
     assert client.post("/api/orders", json=body(expectedFee=30), headers=customer_headers).status_code == 201
 
 
-def test_guarantee_uses_the_saved_fee(client, admin_headers, customer_headers, sql):
-    """A cash delivery order keeps guaranteeing the fee it was placed with, whatever the rates become."""
-    set_wallet(client, admin_headers, sql, "u_cus", 50)
+def test_saved_fee_is_kept_and_nothing_is_held(client, admin_headers, customer_headers, sql):
+    """A delivery order keeps the fee it was placed with, whatever the rates become; no wallet hold (13 Dec 2026)."""
+    set_wallet(client, admin_headers, sql, "u_cus", 0)
     sql("UPDATE platform_settings SET weather_mode='rainy'")
     o = client.post("/api/orders", json=tomorrow_cash(), headers=customer_headers).get_json()["orders"][0]
     assert o["deliveryFee"] == 30
     assert put(client, admin_headers, riderFees=rates(student=(10, 15))).status_code == 200
-    w = client.get("/api/wallet", headers=customer_headers).get_json()
-    assert w["riderFeeHeld"] == 30
+    assert sql("SELECT delivery_fee FROM orders WHERE id=%s", (o["id"],))[0]["delivery_fee"] == 30
+    assert client.get("/api/wallet", headers=customer_headers).get_json()["riderFeeHeld"] == 0
 
 
 def test_rainy_fee_above_sixty_can_be_paid_on_a_cancel(client, admin_headers, customer_headers, caf, rider, sql):
@@ -165,12 +165,19 @@ def test_rainy_fee_above_sixty_can_be_paid_on_a_cancel(client, admin_headers, cu
     advance(client, caf, o["id"], 3)
     jid = sql("SELECT id FROM courier_jobs WHERE order_id=%s", (o["id"],))[0]["id"]
     assert client.post(f"/api/courier/jobs/{jid}/accept", headers=rider).status_code == 200
+    assert client.post(f"/api/courier/jobs/{jid}/pickup", headers=rider).status_code == 200  
     res = client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "Customer gone", "fault": "customer"},
                       headers=admin_headers)
     assert res.status_code == 200, res.get_json()
+    # The charge is recorded, not taken from the wallet; the rider is paid once it is collected.
     assert sql("SELECT rider_fee, rider_paid FROM cancellation_settlements WHERE order_id=%s", (o["id"],)) == [
-        {"rider_fee": 80, "rider_paid": 80}]
-    assert bal(sql, "u_cou") == 80
+        {"rider_fee": 80, "rider_paid": 0}]
+    assert bal(sql, "u_cus_ac") == 500
+    [c] = client.get("/api/admin/rider-fee-claims?status=open", headers=admin_headers).get_json()
+    assert c["amount"] == 80 and c["origin"] == "cancellation" and c["payer"] == "customer"
+    res = client.post(f"/api/admin/rider-fee-claims/{c['id']}/approve", json={"via": "wallet"}, headers=admin_headers)
+    assert res.status_code == 200, res.get_json()
+    assert bal(sql, "u_cou") == 80 and bal(sql, "u_cus_ac") == 420
     assert_reconciled(client, admin_headers)
 
 
@@ -233,6 +240,9 @@ def test_admin_cancel_closes_the_report_with_the_usual_settlement(client, admin_
     assert p == {"status": "cancelled", "resolved_by": "u_adm"}
     s = sql("SELECT cafeteria_kept, customer_refund, rider_paid FROM cancellation_settlements WHERE order_id=%s",
             (o["id"],))[0]
-    assert s == {"cafeteria_kept": 550, "customer_refund": 550, "rider_paid": 20}  # existing rules, nothing extra
+    # Full food refund; the rider's compensation (100% of the fee) is a charge on the customer.
+    assert s == {"cafeteria_kept": 0, "customer_refund": 1100, "rider_paid": 0}
+    assert sql("SELECT amount, status, payer_type FROM rider_fee_claims WHERE order_id=%s", (o["id"],)) == [
+        {"amount": 20, "status": "open", "payer_type": "customer"}]
     assert client.get("/api/admin/delivery-problems", headers=admin_headers).get_json() == []
     assert_reconciled(client, admin_headers)

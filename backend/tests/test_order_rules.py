@@ -154,12 +154,17 @@ def test_window_never_starts_in_the_past():
     assert w["from"] > NOW
 
 
-def test_live_orders_endpoint(client, customer_headers, sql, rich):
+def test_live_orders_endpoint(client, customer_headers, sql, rich, app, monkeypatch):
     finish_seeded_orders(sql)
     placed = place(client, customer_headers, [line("m_kottu")], fulfillment="delivery",
                    destination="Library", slot="19:00")
     assert placed.status_code == 201, placed.get_json()
     oid = placed.get_json()["orders"][0]["id"]
+    import settlement
+    with app.app_context():
+        slot_at = settlement.scheduled_at(sql("SELECT * FROM orders WHERE id = %s", (oid,))[0])
+    import common
+    monkeypatch.setattr(common, "utcnow", lambda: slot_at - timedelta(hours=1))
     res = client.get("/api/orders/live", headers=customer_headers)
     assert res.status_code == 200
     body = res.get_json()
