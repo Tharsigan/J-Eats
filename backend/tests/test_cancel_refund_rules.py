@@ -263,14 +263,15 @@ def test_customers_with_rs_0_can_order_every_way(client, admin_headers, sql, who
     assert "myWalletMinimum" not in client.get("/api/admin/settings", headers=h).get_json()
 
 
-def test_customer_without_any_wallet_row_can_order(client, customer_headers, sql):
-    sql("DELETE FROM wallets WHERE user_id='u_cus' AND balance = 0 AND NOT EXISTS "
-        "(SELECT 1 FROM wallet_transactions t WHERE t.user_id = 'u_cus')")
-    if sql("SELECT 1 FROM wallets WHERE user_id='u_cus'"):
-        pytest.skip("the demo customer has wallet history in the seed")
-    o = deliver_for_zero(client, customer_headers, payment="card")
+def test_customer_without_any_wallet_row_can_order(client, sql):
+    # Ruwan (non-academic) has no wallet history in the seed, so his wallet row can go: he then has
+    # none at all, like a customer who never topped up. (Mira has history, so this used to skip.)
+    assert not sql("SELECT 1 FROM wallet_transactions WHERE user_id='u_cus_na'")
+    sql("DELETE FROM wallets WHERE user_id='u_cus_na'")
+    h = headers(client, "customer", "ruwan.ops@sjp.ac.lk", customerSubRole="non-academic")
+    o = deliver_for_zero(client, h, payment="card")
     assert o["status"] == "placed"
-    assert not sql("SELECT 1 FROM wallet_transactions WHERE user_id='u_cus'")
+    assert not sql("SELECT 1 FROM wallet_transactions WHERE user_id='u_cus_na'")
 
 
 def test_wallet_payment_needs_only_the_food(client, customer_headers, admin_headers, sql):
