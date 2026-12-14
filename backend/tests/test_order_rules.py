@@ -160,6 +160,8 @@ def test_live_orders_endpoint(client, customer_headers, sql, rich):
                    destination="Library", slot="19:00")
     assert placed.status_code == 201, placed.get_json()
     oid = placed.get_json()["orders"][0]["id"]
+    # Due already (today's 00:00): a 19:00 slot is more than 12 hours ahead after midnight and dropped out.
+    sql("UPDATE orders SET slot = '00:00' WHERE id = %s", (oid,))
     res = client.get("/api/orders/live", headers=customer_headers)
     assert res.status_code == 200
     body = res.get_json()

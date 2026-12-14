@@ -33,7 +33,8 @@ def counter_paid(client, caf, h, sql, item="m_kottu"):
     res = client.post(f"/api/cafeteria/orders/{o['id']}/direct-payment",
                       json={"receipt": f"R-{o['id']}", "amount": o["total"]}, headers=caf)
     assert res.status_code == 200, res.get_json()
-    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL WHERE id = %s", (o["id"],))
+    # Due today at 00:00, so the kitchen may start it whatever the time of day.
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL, slot = '00:00' WHERE id = %s", (o["id"],))
     return o
 
 
@@ -206,7 +207,7 @@ def test_cash_food_delivery_leaves_j_eats_at_zero(client, customer_headers, caf,
     res = client.post(f"/api/cafeteria/orders/{o['id']}/direct-payment", json={"receipt": "R-1001", "amount": 1100},
                       headers=caf)
     assert res.status_code == 200, res.get_json()
-    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL WHERE id = %s", (o["id"],))  # due today
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL, slot = '00:00' WHERE id = %s", (o["id"],))  # due now
     advance(client, caf, o["id"], 3)
     deliver_by_rider(client, rider, sql, o)
     # The food was paid at the counter and the rider took only the fee: J Eats and the cafeteria end level.
