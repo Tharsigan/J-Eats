@@ -8,7 +8,8 @@
  * The recording stays in this tab until it is uploaded once to J-Eats (/api/ai/transcribe), which
  * turns it into text with Gemini on the server and keeps nothing. Cancel throws it away. A failed
  * upload keeps it in memory so Retry doesn't need you to speak again; it is dropped when you close
- * the error, record again or close Joe.
+ * the error, record again or close Joe. The bar keeps right padding so the floating Joe button
+ * (which can sit over the panel corner when a live-order bar is showing) never covers Stop or Retry.
  */
 import { Loader2, Mic, RotateCcw, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -297,7 +298,7 @@ export function JoeVoiceInput({
     <>
       {phase !== "idle" && (
         <div
-          className="absolute inset-x-3 bottom-full mb-2 rounded-2xl border border-border bg-bg-elevated p-3 shadow-lg"
+          className="absolute inset-x-3 bottom-full mb-2 rounded-2xl border border-border bg-bg-elevated p-3 shadow-lg sm:pr-16"
           role="group"
           aria-label="Voice message"
         >
