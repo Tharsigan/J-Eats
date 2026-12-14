@@ -38,7 +38,7 @@ from common import error
 from db import close_db, query, query_one
 from live_hub import hub
 from order_access import access
-from routes.notifications import _active_user, unread_state
+from routes.notifications import _active_user, _session_claim, unread_state
 
 bp = Blueprint("live", __name__)
 AUDIENCE = "jeats:live"
@@ -47,21 +47,16 @@ MAX_ORDERS = 10
 MAX_STREAMS_PER_USER = 5
 REFRESH_S = 10
 
-_used_lock = threading.Lock()
-_used: dict[str, float] = {}          # jti -> expiry (single use, per process)
 _open_lock = threading.Lock()
 _open: dict[str, int] = {}            # user id -> open streams in this process
 
 
 def _claim_jti(jti: str, exp: float) -> bool:
-    now = time.time()
-    with _used_lock:
-        for k in [k for k, v in _used.items() if v < now]:
-            del _used[k]
-        if jti in _used:
-            return False
-        _used[jti] = exp + 10
-        return True
+    """Single use across every API worker (used_tickets, migration 033)."""
+    import security
+
+    expires = datetime.fromtimestamp(exp, timezone.utc).replace(tzinfo=None) + timedelta(seconds=10)
+    return security.claim_ticket(jti, expires)
 
 
 def _followable(user: dict, order_ids) -> list[str]:
@@ -88,7 +83,7 @@ def live_ticket():
     oids = _followable(user, ids)
     now = datetime.now(timezone.utc)
     ticket = jwt.encode(
-        {"sub": user["id"], "ver": int(user.get("token_version") or 0), "aud": AUDIENCE, "typ": "live",
+        {"sub": user["id"], "ver": int(user.get("token_version") or 0), **_session_claim(), "aud": AUDIENCE, "typ": "live",
          "oids": oids, "jti": uuid.uuid4().hex, "iat": now, "exp": now + timedelta(seconds=TICKET_SECONDS)},
         current_app.config["JWT_SECRET"], algorithm="HS256")
     return jsonify(ticket=ticket, expiresIn=TICKET_SECONDS, orderIds=oids)
@@ -141,7 +136,7 @@ def live():
     notify_poll = float(cfg.get("NOTIFY_STREAM_POLL_SECONDS", 3))
     if oids and cfg.get("LIVE_HUB_ENABLED", True):
         hub.ensure_started(current_app._get_current_object())
-    ver = {"ver": int(user.get("token_version") or 0)}
+    ver = {"ver": int(user.get("token_version") or 0), **({"sid": claims["sid"]} if claims.get("sid") else {})}
 
     def release():
         with _open_lock:

@@ -138,10 +138,17 @@ def test_nothing_is_pushed_when_the_transaction_rolls_back(client, customer_head
     assert push_on == []
 
 
-def test_logout_removes_every_device(client, customer_headers, sql, push_on):
+def test_signing_out_everywhere_removes_every_device(client, customer_headers, sql, push_on):
+    subscribe(client, customer_headers)
+    assert client.post("/api/auth/logout-all", headers=customer_headers).status_code == 200
+    assert sql("SELECT COUNT(*) n FROM push_subscriptions")[0]["n"] == 0
+
+
+def test_signing_out_one_device_keeps_the_others_alerts(client, customer_headers, sql, push_on):
+    # The page removes its own browser's subscription before signing out (lib/push.ts disablePush).
     subscribe(client, customer_headers)
     assert client.post("/api/auth/logout", headers=customer_headers).status_code == 200
-    assert sql("SELECT COUNT(*) n FROM push_subscriptions")[0]["n"] == 0
+    assert sql("SELECT COUNT(*) n FROM push_subscriptions")[0]["n"] == 1
 
 
 def test_generated_vapid_keys_have_the_browser_shape():

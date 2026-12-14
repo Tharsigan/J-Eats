@@ -77,6 +77,14 @@ class Config:
     #   python -c "import secrets; print(secrets.token_urlsafe(48))"
     JWT_SECRET = os.getenv("JWT_SECRET", "")
     JWT_EXPIRES_MINUTES = int(os.getenv("JWT_EXPIRES_MINUTES", "480"))  # 8 hours
+    # Device sessions (sessions.py, Campus Shield phase B): a session also ends after this many
+    # minutes without a request. Admin and cafeteria accounts get the shorter STAFF limit.
+    SESSION_IDLE_MINUTES = int(os.getenv("SESSION_IDLE_MINUTES", "120"))
+    SESSION_IDLE_MINUTES_STAFF = int(os.getenv("SESSION_IDLE_MINUTES_STAFF", "30"))
+    # Sensitive actions (payouts, refunds, suspensions, settings, MFA changes, rider withdrawals)
+    # ask for the password again if it was last entered on this session longer ago than this.
+    REAUTH_ENABLED = _bool(os.getenv("REAUTH_ENABLED"), default=True)
+    REAUTH_MINUTES = int(os.getenv("REAUTH_MINUTES", "10"))
 
     # Verification documents uploaded at registration. Stored outside the
     # web root and only served to signed-in admins.
@@ -158,7 +166,23 @@ class Config:
         "email_ip": (20, 60 * 60),           # reset / confirmation emails asked for by one IP
         "token_ip": (30, 15 * 60),           # wrong or expired email links from one IP
         "change_password_user": (10, 15 * 60),  # wrong current password for one account
+        "mfa_verify_user": (10, 15 * 60),    # wrong second-step codes for one account (all challenges)
+        "mfa_send_user": (6, 15 * 60),       # emailed or texted codes for one account
     }
+
+    # Two-step verification (mfa.py, Campus Shield phase C).
+    # Roles that must use it: they are asked to set it up at their next sign-in.
+    MFA_REQUIRED_ROLES = tuple(
+        r.strip() for r in os.getenv("MFA_REQUIRED_ROLES", "admin,cafeteria").split(",") if r.strip()
+    )
+    # 32 random bytes, base64url, used to encrypt authenticator secrets. REQUIRED in production
+    # (the API refuses to start without it when FLASK_DEBUG and TESTING are both off). Make one:
+    #   python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+    # Keep it out of the database and the repository. Never reuse JWT_SECRET. In DEBUG/TESTING
+    # only, an unset key falls back to a value derived from JWT_SECRET.
+    MFA_ENCRYPTION_KEY = os.getenv("MFA_ENCRYPTION_KEY", "").strip()
+    # SMS codes (sms.py): off (default) or console (DEBUG/TESTING only). No SMS gateway is set up yet.
+    SMS_PROVIDER = os.getenv("SMS_PROVIDER", "off").strip().lower()
 
     # Card payments and online wallet top-ups (see payments.py).
     #   unavailable  online payments are off (default): wallet and cash only

@@ -38,6 +38,7 @@ import re
 from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
+from sessions import require_recent_auth
 from common import InsufficientFunds, error, has_column, log_event, money, new_id, notify, notify_vendor, rs, settings, utcnow
 import analytics
 import finance
@@ -303,6 +304,7 @@ def get_settings():
 
 @bp.put("/admin/settings")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def save_settings():
     body = request.get_json(silent=True) or {}
     try:
@@ -640,6 +642,7 @@ def confirm_rider_fee_claim(claim_id: str):
 
 @bp.post("/admin/rider-fee-claims/<claim_id>/approve")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def approve_rider_fee_claim(claim_id: str):
     """Record how the charge was collected and pay the rider, once (journal rider-fee-claim:<order>).
 

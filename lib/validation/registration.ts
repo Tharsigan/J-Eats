@@ -6,7 +6,7 @@
 
 import { isFacultyCode } from "../faculties";
 
-export const MIN_PASSWORD = 6;
+export const MIN_PASSWORD = 8; // backend/password_policy.py (Campus Shield C7)
 export const MAX_PASSWORD = 128;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 

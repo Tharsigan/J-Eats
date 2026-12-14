@@ -522,8 +522,10 @@ def _can_see(user: dict, order: dict) -> bool:
     if user["role"] == "cafeteria":
         return order["vendor_id"] == user["vendor_id"]
     if user["role"] == "courier":
+        # Only the rider who holds (or held) the job. An open job is a preview on the job board
+        # (courier_views.jobs_json): its full order, with who ordered it, stays hidden (Campus Shield C3).
         job = query_one("SELECT status, courier_id FROM courier_jobs WHERE order_id = %s", (order["id"],))
-        return bool(job) and (job["courier_id"] == user["id"] or job["status"] == "open")
+        return bool(job) and job["courier_id"] == user["id"]
     return False
 
 

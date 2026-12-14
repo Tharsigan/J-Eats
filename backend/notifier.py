@@ -57,6 +57,8 @@ CATEGORIES: dict[str, Category] = {c.id: c for c in (
     Category("announcements", "Announcements", "Queue updates and ordering opening or pausing.", ("customer",)),
     Category("events", "Campus events", "Your stall and movie registrations being received, approved, rejected or cancelled.",
              ("customer",), email=True, email_default=True, locked=True),
+    Category("security", "Account security", "New sign-ins, and two-step verification turned on, off or changed.",
+             ("customer", "courier", "cafeteria", "admin"), email=True, email_default=True, locked=True),
     Category("admin", "Admin alerts", "New applications, event registrations, payout requests, card refunds to send and locked handovers.",
              ("admin",)),
 )}
@@ -66,6 +68,8 @@ GENERAL = "general"  # anything without a type: always shown, not listed in pref
 TYPES: dict[str, str] = {
     # account
     "account_approved": "account", "account_rejected": "account",
+    # account security (Campus Shield): always on
+    "security_new_sign_in": "security", "security_mfa_changed": "security", "security_recovery_used": "security",
     # customer orders
     "order_confirmed": "orders", "order_update": "orders", "order_cancelled": "orders", "order_declined": "orders",
     "rider_assigned": "orders", "order_on_the_way": "orders", "order_delivered": "orders",

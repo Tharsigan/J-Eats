@@ -1,5 +1,6 @@
 "use client";
 
+import { SecurityPanel } from "@/components/auth/SecurityPanel";
 import { ProfilePhotoField } from "@/components/layout/ProfilePhotoField";
 import { PageIntro } from "@/components/layout/PageIntro";
 import { Badge } from "@/components/ui/Badge";
@@ -225,7 +226,7 @@ export function ProfileView() {
                 </label>
                 <label className="block text-sm font-semibold">
                   New password
-                  <input className="field mt-1" type="password" required minLength={6} maxLength={128} autoComplete="new-password"
+                  <input className="field mt-1" type="password" required minLength={8} maxLength={128} autoComplete="new-password"
                     value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
                 </label>
               </div>
@@ -306,6 +307,7 @@ export function ProfileView() {
         </Panel>
       </div>
       <PreferencesCard />
+      <SecurityPanel />
       <NotificationPreferencesCard />
       {myReviews.length > 0 && (
         <Panel className="mt-5" title="Your reviews" icon={MessageSquareText}>

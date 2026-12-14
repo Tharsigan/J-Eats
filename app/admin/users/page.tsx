@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { categoryFromParams, categoryQuery, matchesCategory, ROLE_LABEL, type CategoryState } from "@/lib/admin/categories";
 import { listUsers, setUserStatus } from "@/lib/api/admin";
+import { adminResetMfa } from "@/lib/api/mfa";
+import { isLive } from "@/lib/api/client";
 import { facultyLabel } from "@/lib/faculties";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { User } from "@/lib/types";
@@ -161,6 +163,21 @@ function UsersDirectory() {
                     <Badge tone={suspended ? "danger" : "soft"}>{suspended ? "Suspended" : "Active"}</Badge>
                   </td>
                   <td className="pr-4 text-right">
+                    {isLive("auth") && v !== "pending" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mr-1"
+                        disabled={busy === `mfa:${u.id}`}
+                        title="Clear two-step verification after you have checked who they are (by phone or in person). Their devices are signed out."
+                        onClick={() => {
+                          if (!window.confirm(`Reset two-step verification for ${u.name}? Only do this after checking who they are. All their devices will be signed out.`)) return;
+                          void run(`mfa:${u.id}`, () => adminResetMfa(u.id), `Two-step verification reset for ${u.name}.`);
+                        }}
+                      >
+                        Reset 2-step
+                      </Button>
+                    )}
                     {u.role === "admin" ? (
                       <span className="text-xs text-muted">Protected</span>
                     ) : v === "pending" ? (

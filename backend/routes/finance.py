@@ -29,6 +29,7 @@ from flask import Blueprint, jsonify, request
 import finance
 import notifier
 from auth import current_user, require_role
+from sessions import require_recent_auth
 from common import error, log_event, money, new_id, notify, notify_vendor, rs, settings, utcnow
 from db import query, query_one, transaction
 from listing import CSV_MAX, csv_response, limit_sql, list_response, local_text, paging, period, wants_csv
@@ -264,6 +265,7 @@ def _locked_request(tx, payout_id: str):
 
 @bp.post("/admin/payouts/<payout_id>/approve")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def approve_payout(payout_id: str):
     reference = str((request.get_json(silent=True) or {}).get("reference") or "").strip()[:80] or None
     admin = current_user()
@@ -356,6 +358,7 @@ def _open_refund(tx, refund_id: str):
 
 @bp.post("/admin/refunds/<refund_id>/sent")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def refund_sent(refund_id: str):
     """Staff sent a card refund from the gateway's merchant portal: record its reference."""
     import payments
@@ -448,6 +451,7 @@ def vendors_finance():
 
 @bp.patch("/admin/vendors/<vendor_id>/commission")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def set_commission(vendor_id: str):
     try:
         rate = round(float((request.get_json(silent=True) or {}).get("rate")), 2)
@@ -473,6 +477,7 @@ def set_commission(vendor_id: str):
 
 @bp.post("/admin/vendors/<vendor_id>/settlements")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def settle_vendor(vendor_id: str):
     body = request.get_json(silent=True) or {}
     method = body.get("method") if body.get("method") in ("bank", "cash") else "bank"

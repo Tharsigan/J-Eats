@@ -1,10 +1,12 @@
-Flask==3.1.1
+Flask==3.1.3
 flask-cors==6.0.1
 PyMySQL==1.1.1
-python-dotenv==1.1.1
+python-dotenv==1.2.4
 certifi>=2024.2.2  # root certificates for sending email over TLS (mailer.py)
-PyJWT==2.10.1
+PyJWT==2.15.1
 tzdata==2025.2
 google-genai==3.8.0  # Joe (assistant/). Needs Python 3.11+
 gunicorn==27.0.1  # production web server (Linux); see gunicorn.conf.py
 pywebpush==2.5.0  # phone notifications (Web Push, push.py)
+segno==1.6.6  # QR code for setting up an authenticator app (mfa.py); pure Python, no dependencies
+cryptography>=44.0.0  # AES-GCM for authenticator secrets at rest (mfa.py); already installed by pywebpush

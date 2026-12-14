@@ -30,7 +30,11 @@ safe but unnecessary.
 |---|---|
 | `FLASK_DEBUG` | `false` (the default since Phase 0). Never `true` in production. |
 | `JWT_SECRET` | A random string of 32+ characters, the **same** for every process. The API refuses to start without one when debug is off. |
+| `MFA_ENCRYPTION_KEY` | **Required** in production. 32 random bytes, base64url-encoded, **independent of** `JWT_SECRET`. Encrypts authenticator secrets. Generate with `python -c "import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"`. The API refuses to start without it when debug is off, and never derives it from `JWT_SECRET` in production. |
+| `MFA_REQUIRED_ROLES` | Roles that must use two-step verification (default `admin,cafeteria`). |
+| `SMS_PROVIDER` | Leave `off` until a real SMS gateway is configured. `console` is refused outside DEBUG/TESTING. |
 | `DB_*` | The production database. |
+
 | `FRONTEND_ORIGINS`, `FRONTEND_URL` | The real site address (https). |
 | `PROXY_FIX_HOPS` | The number of proxies in front of the API that add `X-Forwarded-For` (usually `1` on a managed host). `0` (default) trusts no forwarded header. Wrong values make rate limits see the proxy, or let clients forge their address. |
 | `HSTS_ENABLED` | `true` once the API is only served over HTTPS. |
@@ -50,6 +54,19 @@ look for CSP reports. After a week with none, rename the header to
 `Content-Security-Policy` to enforce it. Over HTTPS the sign-in cookies are
 `Secure`.
 
+## Campus Shield (migrations 033–035)
+
+Before the first production boot after enabling Campus Shield, apply migrations
+from `backend/`:
+
+```bash
+python migrate.py
+```
+
+Production will **not** start if `034_device_sessions.sql` or `035_mfa.sql` are
+missing, or if `MFA_ENCRYPTION_KEY` is unset/invalid. That is intentional: the
+API must not silently skip device sessions or mandatory MFA.
+
 ## After every deployment
 
 1. `GET /api/health` returns `ok`.
@@ -60,6 +77,7 @@ look for CSP reports. After a week with none, rename the header to
    `JWT_SECRET` in every worker).
 4. Open the notification bell: the live stream connects and stays open
    (the host's proxy must not buffer or cut a 5-minute response).
+5. Confirm `MFA_ENCRYPTION_KEY` is set identically on web, background and mailer.
 
 ## Database backups
 

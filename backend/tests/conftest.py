@@ -113,9 +113,15 @@ def app(fresh_db, tmp_path):
         DB_PASSWORD = SERVER["password"]
         DB_NAME = TEST_DB
         JWT_SECRET = "test-secret-" + "x" * 40
+        # Independent MFA key (32 bytes base64url). Production requires this; tests set it explicitly
+        # so encrypt/decrypt never depends on the JWT_SECRET derivation path.
+        MFA_ENCRYPTION_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         JWT_EXPIRES_MINUTES = 30
         UPLOAD_FOLDER = str(tmp_path / "uploads")
         GEMINI_API_KEY = "test-key-not-real"  # never the key from backend/.env
+        # Ignore a developer's VAPID keys in backend/.env so push stays off unless a test turns it on.
+        VAPID_PUBLIC_KEY = ""
+        VAPID_PRIVATE_KEY = ""
         AI_ENABLED = True
         # Joe 1 tests script every Gemini turn: the router, cache and call meter stay out of their way.
         # tests/test_joe2_*.py switch them on where they are tested.
@@ -126,6 +132,12 @@ def app(fresh_db, tmp_path):
         # Tests may simulate card payments (marked provider='simulated'); the app refuses this mode elsewhere.
         PAYMENT_GATEWAY = "simulated"
         LIVE_HUB_ENABLED = False  # no polling thread against a database each test drops; poke() still wakes streams
+        # Sensitive admin actions ask for the password again (sessions.require_recent_auth). The older tests
+        # drive those routes directly; tests/test_campus_shield_sessions.py switches it on and tests it.
+        REAUTH_ENABLED = False
+        # Admin and cafeteria sign-ins need a second factor in production (MFA_REQUIRED_ROLES). The older tests
+        # sign those roles in with a password only; tests/test_campus_shield_mfa.py switches the policy on.
+        MFA_REQUIRED_ROLES = ()
 
     return create_app(TestConfig)
 

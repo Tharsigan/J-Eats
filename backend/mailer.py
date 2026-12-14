@@ -170,8 +170,9 @@ def deliver_due(cfg, limit: int = BATCH, send=None) -> dict:
             delay = timedelta(minutes=2 ** (row["attempts"] - 1))
             with transaction() as tx:
                 tx.execute(
-                    """UPDATE email_outbox SET status = %s, last_error = %s, next_attempt_at = %s,
+                    f"""UPDATE email_outbox SET status = %s, last_error = %s, next_attempt_at = %s,
                               claim_token = NULL, claimed_at = NULL
+                              {", body_text = NULL, body_html = NULL" if final and row["has_secret"] else ""}
                        WHERE id = %s AND claim_token = %s""",
                     ("failed" if final else "pending", error, utcnow() + delay, row["id"], claim),
                 )

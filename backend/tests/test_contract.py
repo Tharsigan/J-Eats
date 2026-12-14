@@ -417,6 +417,21 @@ PROTECTED = [
     ("PUT", "/api/cafeteria/featured/x/image", {"cafeteria"}),
     ("DELETE", "/api/cafeteria/featured/x/image", {"cafeteria"}),
     ("POST", "/api/orders/x/reorder", {"customer"}),
+    # Campus Shield: device sessions, re-authentication and two-step verification (any signed-in user).
+    ("GET", "/api/auth/sessions", None),
+    ("DELETE", "/api/auth/sessions/x", None),
+    ("POST", "/api/auth/sessions/revoke-others", None),
+    ("POST", "/api/auth/logout-all", None),
+    ("POST", "/api/auth/reauth", None),
+    ("GET", "/api/auth/mfa", None),
+    ("POST", "/api/auth/mfa/totp/start", None),
+    ("POST", "/api/auth/mfa/email/start", None),
+    ("POST", "/api/auth/mfa/sms/start", None),
+    ("POST", "/api/auth/mfa/x/confirm", None),
+    ("DELETE", "/api/auth/mfa/x", None),
+    ("POST", "/api/auth/mfa/recovery-codes", None),
+    ("PUT", "/api/auth/mfa/preferred", None),
+    ("POST", "/api/admin/users/x/mfa/reset", {"admin"}),
 ]
 
 
@@ -449,6 +464,11 @@ def test_every_protected_route_is_in_the_matrix(app):
         ("GET", "/stalls"), ("GET", "/dietary-tags"), ("GET", "/ai/status"), ("GET", "/media/menu/<p>"), ("GET", "/media/avatars/<p>"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
         ("POST", "/auth/forgot-password"), ("POST", "/auth/register"),
         ("POST", "/auth/verify-email"), ("POST", "/auth/resend-verification"), ("POST", "/auth/reset-password"),
+        # The second sign-in step: no session yet, a short-lived challenge token from /auth/login instead
+        # (tested in test_campus_shield_mfa).
+        ("POST", "/auth/mfa/challenge/send"), ("POST", "/auth/mfa/challenge/verify"),
+        ("POST", "/auth/mfa/challenge/enroll/totp"), ("POST", "/auth/mfa/challenge/enroll/email"),
+        ("POST", "/auth/mfa/challenge/enroll/confirm"),
         ("POST", "/payments/payhere/notify"),  # PayHere's server calls it; checked by its md5sig
         ("GET", "/notifications/stream"),  # signed in by a short-lived ticket in the URL (tested in test_notifications)
         ("GET", "/live"),  # same: a single-use ticket in the URL (tested in test_live_tracking)

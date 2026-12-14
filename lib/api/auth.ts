@@ -4,6 +4,7 @@ import type { CustomerSubRole, Role, User, VerificationApplication, Verification
 import { delay, uid } from "../utils";
 import { isFacultyCode } from "../faculties";
 import { ApiError, apiFetch, currentSession, isLive } from "./client";
+import { completeChallenge, isChallenge, type MfaChallenge } from "./mfa";
 
 export type LoginPayload = {
   role: Role;
@@ -111,10 +112,12 @@ export async function login(payload: LoginPayload): Promise<{ user: User; token:
     writeDb((d) => logEvent(d, "info", `${user.name} signed in (${user.role})`));
     return { user: strip(user), token: `mock.${user.role}.${user.id}` };
   }
-  return apiFetch("/auth/login", {
+  const res = await apiFetch<{ user: User; token: string } | MfaChallenge>("/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+  // Campus Shield: a correct password may only open the second step (no session yet).
+  return isChallenge(res) ? completeChallenge(res) : res;
 }
 
 /** Seeded demo accounts used by the quick sign-in buttons (see database/seed.sql). */
@@ -272,7 +275,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
     await delay(150);
     const session = currentSession();
     if (!session) throw new ApiError(401, "Please sign in again.");
-    if (newPassword.length < 6) throw new ApiError(400, "Passwords need 6 to 128 characters.");
+    if (newPassword.length < 8) throw new ApiError(400, "Passwords need 8 to 128 characters.");
     return writeDb((db) => {
       const user = db.users.find((u) => u.id === session.userId);
       if (!user) throw new ApiError(404, "Account not found.");

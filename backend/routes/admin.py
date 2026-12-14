@@ -18,6 +18,7 @@ import mailer
 import notifier
 import uploads
 from auth import current_user, require_role, revoke_tokens
+from sessions import require_recent_auth
 from common import notify
 from db import query, query_one, transaction
 from email_links import send_verification
@@ -317,6 +318,7 @@ USER_CSV = [("id", "Id"), ("name", "Name"), ("email", "Email"), ("phone", "Phone
 
 @bp.post("/admin/users/<user_id>/status")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def set_user_status(user_id: str):
     status = (request.get_json(silent=True) or {}).get("status")
     if status not in ("active", "suspended"):
@@ -331,7 +333,7 @@ def set_user_status(user_id: str):
         if user["status"] != status:
             tx.execute("UPDATE users SET status = %s WHERE id = %s", (status, user_id))
             if status == "suspended":
-                revoke_tokens(tx, user_id)  # their open sessions end now, and stay ended if reactivated
+                revoke_tokens(tx, user_id, reason="suspended")  # their open sessions end now, and stay ended if reactivated
             verb = "suspended" if status == "suspended" else "reactivated"
             tx.execute(
                 "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, %s, %s, %s)",

@@ -108,8 +108,12 @@ def test_reapplying_with_a_new_email_needs_a_new_confirmation(client, sql, admin
     [application] = sql("SELECT id FROM verification_applications a WHERE user_id=(SELECT id FROM users WHERE email=%s)", (RIDER,))
     client.post(f"/api/admin/approvals/{application['id']}", json={"status": "rejected"}, headers=admin_headers)
 
-    # Same email: still confirmed, admins are told straight away.
+    # Same email: the earlier confirmation no longer counts (Campus Shield C4). Admins hear about the new
+    # application only once the address is confirmed again.
     assert post(client, rider_form(password="new-pass-2")).status_code == 201
+    assert sql("SELECT email_verified_at FROM users WHERE email=%s", (RIDER,)) == [{"email_verified_at": None}]
+    assert sql("SELECT COUNT(*) n FROM notifications WHERE title='New rider application'")[0]["n"] == 1
+    confirm_email(client, sql, RIDER)
     assert sql("SELECT COUNT(*) n FROM notifications WHERE title='New rider application'")[0]["n"] == 2
     [second] = sql("SELECT id FROM verification_applications WHERE verification_status='pending' AND user_id=(SELECT id FROM users WHERE email=%s)", (RIDER,))
     client.post(f"/api/admin/approvals/{second['id']}", json={"status": "rejected"}, headers=admin_headers)
@@ -220,11 +224,13 @@ def test_suspension_ends_sessions_even_after_reactivation(client, admin_headers)
     assert client.get("/api/auth/me", headers=bearer(login(client, "courier", "ari@sjp.ac.lk"))).status_code == 200
 
 
-def test_tokens_from_before_phase_1_still_work(client, app):
+def test_tokens_without_a_device_session_must_sign_in_again(client, app):
+    # Campus Shield phase B: every token belongs to a device session (`sid`). Tokens from before
+    # (Phase 1 ones had no "ver" either) are refused once, so everyone signs in again after the upgrade.
     claims = {"sub": "u_cus", "role": "customer", "iat": datetime.now(timezone.utc),
               "exp": datetime.now(timezone.utc) + timedelta(minutes=5)}
     token = jwt.encode(claims, app.config["JWT_SECRET"], algorithm="HS256")
-    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 
 
 # ------------------------------------------------------------------ rate limits
