@@ -579,6 +579,16 @@ export type AssistantStatus = {
   noticeVersion: number;
   maxMessageChars: number;
   noticeAccepted?: boolean;
+  /** Voice input (speech to text). Missing on an older API: no mic button. */
+  voice?: { enabled: boolean; maxSeconds: number; languages: string[] };
+};
+
+/** Words heard in a voice recording. Never sent on its own: it goes into the message box. */
+export type AssistantTranscript = {
+  text: string;
+  /** What the words are written in: "en", "ta" or "mixed". */
+  language: "en" | "ta" | "mixed";
+  requestedLanguage: "auto" | "en" | "ta";
 };
 
 export type AssistantConversationSummary = {

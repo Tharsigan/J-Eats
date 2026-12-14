@@ -13,6 +13,7 @@ import type {
   AssistantConversationSummary,
   AssistantReply,
   AssistantStatus,
+  AssistantTranscript,
   AssistantUsage,
 } from "../types";
 import { apiFetch, currentSession, isLive } from "./client";
@@ -64,6 +65,21 @@ export async function sendAssistantMessage(
     { method: "POST", body: JSON.stringify(body) },
     { quiet: true },
   );
+}
+
+/**
+ * Voice input: upload one recording, get its words back. The audio goes to J-Eats only (the Gemini
+ * key stays on the server) and is not kept. The words are never sent to Joe by this call.
+ */
+export async function transcribeAudio(
+  audio: Blob,
+  opts: { fileName: string; language: string; durationMs: number; signal?: AbortSignal },
+): Promise<AssistantTranscript> {
+  const form = new FormData();
+  form.append("audio", audio, opts.fileName);
+  form.append("language", opts.language);
+  form.append("durationMs", String(Math.round(opts.durationMs)));
+  return apiFetch("/ai/transcribe", { method: "POST", body: form, signal: opts.signal }, { quiet: true });
 }
 
 /** What Joe may know about the browser cart: item ids and quantities only (the server prices them). */

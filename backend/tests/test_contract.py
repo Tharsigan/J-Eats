@@ -378,6 +378,7 @@ PROTECTED = [
     ("PATCH", "/api/ai/actions/x", None),
     ("POST", "/api/ai/actions/x/confirm", None),
     ("POST", "/api/ai/actions/x/cancel", None),
+    ("POST", "/api/ai/transcribe", None),
     ("GET", "/api/admin/ai/usage", {"admin"}),
     ("PATCH", "/api/admin/ai/settings", {"admin"}),
     # Live tracking, campus drop-offs, chat and the live stream ticket
