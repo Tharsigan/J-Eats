@@ -40,7 +40,7 @@ def test_suspended_user_is_refused(client, customer_headers, sql):
 
 def test_status_is_public_and_reveals_nothing_secret(client, customer_headers):
     body = client.get("/api/ai/status").get_json()
-    assert set(body) == {"enabled", "languages", "betaLanguages", "noticeVersion", "maxMessageChars"}
+    assert set(body) == {"enabled", "languages", "betaLanguages", "noticeVersion", "maxMessageChars", "voice"}
     signed_in = client.get("/api/ai/status", headers=customer_headers).get_json()
     assert signed_in["noticeAccepted"] is False
     text = client.get("/api/ai/status", headers=customer_headers).get_data(as_text=True)

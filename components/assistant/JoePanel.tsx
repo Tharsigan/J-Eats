@@ -1,6 +1,7 @@
 "use client";
 
 import { JoeMascot } from "./JoeMascot";
+import { JoeVoiceInput } from "./JoeVoiceInput";
 import { JoeActions, JoeCard } from "./JoeCards";
 import { JoePrivacyNotice } from "./JoePrivacyNotice";
 import { JoeText } from "./JoeText";
@@ -9,9 +10,10 @@ import { sendAssistantFeedback } from "@/lib/api/assistant";
 import { useJoeStore, type JoeMood } from "@/lib/stores/assistant";
 import type { AssistantMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { mergeTranscript } from "@/lib/voice";
 import { History, MessageSquarePlus, Send, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 function time(iso: string) {
   try {
@@ -191,6 +193,23 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [s.messages.length, s.sending, s.failure]);
 
+  const voice = s.status?.voice;
+  // Spoken words go after what is typed, never over it, and are never sent by themselves.
+  const addSpoken = useCallback(
+    (spoken: string) => {
+      setText((prev) => mergeTranscript(prev, spoken, max));
+      requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+        el.style.height = "auto";
+        el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+      });
+    },
+    [max],
+  );
+
   const ask = (value: string) => {
     if (!value.trim() || s.sending || value.length > max) return;
     setText("");
@@ -344,7 +363,7 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
 
       {accepted && (
         <form
-          className="border-t border-border px-3 py-3"
+          className="relative border-t border-border px-3 py-3"
           onSubmit={(e) => {
             e.preventDefault();
             ask(text);
@@ -371,6 +390,7 @@ export function JoePanel({ onClose }: { onClose: () => void }) {
               }}
               className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-border-strong bg-bg-elevated px-3.5 py-2.5 text-sm outline-none transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_18%,transparent)]"
             />
+            {voice?.enabled && <JoeVoiceInput maxSeconds={voice.maxSeconds} onTranscript={addSpoken} />}
             <Button type="submit" size="sm" aria-label="Send" disabled={s.sending || !text.trim()} className="!h-10 !w-10 shrink-0 !px-0">
               <Send className="h-4 w-4" />
             </Button>

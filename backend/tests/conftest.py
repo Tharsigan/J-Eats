@@ -271,6 +271,12 @@ def _no_real_gemini(monkeypatch):
         raise RuntimeError("A test tried to call the real Gemini API. Use the fake_gemini fixture.")
 
     monkeypatch.setattr(gemini_client, "_session_factory", refuse)
+    from assistant import transcribe
+
+    def refuse_client(*_a, **_kw):
+        raise RuntimeError("A test tried to call the real Gemini transcription API. Use the fake_voice fixture.")
+
+    monkeypatch.setattr(transcribe, "_client", refuse_client)
     control.reset()
     yield
     control.reset()

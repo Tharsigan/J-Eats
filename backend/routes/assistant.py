@@ -1,7 +1,7 @@
 """Joe, the J-Eats assistant. Everything here is a thin layer over assistant/.
 
 GET    /api/ai/status                         {enabled, languages, betaLanguages, noticeVersion,
-                                              maxMessageChars}; with a token also noticeAccepted.
+                                              maxMessageChars, voice}; with a token also noticeAccepted.
                                               Never the model, key or limits' internals.
 POST   /api/ai/privacy/accept                 {noticeVersion} -> {ok}
 GET    /api/ai/conversations                  my last 20: [{id, title, lastMessageAt, language}]
@@ -22,6 +22,11 @@ PATCH  /api/ai/actions/<id>                   {quantities?, fulfillment?, slot?,
 POST   /api/ai/actions/<id>/confirm           the user's confirmation: runs the existing J-Eats route as the
                                               user, verifies the result in the database -> the card with result
 POST   /api/ai/actions/<id>/cancel
+
+Voice input (assistant/transcribe.py): speech to editable text, never sent to Joe from here.
+POST   /api/ai/transcribe                     multipart: audio (webm/ogg/mp4/wav/mp3), language auto|en|ta,
+                                              durationMs -> {text, language, requestedLanguage, provider, ms}
+                                              (413 too long, 415 not audio, 422 no speech, 429 limits)
 
 Someone else's conversation or message answers 404, exactly like a missing one.
 Errors: {"error", "code"} with 400, 428 privacy_notice_required, 404, 409, 429
@@ -139,3 +144,25 @@ def confirm_action(action_id):
 @require_auth
 def cancel_action(action_id):
     return jsonify(actions.cancel(current_user(), action_id))
+
+
+@bp.post("/ai/transcribe")
+@require_auth
+def transcribe_audio():
+    from assistant import transcribe
+    user = current_user()
+    service.require_on()
+    service.require_notice(user)
+    if (request.content_length or 0) > transcribe.max_bytes() + 64_000:
+        raise transcribe.AssistantError(f"That recording is too long. Keep it under {transcribe.max_seconds()} seconds.",
+                                        code="audio_too_large", status=413)
+    f = request.files.get("audio")
+    try:
+        audio = f.read(transcribe.max_bytes() + 1) if f else b""
+        mime = (f.mimetype if f else "") or request.form.get("mimeType", "")
+        return jsonify(transcribe.transcribe(user, audio, mime, request.form.get("language", "auto"),
+                                             request.form.get("durationMs")))
+    finally:
+        if f:
+            f.close()  # Werkzeug may have spooled a large upload to a temporary file: gone now
+        audio = None  # nothing of the recording outlives the request

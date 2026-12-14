@@ -32,7 +32,7 @@ import order_flow
 from common import local_now, utcnow
 from db import query, query_one
 
-from . import answer, cache, context, control, conversations, gemini_client, quota, redact, router, tools, usage
+from . import answer, cache, context, control, conversations, gemini_client, quota, redact, router, tools, transcribe, usage
 from . import settings as joe_settings
 from .errors import AssistantBusy, AssistantError, AssistantNotFound, AssistantUnavailable
 
@@ -78,7 +78,8 @@ def require_notice(user: dict) -> None:
 def status(user: dict | None) -> dict:
     cfg = current_app.config
     out = {"enabled": control.enabled(), "languages": LANGUAGES, "betaLanguages": BETA_LANGUAGES,
-           "noticeVersion": cfg["AI_NOTICE_VERSION"], "maxMessageChars": cfg["AI_MAX_MESSAGE_CHARS"]}
+           "noticeVersion": cfg["AI_NOTICE_VERSION"], "maxMessageChars": cfg["AI_MAX_MESSAGE_CHARS"],
+           "voice": transcribe.status()}
     if user:
         try:
             out["noticeAccepted"] = notice_accepted(user)
