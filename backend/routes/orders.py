@@ -30,6 +30,7 @@ from flask import Blueprint, jsonify, request
 
 from auth import current_user, require_auth, require_role
 import analytics
+import charges
 import dropoffs
 import catalog
 import diet
@@ -357,15 +358,12 @@ def place_order():
             vendor_subtotals = {vid: sum((l["unitPrice"] * l["qty"] for l in ls), Decimal("0")) for vid, ls in by_vendor.items()}
             discounts, promo = promo_discount(tx, user["id"], body.get("promoCode"), vendor_subtotals)
             grand_total = finance.dec(sum(vendor_subtotals.values(), Decimal("0")) - sum(discounts.values(), Decimal("0")))
-            fees_total = fee * len(by_vendor)
             direct_by = None
             if direct:
                 # Cash on delivery: the rider never carries food money. The whole food bill is paid at
                 # the cafeteria counter and verified by its staff DIRECT_PAY_LEAD (30 min) before the slot.
-                if payments.gateway() == "unavailable":
-                    # Owner's decision D1: the rider-fee guarantee needs a wallet the customer can top up.
-                    raise OrderError(409, "Pay-at-the-cafeteria delivery opens once wallet top-ups are switched on. "
-                                          "Pay from your wallet, or choose pickup and pay cash at the counter.")
+                # (Decision D1, which kept this off while wallet top-ups were unavailable, is gone with the wallet
+                # guarantee: COD needs no wallet balance, 13 Dec 2026.)
                 if len(by_vendor) > 1:
                     raise OrderError(400, "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Order from "
                                           "each cafeteria separately, or pay online.")
@@ -376,17 +374,18 @@ def place_order():
                     raise OrderError(400, f"To pay at the cafeteria for a delivery, choose a delivery slot at least "
                                           f"{catalog.SLOT_LEAD_MINUTES} minutes away: the cafeteria must confirm your "
                                           f"payment {settlement.DIRECT_PAY_LEAD_MINUTES} minutes before it. Or pay online now.")
-            # Only cash delivery needs the rider fee guaranteed by the wallet (decision D4).
-            guaranteed = fees_total if direct else Decimal("0")
-            if guaranteed > 0 or payment == "wallet":
+            # The wallet is optional (13 Dec 2026): no minimum balance and nothing reserved, for any payment
+            # method, COD included. Only a wallet-paid order needs the wallet, and only for its food.
+            if payment == "wallet":
                 wallet_row = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s FOR UPDATE", (user["id"],))
                 balance = finance.dec(wallet_row["balance"] if wallet_row else 0)
-                held = rider_fee.reserved(tx.query_one, user["id"], utcnow())
-                food_from_wallet = grand_total if payment == "wallet" else Decimal("0")
-                if balance - held < food_from_wallet + guaranteed:
-                    raise OrderError(402, rider_fee.guarantee_message(guaranteed, balance, held, food_from_wallet)
-                                     if guaranteed else
-                                     f"Wallet balance {rs(balance - held)} is too low for {rs(grand_total)}. Top up first.")
+                if balance < grand_total:
+                    raise OrderError(402, f"Wallet balance {rs(balance)} is too low for {rs(grand_total)}. Top up, or "
+                                          "choose another way to pay.")
+            # A confirmed unpaid cancellation or rider charge pauses new orders until it is settled (charges.py).
+            blocked = charges.ordering_block(tx.query_one, user["id"])
+            if blocked:
+                raise OrderError(409, blocked)
 
             prefix = "CASH" if payment == "cash" else "PAY"
             payment_ref = _payment_ref(tx, prefix)
@@ -561,14 +560,22 @@ def get_order(order_id: str):
 @bp.post("/orders/<order_id>/cancel")
 @require_role("customer")
 def cancel_order(order_id: str):
+    """The customer cancels before the kitchen starts preparing (placed or accepted): 100% of the food paid is
+    refunded. Checked here on the server under the order's row lock, whatever the page shows: a "Start preparing"
+    and a cancel on the same order run one after the other, and the second one is refused. A repeated cancel is
+    refused too (409), so it can never refund twice."""
     user = current_user()
-    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip() or "Cancelled by customer"
+    reason = str((request.get_json(silent=True) or {}).get("reason") or "").strip()[:200] or "Cancelled by customer"
     with transaction() as tx:
         order = tx.query_one("SELECT * FROM orders WHERE id = %s AND customer_id = %s FOR UPDATE", (order_id, user["id"]))
         if not order:
             return error(404, "Order not found.")
+        if order["status"] not in settlement.CUSTOMER_CANCEL_STAGES:
+            return error(409, "This order is already cancelled." if order["status"] == "cancelled"
+                         else "This order has been delivered and can't be cancelled." if order["status"] == "delivered"
+                         else settlement.PREP_STARTED_MESSAGE)
         updated = change_status(tx, order, "cancelled", actor_of(user), reason=reason, note=f"Customer: {reason}",
-                                denied="This order is already being prepared and can no longer be cancelled.")
+                                denied=settlement.PREP_STARTED_MESSAGE)
         notify_vendor(tx, order["vendor_id"], f"Order {order_id} cancelled", f"{user['name']}: {reason}", "/cafeteria/orders", type="kitchen_order_cancelled")
         notify(
             tx, user_id=user["id"], title=f"Order {order_id} cancelled",
@@ -804,6 +811,9 @@ def cash_refund_returned(refund_id: str):
     vid = _vendor_or_404()
     note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:80] or None
     staff = current_user()
+    # The refund is completed only here, when staff confirm they handed the cash over: never automatically,
+    # and never as a wallet credit. Who (resolved_by), when (resolved_at), how much (amount) and a reference
+    # are recorded on the refund row; the journal key direct-refund:<refund> makes a second booking impossible.
     with transaction() as tx:
         row = tx.query_one("""SELECT r.* FROM refunds r JOIN orders o ON o.id = r.order_id
                               WHERE r.id = %s AND o.vendor_id = %s FOR UPDATE""", (refund_id, vid))
@@ -811,9 +821,12 @@ def cash_refund_returned(refund_id: str):
             return error(404, "Refund not found.")
         if row["status"] == "completed":
             return error(409, "This refund is already recorded as handed back.")
-        settlement.refund_returned(tx, row, staff, note)
+        if row["status"] != "pending":
+            return error(409, "Only a pending cash refund can be recorded as handed back.")
+        reference = settlement.cash_refund_reference(row, note)
+        settlement.refund_returned(tx, row, staff, reference)
         notify(tx, user_id=row["customer_id"], title=f"Cash refund given · {row['order_id']}",
-               body=f"The cafeteria recorded that it gave you {rs(row['amount'])} back in cash.",
+               body=f"The cafeteria recorded that it gave you {rs(row['amount'])} back in cash (reference {reference}).",
                href="/customer/orders", type="refund")
         log_event(tx, "ok", f"{staff['name']} handed back the {rs(row['amount'])} cash refund for {row['order_id']}")
         out = _one(row["order_id"], tx.query)

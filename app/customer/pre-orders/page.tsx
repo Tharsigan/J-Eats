@@ -149,9 +149,9 @@ export default function CheckoutPage() {
   }
   // Spendable now: the balance minus rider fees already set aside for other deliveries.
   const balance = wallet?.available ?? wallet?.balance ?? 0;
-  // Only cafeteria-prepaid (cash) delivery needs the rider fee guaranteed by the wallet (decision D4).
-  const guarantee = method === "cash" && mode === "delivery" ? fees : 0;
-  const needFromWallet = (method === "wallet" ? total : 0) + guarantee;
+  // The wallet is optional (13 Dec 2026): no minimum balance and nothing held for the rider's fee,
+  // whatever the payment method. Only a wallet-paid order uses it, for the food.
+  const needFromWallet = method === "wallet" ? total : 0;
   const cutoff = settings?.cashCutoffHour ?? 11;
   // Cash delivery: the rider never carries food money. The food is paid at the cafeteria counter
   // and confirmed there DIRECT_PAY_LEAD_MINUTES before the slot; the order itself must be placed
@@ -160,13 +160,11 @@ export default function CheckoutPage() {
     ? payBy({ slot: selectedSlot, scheduledFor: isoDay(effectiveDay), preOrder: preorder })
     : undefined;
   const cashOk = mode === "delivery"
-    ? cardOk && vendorIds.size <= 1 && !!counterBy &&
+    ? vendorIds.size <= 1 && !!counterBy &&
       counterBy.getTime() - new Date().getTime() >= (SLOT_LEAD_MINUTES - DIRECT_PAY_LEAD_MINUTES) * 60_000
     : preorder || new Date().getHours() < cutoff;
   const cashClosedReason = mode === "delivery"
-    ? !cardOk
-      ? "Pay-at-the-cafeteria delivery opens once wallet top-ups are switched on. Pay from your wallet, or choose pickup."
-      : vendorIds.size > 1
+    ? vendorIds.size > 1
       ? "Pay-at-the-cafeteria delivery works for one cafeteria at a time. Pay online, or order from each cafeteria separately."
       : `To pay at the cafeteria for a delivery, choose a slot at least ${SLOT_LEAD_MINUTES} minutes away: the cafeteria must confirm your payment ${DIRECT_PAY_LEAD_MINUTES} minutes before it.`
     : `Cash isn't available now: cash orders close at ${cutoff}:00 for same-day orders. Pay with ${
@@ -548,10 +546,8 @@ export default function CheckoutPage() {
                       : ""}
                   It is not part of the total below, and J Eats
                   takes nothing from it.
-                  {method === "cash"
-                    ? ` Paying at the cafeteria counter: your wallet must keep ${formatRs(fees)} free until 24 hours after delivery; if you don't pay the rider, J Eats can move it from your wallet to the rider.`
-                    : ""}
                 </p>
+                <p className="mt-1 text-xs">No wallet balance is needed to order: your wallet is optional.</p>
               </div>
             )}
             <div className="mt-4 flex gap-2">
@@ -617,15 +613,14 @@ export default function CheckoutPage() {
             <Badge tone="soft" className="mt-3">
               {method === "wallet" ? "Wallet selected" : method === "card" ? (pay === "payhere" ? "Card · PayHere secure page" : pay === "unavailable" ? "Card · not available yet" : "Card · test payment, no charge") : mode === "delivery" ? "Food paid at the cafeteria counter, before delivery" : "Cash on pickup"}
             </Badge>
-            {(method === "wallet" || guarantee > 0) && (
+            {method === "wallet" && (
               <>
                 <p className="mt-3 text-sm">
                   Wallet free to use: {formatRs(balance)}
                   {wallet?.riderFeeHeld ? ` (${formatRs(wallet.riderFeeHeld)} set aside for rider fees)` : ""}
                 </p>
                 <p className={`text-sm font-semibold ${balance < needFromWallet ? "text-danger" : ""}`}>
-                  {method === "wallet" ? `After paying ${formatRs(total)}` : "Free"}
-                  {guarantee > 0 ? ` and setting aside ${formatRs(guarantee)}` : ""}: {formatRs(balance - needFromWallet)}
+                  After paying {formatRs(total)}: {formatRs(balance - needFromWallet)}
                 </p>
                 {balance < needFromWallet && (
                   <Link href="/customer/wallet" className="mt-1 inline-block text-sm font-semibold text-brand">

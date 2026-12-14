@@ -14,17 +14,14 @@ The fee is snapshotted on the order (orders.delivery_fee) and never recalculated
 017 its parts are saved too: fee_category, fee_weather, fee_normal and fee_rain_surcharge
 (delivery_fee = fee_normal + fee_rain_surcharge). Older orders keep only the total.
 
-Wallet guarantee (owner's decision D4, 11 Dec 2026): only cash delivery orders (the food
-paid at the cafeteria counter) need it; online- and wallet-paid deliveries don't. The wallet
-must hold the fee when the order is placed. It stays reserved while the order is active and
-for CLAIM_WINDOW after delivery, or while a rider's complaint is open. No money moves for the
-reservation; it only lowers what the customer can spend. It is not a payment of the fee.
-Decision D1: cash delivery stays off while wallet top-ups are unavailable, so nobody needs a
-balance they can't top up (routes/orders.py).
+The wallet is optional (owner's decision, 13 Dec 2026, replacing decision D4, rule R1 and D1):
+no order, COD included, needs any wallet balance, and nothing is reserved or held in a wallet for
+the rider's fee. A customer with Rs. 0 can order, and a wallet-paid order needs only its food.
 
-Complaint: if the customer doesn't pay, the rider reports it within CLAIM_WINDOW.
-A J Eats admin who approves it moves the fee from the customer's wallet to the
-rider's earnings wallet in one balanced journal (rider-fee-claim:<order>).
+Complaint: if the customer doesn't pay, the rider reports it within CLAIM_WINDOW. It becomes an
+outstanding charge on the customer (rider_fee_claims), the same as a cancellation charge
+(settlement.py): never taken from the wallet automatically. A J Eats admin reviews it and records
+how it was collected (charges.py).
 """
 from datetime import timedelta
 from decimal import Decimal
@@ -127,29 +124,7 @@ def fee_json(order: dict) -> dict | None:
             "rainSurcharge": money(order["fee_rain_surcharge"]), "final": money(order["delivery_fee"])}
 
 
-# Orders whose rider fee is still guaranteed by the customer's wallet.
-_RESERVED_SQL = """
-    SELECT COALESCE(SUM(o.delivery_fee), 0) AS n
-      FROM orders o
-     WHERE o.customer_id = %s AND o.money_model = 'v2' AND o.fulfillment = 'delivery' AND o.payment_method = 'cash'
-       AND o.status <> 'cancelled' AND o.delivery_fee > 0
-       AND NOT EXISTS (SELECT 1 FROM rider_fee_claims c WHERE c.order_id = o.id AND c.status <> 'open')
-       AND (o.rider_fee_hold_until IS NULL OR o.rider_fee_hold_until > %s
-            OR EXISTS (SELECT 1 FROM rider_fee_claims c WHERE c.order_id = o.id AND c.status = 'open'))
-"""
-
-
 def reserved(q, customer_id: str, now) -> Decimal:
-    """Rider fees the wallet must keep for this customer's delivery orders. `q` is a query_one."""
-    row = q(_RESERVED_SQL, (customer_id, now))
-    return finance.dec(row["n"] if row else 0)
-
-
-def guarantee_message(fees: Decimal, balance: Decimal, held: Decimal, food: Decimal) -> str:
-    free = max(Decimal("0"), balance - held)
-    parts = [f"keep {rs(fees)} in your wallet for the rider's fee"]
-    if food:
-        parts.insert(0, f"pay {rs(food)} for the food")
-    held_note = f" ({rs(held)} is already set aside for other deliveries)" if held else ""
-    return (f"Your wallet has {rs(free)} free{held_note}. To order this you need to "
-            f"{' and '.join(parts)}. You pay the rider in cash; the wallet only guarantees it. Top up first.")
+    """Rider fees held in this customer's wallet: none. The wallet is optional (13 Dec 2026), so no order
+    reserves anything in it. Kept so the wallet screens and the spending checks need no change."""
+    return Decimal("0.00")

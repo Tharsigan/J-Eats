@@ -1,10 +1,10 @@
 /**
  * Cancellation rules and cash delivery (owner's decisions, 11 Dec 2026). Mirrors backend/settlement.py.
  *
- * Food (the order total; the rider fee is never part of it):
- *   cancelled before the kitchen accepts          the customer gets back everything paid
- *   after acceptance, customer at fault            the cafeteria keeps 50%, the customer gets the rest
- *   cafeteria or J Eats at fault                   full refund
+ * Food (the order total; the rider fee is never part of it): every cancel refunds 100% of what was
+ * paid for the food (13 Dec 2026; the old rule, where the cafeteria kept 50% after accepting, is gone
+ * for new cancels; older cancels keep their recorded split). Customers can cancel only before the
+ * kitchen starts preparing (placed or accepted).
  * Rider, once they accepted the job: paid from the customer's wallet (customer at fault) or by the
  * cafeteria (cafeteria at fault).
  *
@@ -16,8 +16,6 @@ import { DIRECT_PAY_LEAD_MINUTES } from "./orderTiming";
 import type { CancelQuote, Order } from "./types";
 
 export { DIRECT_PAY_LEAD_MINUTES };
-
-export const half = (n: number) => Math.round(n * 50) / 100;
 
 /** A cash delivery order: the food is paid at the cafeteria counter. */
 export const isCounterPaid = (o: Pick<Order, "payment" | "fulfillment">) => o.payment === "cash" && o.fulfillment === "delivery";
@@ -32,10 +30,9 @@ export function foodPaid(o: Order): number {
 export function cancelPreview(o: Order): CancelQuote {
   if (o.cancelQuote) return o.cancelQuote;
   const paid = foodPaid(o);
-  const kept = o.status === "placed" ? 0 : Math.min(paid, half(o.total));
   return {
-    stage: o.status, fault: "customer", foodTotal: o.total, foodPaid: paid, cafeteriaKept: kept,
-    customerRefund: paid - kept, riderCommitted: false, riderFee: 0, riderPayer: "none",
+    stage: o.status, fault: "customer", foodTotal: o.total, foodPaid: paid, cafeteriaKept: 0,
+    customerRefund: paid, riderCommitted: false, riderFee: 0, riderPayer: "none",
   };
 }
 

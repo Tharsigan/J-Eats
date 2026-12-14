@@ -31,6 +31,14 @@ PREP_LEAD_MINUTES = 60           # a scheduled order may go into the kitchen thi
 # The customer needs time at the counter between placing the order and the verification deadline.
 assert DIRECT_PAY_LEAD_MINUTES < SLOT_LEAD_MINUTES, "counter payments need a window before their deadline"
 
+# ------------------------------------------------- rider cancellation compensation
+# Owner's final rule (13 Dec 2026): when an order is cancelled after a rider accepted the delivery, and
+# the cafeteria is responsible, the cafeteria pays the rider this share of the order's own delivery fee
+# (orders.delivery_fee, never recalculated), from its J Eats balance into the rider's wallet. One rule, no
+# reduction by the rider's progress. backend/charges.py and settlement.py apply it.
+CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE = 100
+assert 0 <= CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE <= 100
+
 
 class Config:
     # Flask. Debug is OFF unless FLASK_DEBUG=true (set it in backend/.env for

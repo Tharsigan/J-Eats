@@ -13,7 +13,7 @@ import { COMPLAINT_TONE, ComplaintDialog } from "@/components/orders/ComplaintDi
 import { ReorderDialog } from "@/components/orders/ReorderDialog";
 import { canReorder } from "@/lib/api/reorder";
 import { listMyComplaints } from "@/lib/api/complaints";
-import { canCancel, cancelSummary } from "@/lib/cancel";
+import { PREP_STARTED_MESSAGE, canCancel, cancelSummary, preparationStarted } from "@/lib/cancel";
 import { cancelQuoteText } from "@/components/orders/MoneyNotes";
 import { useAction, useApi } from "@/lib/hooks/useApi";
 import type { Order } from "@/lib/types";
@@ -141,6 +141,11 @@ export default function OrdersPage() {
                     <CircleX aria-hidden className="h-3.5 w-3.5" /> Cancel
                   </button>
                 )}
+                {preparationStarted(o) && (
+                  <p className="mt-1 text-xs text-muted md:max-w-[14rem]" title={PREP_STARTED_MESSAGE}>
+                    Preparation started · can&apos;t be cancelled
+                  </p>
+                )}
                 {(() => {
                   const c = (complaints ?? []).find((x) => x.orderId === o.id);
                   if (c) {
@@ -173,7 +178,7 @@ export default function OrdersPage() {
                 )}
                 {o.status === "cancelled" ? (
                   <span className="text-xs text-muted">
-                    {({ refunded: "Refunded", part_refunded: "50% refunded", refund_pending: "Refund pending", paid: "Not refunded" } as Record<string, string>)[
+                    {({ refunded: "Refunded", part_refunded: "Part refunded", refund_pending: "Refund pending", paid: "Not refunded" } as Record<string, string>)[
                       o.paymentStatus ?? ""
                     ] ?? "No charge"}
                   </span>

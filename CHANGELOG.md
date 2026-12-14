@@ -29,6 +29,33 @@ proposal is documented. Those changes are listed under
 - **Knowledge refresh.** Help files corrected against the code (live tracking, refunds, complaints, cash
   rules, rider batching) and five new ones; `evals/knowledge_freshness.py` lists files that need review.
 
+### Changed (cancellations, refunds, optional wallet, rider compensation, 13 Dec 2026)
+- **Customer cancellation: 100% refund, only before preparation.** A customer can cancel while the order is
+  placed or accepted (acceptance alone does not stop it); once the kitchen presses Start preparing it is refused
+  on the server with "Your cafeteria has started preparing your food. Orders cannot be cancelled once food
+  preparation has started." The old rule (the cafeteria kept 50% after accepting) is removed for every new cancel;
+  cancels already settled under it keep their records and are shown as they were.
+- **Cafeteria cancellation: 100% food refund** by the way it was paid: wallet credit, card refund, or cash handed
+  back at the counter. A cash refund stays Refund pending until cafeteria staff confirm the handover; it is never
+  credited to the wallet. The handover records who, when, the amount and a reference (`CASH-…` when none is typed).
+- **The wallet is optional.** No order (wallet, card or COD, any customer type) needs a wallet balance, and nothing
+  is held in the wallet for the rider's fee (this replaces decision D4 and the planned rule R1). A wallet-paid order
+  needs only its food. Cash-on-delivery no longer waits for wallet top-ups (decision D1 removed).
+- **Rider cancellation compensation: one rule, 100% of the delivery fee.** When a cafeteria cancels an order after
+  a rider accepted the delivery, the cafeteria pays the rider 100% of that order's saved delivery fee
+  (`config.CAFETERIA_CANCELLATION_RIDER_COMPENSATION_PERCENTAGE = 100`) from its J Eats balance straight into the
+  rider's wallet, in the same journal as the cancel (once only). Nothing is owed for a customer's own cancel (only
+  allowed before preparation) or for any cancel before a rider accepted. The customer is never charged for a
+  cafeteria's cancel and J Eats pays nothing by default. If the cafeteria's balance is below the fee, nothing moves
+  (no partial payment, no money created): an outstanding liability is recorded, the admins and the cafeteria are
+  told, the rider sees it pending, and an admin settles it later from the cafeteria's balance (once enough) or as
+  cash the cafeteria paid (with a reference). An admin cancel after a rider accepted follows the responsibility the
+  admin records: cafeteria as above, customer an outstanding charge (confirmed, then collected in cash with a
+  reference or from money already in the wallet; never taken on its own), system nothing. Admin › Rider charges
+  lists every compensation with order, cafeteria, rider, fee, compensation, cafeteria debit and rider credit status,
+  reason, transaction reference and time (`GET /api/admin/rider-compensations`). Unpaid cash fees at the door use
+  the same review flow. Every step is in an audit trail (migration 031, `rider_fee_claim_actions`).
+
 ### Added (reorder, multi-delivery riders, cafeteria promotions, 13 Dec 2026)
 - **Reorder (customers).** Delivered and cancelled orders in My Orders have a Reorder button. It opens the
   original items at today's names, photos and prices (unavailable or discontinued ones are marked), lets the

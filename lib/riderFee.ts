@@ -1,8 +1,8 @@
 /**
  * Rider fee (owner's decisions, 11 Dec 2026). Mirrors backend/rider_fee.py.
  * J Eats takes nothing: the customer pays the rider in cash at the door, one fee per cafeteria.
- * On cash delivery (food paid at the cafeteria counter) the wallet holds the fee as a guarantee
- * until 24 hours after delivery. Online- and wallet-paid deliveries need no guarantee.
+ * The wallet is optional (13 Dec 2026): no order needs a wallet balance and nothing is held for the
+ * fee. An unpaid fee becomes an outstanding charge J Eats collects (backend/charges.py).
  *
  * RIDER_FEES are the starting rates only. Admins edit the live rates (migration 017), which the
  * screens read from the settings (`riderFees`, `myRiderFee`); every change is recorded.
