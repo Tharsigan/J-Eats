@@ -10,6 +10,23 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (payment receipts, 14 Dec 2026)
+- **Professional receipts: download as PDF and print.** Every paid order has a branded J-Eats receipt (official
+  logo, receipt number, order ID, payment reference, PayHere payment ID or counter receipt where there is one,
+  payment date, customer, cafeteria, items with quantities and prices, subtotal, delivery fee, discount, total
+  paid, method, status, thank-you note) in LKR. **Download Receipt** saves an A4 PDF named
+  `JEats_Receipt_<order>.pdf`; **Print Receipt** opens the print dialog and prints only the receipt.
+- **Payment success page** (`/customer/payment/complete`): PayHere's return page and the landing page after a
+  wallet checkout. It only shows "Payment successful" once the API reports the payment recorded (for PayHere,
+  after the signed notification), and waits and checks again until then.
+- **Receipts from order history and order details**, at `/customer/receipt?id=<order>`. Cash orders get an
+  order receipt marked "Awaiting counter payment" / "Payment due on pickup" until the cafeteria records the
+  payment; they are never shown as paid before that.
+- **Secure retrieval:** `GET /api/orders/<id>/receipt-data` (backend/receipts.py) builds the receipt from the
+  database only, for the order's own customer or an admin (everyone else, cafeterias and riders included, gets
+  404). The receipt number is fixed per order (RC-1045 for JE-1045), so repeated downloads match. A receipt
+  never changes a payment; the payments table stays the source of truth. The customer's email is masked.
+
 ### Added (Joe voice input, 14 Dec 2026)
 - **Talk to Joe.** A mic in Joe's message box records up to a minute (red dot, live waveform, timer, Stop and
   Cancel), then Joe writes the words into the box after anything already typed. Nothing is sent until you

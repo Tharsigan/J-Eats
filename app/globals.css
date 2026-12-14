@@ -962,3 +962,93 @@ select.auth-input { appearance: none; -webkit-appearance: none; padding-right: 2
 @keyframes jm-pulse { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(1.9); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .jm-pulse { animation: none; } .jm-arrow { transition: none; } }
 .jm-rider-wrap[data-heading="none"] .jm-puck::after { content: ""; position: absolute; width: 8px; height: 8px; border-radius: 9999px; background: #fff; }
+
+/* ---------------------------------------------------------------- receipts
+ * The receipt sheet (components/receipt/ReceiptDocument.tsx). Always paper-white in either theme, so the
+ * screen, the printout and the PDF look the same. */
+.jeats-receipt {
+  --rc-navy: #0d1f45; --rc-muted: #5c667a; --rc-line: #dee3eb; --rc-soft: #f4f7fb;
+  --rc-green: #17873a; --rc-blue: #1d4ed8; --rc-amber: #b46900;
+  background: #fff; color: var(--rc-navy); border: 1px solid var(--rc-line); border-radius: 18px;
+  box-shadow: 0 10px 30px rgb(13 31 69 / 0.08); padding: clamp(18px, 4vw, 40px);
+  max-width: 794px; margin-inline: auto; font-size: 14px; line-height: 1.45;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.jeats-receipt h2, .jeats-receipt h3, .jeats-receipt p { margin: 0; }
+.rc-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.rc-brand { display: flex; align-items: center; gap: 14px; }
+.rc-logo { width: 88px; height: 88px; border-radius: 9999px; object-fit: contain; flex-shrink: 0; }
+.rc-name { font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.rc-sub, .rc-muted { color: var(--rc-muted); font-size: 12.5px; }
+.rc-title { text-align: right; margin-left: auto; }
+.rc-title h2 { font-family: var(--font-display); font-size: 22px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; }
+.rc-no { color: var(--rc-muted); font-size: 13px; margin-top: 2px !important; }
+.rc-pill { display: inline-block; margin-top: 8px; border-radius: 9999px; padding: 3px 12px; font-size: 11px; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.05em; color: #fff; }
+.rc-paid { background: var(--rc-green); } .rc-due { background: var(--rc-amber); } .rc-refund { background: var(--rc-blue); }
+.rc-t-paid { color: var(--rc-green) !important; } .rc-t-due { color: var(--rc-amber) !important; } .rc-t-refund { color: var(--rc-blue) !important; }
+.rc-rule { height: 4px; border-radius: 4px; margin: 18px 0 22px; background: linear-gradient(90deg, var(--rc-blue), var(--rc-green)); }
+.rc-grid { display: grid; gap: 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rc-label { color: var(--rc-muted); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px !important; }
+.rc-gap { margin-top: 14px !important; }
+.rc-strong { font-weight: 700; }
+.rc-dl { display: grid; gap: 5px; margin: 0; }
+.rc-dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.rc-dl dt { color: var(--rc-muted); } .rc-dl dd { margin: 0; font-weight: 700; text-align: right; word-break: break-all; }
+.rc-table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 24px; font-size: 13.5px; }
+.rc-table th { background: var(--rc-navy); color: #fff; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+  padding: 9px 12px; text-align: left; }
+.rc-table th:first-child { border-radius: 8px 0 0 8px; } .rc-table th:last-child { border-radius: 0 8px 8px 0; }
+.rc-table td { padding: 9px 12px; border-bottom: 1px solid var(--rc-line); vertical-align: top; }
+.rc-table tbody tr:nth-child(even) td { background: var(--rc-soft); }
+.rc-table .rc-c { text-align: center; } .rc-table .rc-r { text-align: right; white-space: nowrap; }
+.rc-unit-inline { display: none; color: var(--rc-muted); font-size: 12px; }
+.rc-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; margin-top: 20px; align-items: start; }
+.rc-paybox { margin: 0; background: var(--rc-soft); border: 1px solid var(--rc-line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
+.rc-paybox dt { color: var(--rc-muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.rc-paybox dd { margin: 2px 0 0; font-weight: 700; }
+.rc-totals { margin: 0; display: grid; gap: 6px; }
+.rc-totals > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.rc-totals dt { color: var(--rc-muted); } .rc-totals dd { margin: 0; white-space: nowrap; }
+.rc-totals small { display: block; font-size: 11px; }
+.rc-totals .rc-total { color: #fff; border-radius: 10px; padding: 10px 12px; margin-top: 4px; font-size: 15px; font-weight: 800; }
+.rc-totals .rc-total dt { color: #fff; }
+.rc-notes { margin: 18px 0 0; padding-left: 18px; color: var(--rc-muted); font-size: 12.5px; display: grid; gap: 4px; }
+.rc-foot { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--rc-line); text-align: center; }
+.rc-thanks { color: var(--rc-green); font-family: var(--font-display); font-size: 17px; font-weight: 800; margin-bottom: 2px !important; }
+.rc-fine { margin-top: 10px !important; color: var(--rc-muted); font-size: 11px; }
+@media (max-width: 640px) {
+  .jeats-receipt { border-radius: 14px; font-size: 13.5px; }
+  .rc-logo { width: 64px; height: 64px; }
+  .rc-name { font-size: 22px; }
+  .rc-title { text-align: left; margin-left: 0; width: 100%; }
+  .rc-grid, .rc-bottom { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .rc-table .rc-unit { display: none; }
+  .rc-unit-inline { display: block; }
+  .rc-table th, .rc-table td { padding: 8px; }
+}
+
+/* Printing a receipt: only the receipt prints. Everything that is not the receipt, inside it, or one of
+ * its ancestors is hidden; the ancestors lose their own boxes so the sheet starts at the top of the page. */
+@media print {
+  body:has([data-receipt-print]) *:not([data-receipt-print]):not([data-receipt-print] *):not(:has([data-receipt-print])) {
+    display: none !important;
+  }
+  body:has([data-receipt-print]),
+  body:has([data-receipt-print]) *:has([data-receipt-print]) {
+    display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; border: 0 !important;
+    width: auto !important; max-width: none !important; height: auto !important; min-height: 0 !important; max-height: none !important;
+    overflow: visible !important; background: #fff !important; box-shadow: none !important; transform: none !important;
+    grid-template-columns: none !important;
+  }
+  .jeats-receipt { border: 0; border-radius: 0; box-shadow: none; padding: 0; max-width: none; font-size: 12px; }
+  .jeats-receipt .no-print { display: none !important; }
+  .rc-table tr, .rc-bottom, .rc-foot { break-inside: avoid; }
+  /* Paper is wide enough for the desktop layout, whatever the window size. */
+  .rc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .rc-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) !important; }
+  .rc-title { text-align: right !important; margin-left: auto !important; width: auto !important; }
+  .rc-table .rc-unit { display: table-cell !important; }
+  .rc-unit-inline { display: none !important; }
+}
+@page { size: A4; margin: 14mm; }

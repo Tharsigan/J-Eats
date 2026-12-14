@@ -218,6 +218,7 @@ the seeded passwords (every seeded account uses `demo123`, including the admin).
 | POST | `/api/orders` | customer | place an order (one per vendor); prices and stock come from the database; `addressId` uses a saved address; the answer lists `dietWarnings` |
 | GET | `/api/orders/mine`, `/api/orders/latest`, `/api/orders/<id>` | customer (or its kitchen, rider, admin) | orders and tracking |
 | POST | `/api/orders/<id>/cancel`, `/reschedule`; GET `/receipt` | customer | cancel (refund + restock), new slot, receipt text |
+| GET | `/api/orders/<id>/receipt-data` | the order's customer, admin | the structured receipt behind the receipt page, PDF and print (receipts.py); 409 `{code}` while there is no receipt yet (`payment_pending`, `payment_failed`, `not_charged`) |
 | GET / POST | `/api/cafeteria/orders`, `/orders/<id>/status`, `/orders/<id>/reject`, GET `/cafeteria/stats` | cafeteria | kitchen tickets; "ready" on a delivery order opens a rider job |
 | GET / POST | `/api/courier/jobs`, `/jobs/active`, `/jobs/<id>/accept \| decline \| pickup \| complete` | rider | delivery jobs; `complete` needs `{code}` (the customer's handover code) and pays the rider's wallet |
 | GET / POST | `/api/courier/status`, `/courier/stats`, `/courier/withdraw`, GET `/courier/payouts` | rider | Online switch, earnings (with `pendingPayout`), payout request `{amount?}` for an admin to approve, my requests |

@@ -12,6 +12,8 @@ GET  /api/orders/<id>                  one order (its customer, vendor, rider or
 POST /api/orders/<id>/cancel           {reason}
 POST /api/orders/<id>/reschedule       {slot, scheduledFor?}
 GET  /api/orders/<id>/receipt          plain-text receipt (JSON string)
+GET  /api/orders/<id>/receipt-data     the customer's receipt from stored records (receipts.py): its own
+                                       customer or an admin only; 409 {code} while there is no receipt yet
 
 GET  /api/cafeteria/orders             orders for my vendor
 POST /api/cafeteria/orders/<id>/status {status?}  next kitchen step
@@ -486,7 +488,7 @@ def place_order():
             created = orders_json(rows, tx.query, show_code=True)
             warnings = diet.clashes(tx.query, user["id"], list(items.values()))
             checkout = payments.checkout(card, user, items=f"J Eats {', '.join(created_ids)}",
-                                         return_path=f"/customer/track?id={created_ids[0]}") if awaiting_card else None
+                                         return_path=f"/customer/payment/complete?id={created_ids[0]}") if awaiting_card else None
     except OrderError as exc:
         return error(exc.status, str(exc))
     out = dict(orders=created, total=money(grand_total), paymentRef=payment_ref, dietWarnings=warnings,
@@ -659,6 +661,23 @@ def receipt(order_id: str):
         ]
     )
     return jsonify(text)
+
+
+@bp.get("/orders/<order_id>/receipt-data")
+@require_auth
+def receipt_data(order_id: str):
+    """The structured receipt behind the receipt page, PDF and print. Only the order's own customer (or an
+    admin) gets it: everyone else, the cafeteria and riders included, gets 404, the same as a made-up id."""
+    import receipts
+
+    user = current_user()
+    row = query_one("SELECT * FROM orders WHERE id = %s", (str(order_id)[:12],))
+    if not row or not (user["role"] == "admin" or (user["role"] == "customer" and row["customer_id"] == user["id"])):
+        return error(404, "Order not found.")
+    try:
+        return jsonify(receipts.build(query, row))
+    except receipts.ReceiptUnavailable as exc:
+        return jsonify(error=str(exc), code=exc.code), 409
 
 
 # ---------------------------------------------------------------- cafeteria side
