@@ -936,11 +936,10 @@ select.auth-input { appearance: none; -webkit-appearance: none; padding-right: 2
 
 .jm-pin { display: flex; flex-direction: column; align-items: center; gap: 4px; filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.28)); }
 .jm-pin-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 2.5px solid #fff; }
-.jm-pickup { border-radius: 9px; background: #111; color: #fff; }
-.jm-dropoff { border-radius: 9999px; background: #111; }
-.jm-square { width: 9px; height: 9px; background: #fff; border-radius: 1px; }
-.jm[data-theme="dark"] .jm-pin-icon { border-color: #0c0d0f; background: #f4f4f2; color: #111; }
-.jm[data-theme="dark"] .jm-square { background: #111; }
+/* Canteen: food on orange. The person who ordered: a person on violet. The rider: a motorbike on blue. */
+.jm-pickup { border-radius: 9px; background: #ea580c; color: #fff; }
+.jm-dropoff { border-radius: 9999px; background: #7c3aed; color: #fff; }
+.jm[data-theme="dark"] .jm-pin-icon { border-color: #0c0d0f; }
 .jm-chip {
   display: inline-flex; align-items: center; gap: 5px; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; border-radius: 8px; background: #fff; color: #111; padding: 4px 8px; font-size: 11.5px; font-weight: 650;
@@ -952,16 +951,22 @@ select.auth-input { appearance: none; -webkit-appearance: none; padding-right: 2
   position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9999px;
   background: #1f6feb; color: #fff; border: 3px solid #fff; box-shadow: 0 3px 10px rgb(0 0 0 / 0.35);
 }
-.jm-arrow { display: grid; place-items: center; transition: transform 0.6s ease; }
+/* The heading: a small pointer that turns around the puck (the motorbike itself stays upright). */
+.jm-arrow {
+  position: absolute; inset: -6px; display: flex; justify-content: center; align-items: flex-start; color: #1f6feb;
+  transition: transform 0.6s ease;
+}
 .jm-pulse { position: absolute; inset: 0; border-radius: 9999px; background: rgb(31 111 235 / 0.28); animation: jm-pulse 2s ease-out infinite; }
 .jm-rider-label {
   position: absolute; top: 38px; white-space: nowrap; border-radius: 6px; background: #1f6feb; color: #fff;
   padding: 1px 6px; font-size: 10px; font-weight: 700;
 }
-.jm-me { width: 16px; height: 16px; border-radius: 9999px; background: #0ea5e9; border: 3px solid #fff; box-shadow: 0 0 0 6px rgb(14 165 233 / 0.25); }
+.jm-me {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 9999px; background: #7c3aed; color: #fff;
+  border: 2.5px solid #fff; box-shadow: 0 0 0 6px rgb(124 58 237 / 0.22);
+}
 @keyframes jm-pulse { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(1.9); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .jm-pulse { animation: none; } .jm-arrow { transition: none; } }
-.jm-rider-wrap[data-heading="none"] .jm-puck::after { content: ""; position: absolute; width: 8px; height: 8px; border-radius: 9999px; background: #fff; }
 
 /* ---------------------------------------------------------------- receipts
  * The receipt sheet (components/receipt/ReceiptDocument.tsx). Always paper-white in either theme, so the

@@ -483,3 +483,11 @@ def test_eta_uses_the_riders_live_position_and_milestones(client, rider, custome
         from datetime import datetime
         pick = datetime.fromisoformat(eta["pickupAt"].rstrip("Z"))
         assert (pick - datetime.utcnow()).total_seconds() >= (s["remaining_m"] / 78) * 60 - 90
+
+
+def test_place_names_count_places_from_the_campus_map_too():
+    """A spot beside the New FMSC Building is named after it, not after Bandaranayake Hall 150 m away
+    (the only verified place nearby). Places placed from the campus map count for names."""
+    import campus_geo
+    assert campus_geo.nearest_place_name(6.85296, 79.90343) == "New FMSC Building"
+    assert campus_geo.nearest_place_name(6.85253, 79.90197) == "Bandaranayake Hall (BASHA)"

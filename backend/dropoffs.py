@@ -29,15 +29,7 @@ class DropoffError(Exception):
 
 
 def nearest_place_name(lat: float, lng: float, within: float = 150) -> str | None:
-    best = None
-    for f in campus_geo.campus().places:
-        g = f.get("geometry")
-        if not g or g.get("type") != "Point":
-            continue
-        d = haversine_m(lat, lng, g["coordinates"][1], g["coordinates"][0])
-        if best is None or d < best[0]:
-            best = (d, f["properties"]["name"])
-    return best[1] if best and best[0] <= within else None
+    return campus_geo.nearest_place_name(lat, lng, within)
 
 
 def point(loc_id: str) -> dict:

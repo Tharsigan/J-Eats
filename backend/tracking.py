@@ -563,15 +563,7 @@ def gps_state(s: dict | None, conf: dict, now: datetime) -> str:
 
 
 def _nearest_place_name(lat, lng) -> str | None:
-    best = None
-    for f in campus_geo.campus().places:
-        g = f.get("geometry")
-        if not g or g.get("type") != "Point":
-            continue
-        d = haversine_m(float(lat), float(lng), g["coordinates"][1], g["coordinates"][0])
-        if best is None or d < best[0]:
-            best = (d, f["properties"]["name"])
-    return best[1] if best and best[0] < 250 else None
+    return campus_geo.nearest_place_name(lat, lng, within=250)
 
 
 def _place(row: dict | None, point, name_fallback: str | None) -> dict | None:

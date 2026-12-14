@@ -97,16 +97,26 @@ function el(html: string, className = "") {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const STORE_SVG =
-  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M10 20v-5h4v5"/></svg>';
+// One look per party, the same on every map: the canteen (food), the person who ordered (their
+// drop-off and their own position) and the rider (a motorbike).
+const svg = (body: string, size = 16) =>
+  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const FOOD_SVG = svg('<path d="M4 3v6a3 3 0 0 0 3 3v9"/><path d="M10 3v6a3 3 0 0 1-3 3"/><path d="M7 3v6"/><path d="M19 15V3a4 4 0 0 0-4 4v6a2 2 0 0 0 2 2h2v6"/>');
+const PERSON_SVG = svg('<circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>');
+const PERSON_SMALL_SVG = svg('<circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>', 11);
+// Motorbike: Lucide's "motorbike" icon (ISC licence).
+const BIKE_SVG = svg(
+  '<path d="m18 14-1-3"/><path d="m3 9 6 2a2 2 0 0 1 2-2h2a2 2 0 0 1 1.99 1.81"/><path d="M8 17h3a1 1 0 0 0 1-1 6 6 0 0 1 6-6 1 1 0 0 0 1-1v-.75A5 5 0 0 0 17 5"/><circle cx="19" cy="17" r="3"/><circle cx="5" cy="17" r="3"/>',
+  19,
+);
 const ARROW_SVG =
-  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l6.5 16.5L12 16l-6.5 3.5z" fill="currentColor"/></svg>';
+  '<svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M6 0l6 8H0z" fill="currentColor"/></svg>';
 
 function pinHtml(kind: "pickup" | "dropoff", name?: string | null) {
   const icon =
     kind === "pickup"
-      ? `<span class="jm-pin-icon jm-pickup">${STORE_SVG}</span>`
-      : '<span class="jm-pin-icon jm-dropoff"><span class="jm-square"></span></span>';
+      ? `<span class="jm-pin-icon jm-pickup">${FOOD_SVG}</span>`
+      : `<span class="jm-pin-icon jm-dropoff">${PERSON_SVG}</span>`;
   const title = kind === "pickup" ? "Pickup" : "Drop-off";
   const chip = name
     ? `<span class="jm-chip"><span class="jm-chip-k">${title}</span>${esc(shortName(name))}</span>`
@@ -115,7 +125,7 @@ function pinHtml(kind: "pickup" | "dropoff", name?: string | null) {
 }
 
 function riderHtml(label: string) {
-  return `<div class="jm-rider"><span class="jm-pulse"></span><span class="jm-puck"><span class="jm-arrow">${ARROW_SVG}</span></span><span class="jm-rider-label">${esc(label)}</span></div>`;
+  return `<div class="jm-rider"><span class="jm-pulse"></span><span class="jm-arrow">${ARROW_SVG}</span><span class="jm-puck">${BIKE_SVG}</span><span class="jm-rider-label">${esc(label)}</span></div>`;
 }
 
 /** Re-renders only when its props change, not with every status line of the page around it. */
@@ -399,7 +409,7 @@ export const TrackingMap = memo(function TrackingMap(props: TrackingMapProps) {
     };
     place("pickup", pickup, pinHtml("pickup", pickup?.name), "bottom");
     place("dropoff", dropoff, pinHtml("dropoff", dropoff?.name), "bottom");
-    place("customer", customer, '<div class="jm-me"></div>', "center");
+    place("customer", customer, `<div class="jm-me">${PERSON_SMALL_SVG}</div>`, "center");
     layoutRef.current();
   }, [pickup, dropoff, customer, ready]);
 
