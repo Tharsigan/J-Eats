@@ -173,13 +173,18 @@ def payload(row: dict) -> dict:
 
 # ---------------------------------------------------------------- history for Gemini
 def history_window(conversation_id: str, exclude_message_id: str | None = None) -> tuple[list[tuple[str, str]], list[dict]]:
+    history, refs, _summary = history_and_summary(conversation_id, exclude_message_id)
+    return history, refs
+
+
+def history_and_summary(conversation_id: str, exclude_message_id: str | None = None):
     """([(role, text), ...] oldest first, refs shown in those exchanges)."""
     cfg = current_app.config
     max_exchanges = int(cfg["AI_HISTORY_EXCHANGES"])
     max_chars = int(cfg["AI_HISTORY_MAX_CHARS"])
     rows = query(
         "SELECT * FROM ai_messages WHERE conversation_id = %s ORDER BY seq DESC LIMIT %s",
-        (conversation_id, max_exchanges * 4 + 10),
+        (conversation_id, (max_exchanges + 8) * 4 + 10),
     )
     replies = {r["reply_to"]: r for r in rows if r["role"] == "model" and r["status"] == "ok" and r["reply_to"]}
     exchanges = []  # newest first
@@ -190,9 +195,10 @@ def history_window(conversation_id: str, exclude_message_id: str | None = None) 
         if not reply:
             continue
         exchanges.append((r, reply))
-        if len(exchanges) == max_exchanges:
+        if len(exchanges) == max_exchanges + 8:
             break
     exchanges.reverse()
+    older, exchanges = exchanges[:-max_exchanges] if len(exchanges) > max_exchanges else [], exchanges[-max_exchanges:]
 
     def text_of(reply):
         refs = payload(reply).get("refs") or []
@@ -200,13 +206,32 @@ def history_window(conversation_id: str, exclude_message_id: str | None = None) 
         return reply["content"] + (f"\n\n[{note}]" if note else "")
 
     turns = [(u["content"], text_of(m), m) for u, m in exchanges]
+    dropped = list(older)
     while turns and sum(len(a) + len(b) for a, b, _ in turns) > max_chars:
+        dropped.append(exchanges[len(exchanges) - len(turns)])
         turns.pop(0)
+    from .context import summarize_older
+    summary = summarize_older(dropped, payload)
     history, refs = [], []
     for user_text, model_text, reply in turns:
         history += [("user", user_text), ("model", model_text)]
         refs += payload(reply).get("refs") or []
-    return history, refs
+    return history, refs, summary
+
+
+def add_exchange(conversation: dict, user_text: str, reply: str, *, refs: list[dict], language: str = "en") -> None:
+    """A complete exchange added by J-Eats itself (a confirmed action's verified outcome), so the chat
+    and Gemini's history show what really happened."""
+    now = utcnow()
+    uid, rid = new_id("msg"), new_id("msg")
+    with transaction() as tx:
+        tx.execute("INSERT INTO ai_messages (id, conversation_id, role, content, status, created_at) "
+                   "VALUES (%s, %s, 'user', %s, 'ok', %s)", (uid, conversation["id"], user_text[:200], now))
+        tx.execute("INSERT INTO ai_messages (id, conversation_id, role, content, refs_json, reply_to, status, created_at) "
+                   "VALUES (%s, %s, 'model', %s, %s, %s, 'ok', %s)",
+                   (rid, conversation["id"], reply, json.dumps({"refs": refs, "language": language, "system": True},
+                                                               ensure_ascii=False), uid, now))
+        tx.execute("UPDATE ai_conversations SET last_message_at = %s WHERE id = %s", (now, conversation["id"]))
 
 
 def refs_note(refs: list[dict]) -> str:

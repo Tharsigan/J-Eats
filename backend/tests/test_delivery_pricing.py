@@ -165,7 +165,7 @@ def test_rainy_fee_above_sixty_can_be_paid_on_a_cancel(client, admin_headers, cu
     advance(client, caf, o["id"], 3)
     jid = sql("SELECT id FROM courier_jobs WHERE order_id=%s", (o["id"],))[0]["id"]
     assert client.post(f"/api/courier/jobs/{jid}/accept", headers=rider).status_code == 200
-    assert client.post(f"/api/courier/jobs/{jid}/pickup", headers=rider).status_code == 200  
+    assert client.post(f"/api/courier/jobs/{jid}/pickup", headers=rider).status_code == 200
     res = client.post(f"/api/admin/orders/{o['id']}/cancel", json={"reason": "Customer gone", "fault": "customer"},
                       headers=admin_headers)
     assert res.status_code == 200, res.get_json()

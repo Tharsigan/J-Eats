@@ -31,6 +31,16 @@ export function JoeUsageCard({ range }: { range: "today" | "week" | "month" }) {
     ["Messages", u.today.messages, u.today.messageCap],
     ["Tokens", u.today.tokens, u.today.tokenCap],
   ];
+  const gem = u.geminiCalls;
+  const modes = Object.entries(u.byMode ?? {});
+  const MODE_LABEL: Record<string, string> = {
+    gemini: "Gemini",
+    router: "answered without AI",
+    cache: "from cache",
+    fallback: "basic mode",
+    basic: "basic mode",
+  };
+  const actions = Object.entries(u.actions ?? {});
   return (
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -83,6 +93,21 @@ export function JoeUsageCard({ range }: { range: "today" | "week" | "month" }) {
       </div>
       <div className="space-y-2 text-xs">
         <p className="text-muted">Today&apos;s limits (reset at midnight, campus time)</p>
+        {gem && (
+          <div>
+            <div className="flex justify-between">
+              <span>Gemini calls (free tier, resets at midnight Pacific)</span>
+              <span className="text-muted">
+                {gem.callsToday.toLocaleString()} of {gem.callsPerDayLimit.toLocaleString()} · {gem.callsThisMinute}/
+                {gem.callsPerMinuteLimit} this minute
+                {gem.coolingDownSeconds > 0 && ` · paused ${gem.coolingDownSeconds} s after a rate limit`}
+              </span>
+            </div>
+            <div className="mt-1 h-2 rounded-full bg-surface-2">
+              <div className="h-2 rounded-full bg-brand" style={{ width: `${pct(gem.callsToday, gem.callsPerDayLimit)}%` }} />
+            </div>
+          </div>
+        )}
         {limits.map(([label, n, cap]) => (
           <div key={label}>
             <div className="flex justify-between">
@@ -101,6 +126,19 @@ export function JoeUsageCard({ range }: { range: "today" | "week" | "month" }) {
         <span>
           Feedback: {u.feedback.up} helpful · {u.feedback.down} not helpful
         </span>
+        {modes.length > 0 && (
+          <span>
+            Answers: {modes.map(([m, n]) => `${n} ${MODE_LABEL[m] ?? m}`).join(", ")}
+          </span>
+        )}
+        {actions.length > 0 && (
+          <span>
+            Actions:{" "}
+            {actions
+              .map(([kind, by]) => `${kind.replace("_", " ")} ${by.succeeded ?? 0} done of ${Object.values(by).reduce((a, b) => a + b, 0)}`)
+              .join(", ")}
+          </span>
+        )}
         {tools.length > 0 && (
           <span>
             Most used:{" "}

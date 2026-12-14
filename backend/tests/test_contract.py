@@ -372,6 +372,11 @@ PROTECTED = [
     ("POST", "/api/ai/conversations/x/messages", None),
     ("GET", "/api/ai/suggestions", None),
     ("POST", "/api/ai/messages/x/feedback", None),
+    ("GET", "/api/ai/hint", None),
+    ("GET", "/api/ai/actions/x", None),
+    ("PATCH", "/api/ai/actions/x", None),
+    ("POST", "/api/ai/actions/x/confirm", None),
+    ("POST", "/api/ai/actions/x/cancel", None),
     ("GET", "/api/admin/ai/usage", {"admin"}),
     ("PATCH", "/api/admin/ai/settings", {"admin"}),
     # Live tracking, campus drop-offs, chat and the live stream ticket

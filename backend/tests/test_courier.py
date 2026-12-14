@@ -102,6 +102,7 @@ def test_cash_delivery_is_paid_at_the_counter_not_to_the_rider(client, rider, cu
     res = client.post(f"/api/cafeteria/orders/{o['id']}/direct-payment", json={"receipt": "CC-77", "amount": 1100},
                       headers=caf)
     assert res.status_code == 200 and res.get_json()["paymentStatus"] == "paid"
+    # Due today at 00:00, so already due (any fixed later slot made this pass or fail by the time of day).
     sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL, slot = '00:00' WHERE id = %s", (o["id"],))
     for _ in range(3):
         o = client.post(f"/api/cafeteria/orders/{o['id']}/status", json={}, headers=caf).get_json()

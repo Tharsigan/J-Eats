@@ -17,6 +17,7 @@ questions without a translation step of ours.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import threading
@@ -103,12 +104,15 @@ class Index:
     def __init__(self, folder: Path = FOLDER):
         self.chunks: list[Chunk] = []
         self.docs: list[Doc] = []
+        digest = hashlib.sha1()
         for path in sorted(folder.glob("*.md")):
+            digest.update(path.read_bytes())
             doc, sections = parse_file(path)
             self.docs.append(doc)
             for n, (heading, text) in enumerate(sections, 1):
                 tokens = tokenize(f"{doc.title} {heading} {heading} {text}")
                 self.chunks.append(Chunk(f"{doc.file_id}#{n}", doc, heading, text, tokens))
+        self.version = digest.hexdigest()[:12]
         self.avg_len = sum(len(c.tokens) for c in self.chunks) / max(1, len(self.chunks))
         self.df: dict[str, int] = {}
         for c in self.chunks:
@@ -154,6 +158,11 @@ def index() -> Index:
         if _index is None:
             _index = Index()
         return _index
+
+
+def version() -> str:
+    """Changes whenever a knowledge file changes (the answer cache uses it)."""
+    return index().version
 
 
 def categories() -> list[str]:

@@ -10,6 +10,25 @@ proposal is documented. Those changes are listed under
 
 ## [Unreleased]
 
+### Added (Joe 2.0, the role-aware assistant, 14 Dec 2026)
+- **Joe can do things, with your confirmation.** Customers can have Joe prepare an order, add food to the cart
+  or report a problem with an order; riders can accept, decline, hand back or pick up a job; cafeteria staff
+  can move an order to its next kitchen step. Joe shows an editable card (quantities, pickup or delivery, slot,
+  payment, destination) with the server's prices and checks, and nothing happens until the user presses
+  Confirm. Confirm runs the normal J-Eats route as the user and checks the result in the database before Joe
+  reports the order id and status. Every action is logged (`ai_actions`, migration 032).
+- **Role tools.** Riders ask about open jobs, current deliveries and history; cafeteria staff about incoming
+  orders, sales and menu status; admins about platform stats, live operations, deliveries, open issues and user
+  activity (aggregates only).
+- **Free-tier friendly.** Common questions in English and Tamil are answered without an AI call, Gemini calls
+  are metered per minute and per day, a fallback model can be set, and when Gemini is busy or down Joe answers
+  in basic mode instead of failing. Admin › Reports shows Gemini calls against the limits and answers by mode.
+- **Page-aware widget.** An animated Joe (idle, greeting, thinking, talking, happy, worried), a greeting and
+  suggestions for the page that is open, and cards for stats, jobs and kitchen orders. Only Joe's own panel
+  changed; the rest of the app looks the same.
+- **Knowledge refresh.** Help files corrected against the code (live tracking, refunds, complaints, cash
+  rules, rider batching) and five new ones; `evals/knowledge_freshness.py` lists files that need review.
+
 ### Changed (cancellations, refunds, optional wallet, rider compensation, 13 Dec 2026)
 - **Customer cancellation: 100% refund, only before preparation.** A customer can cancel while the order is
   placed or accepted (acceptance alone does not stop it); once the kitchen presses Start preparing it is refused

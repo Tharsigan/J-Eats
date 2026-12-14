@@ -3,13 +3,13 @@ id: payments
 title: Payments, PayHere and payment problems
 roles: customer, courier, admin
 source_files: backend/payments.py, backend/routes/wallet.py, backend/routes/orders.py, docs/technical-document.md
-last_verified: 2026-12-09
+last_verified: 2026-12-14
 ---
 
 ## Ways to pay
 - J-Eats wallet: paid at once from your balance. If the balance is too low, top up first.
 - Card: not available yet. Online card payments and online wallet top-ups are switched off for now; when they are turned on they will go through PayHere, Sri Lanka's payment gateway, in rupees. J-Eats never sees or stores your card number.
-- Cash: pay at the counter or to the rider. Cash orders close at the daily cash cutoff hour (11:00 by default), except pre-orders.
+- Cash: paid only at the cafeteria counter, never to the rider (the rider collects only their own delivery fee). Cash pickup closes at the daily cash cutoff hour (11:00 by default) for same-day orders, except pre-orders; cash delivery is paid at the counter before the slot (see Ordering).
 
 ## Payment status
 Each order shows a payment status: paid, pending (cash not yet paid, or a card payment still being confirmed) or refunded.

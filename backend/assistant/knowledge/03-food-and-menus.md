@@ -3,7 +3,7 @@ id: food
 title: Food, menus and dietary labels
 roles: all
 source_files: backend/routes/menu.py, backend/catalog.py, backend/diet.py, database/migrations/007_customer_preferences_ratings.sql, components/food/FoodCard.tsx
-last_verified: 2026-12-09
+last_verified: 2026-12-14
 ---
 
 ## Browsing food

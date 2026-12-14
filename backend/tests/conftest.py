@@ -117,6 +117,12 @@ def app(fresh_db, tmp_path):
         UPLOAD_FOLDER = str(tmp_path / "uploads")
         GEMINI_API_KEY = "test-key-not-real"  # never the key from backend/.env
         AI_ENABLED = True
+        # Joe 1 tests script every Gemini turn: the router, cache and call meter stay out of their way.
+        # tests/test_joe2_*.py switch them on where they are tested.
+        AI_ROUTER_ENABLED = False
+        AI_CACHE_SECONDS = 0
+        AI_GEMINI_RPM = 100000
+        AI_GEMINI_RPD = 1000000
         # Tests may simulate card payments (marked provider='simulated'); the app refuses this mode elsewhere.
         PAYMENT_GATEWAY = "simulated"
         LIVE_HUB_ENABLED = False  # no polling thread against a database each test drops; poke() still wakes streams

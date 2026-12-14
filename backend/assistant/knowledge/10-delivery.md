@@ -3,7 +3,7 @@ id: delivery
 title: Peer-to-peer delivery
 roles: all
 source_files: backend/routes/courier.py, backend/order_flow.py, backend/background.py, docs/technical-document.md
-last_verified: 2026-12-09
+last_verified: 2026-12-14
 ---
 
 ## How delivery works
@@ -27,4 +27,4 @@ The job stays on the board until a rider accepts it. If a rider accepts but does
 If the rider enters a wrong code five times, the handover locks and administrators are alerted. Check the code on Track Order.
 
 ## Location tracking
-There is no live rider location or GPS map in J-Eats.
+During a delivery the customer sees the rider on the campus map on Track Order (their own order only, while the rider shares location on campus). Riders share their location only while they hold a job. Drop-off points are verified campus places; a customer can also drop a pin, which J-Eats moves to the nearest drop-off point or campus path within 60 metres.
