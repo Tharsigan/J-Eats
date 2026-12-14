@@ -25,6 +25,7 @@ from .tracking import bp as tracking_bp
 from .live import bp as live_bp
 from .locations import bp as locations_bp
 from .menu import bp as menu_bp
+from .mfa import bp as mfa_bp
 from .notifications import bp as notifications_bp
 from .orders import bp as orders_bp
 from .reorder import bp as reorder_bp
@@ -35,6 +36,7 @@ from .wallet import bp as wallet_bp
 def register_routes(app: Flask) -> None:
     app.register_blueprint(health_bp, url_prefix="/api")
     app.register_blueprint(auth_bp, url_prefix="/api")
+    app.register_blueprint(mfa_bp, url_prefix="/api")
     app.register_blueprint(admin_bp, url_prefix="/api")
     app.register_blueprint(menu_bp, url_prefix="/api")
     app.register_blueprint(cafeteria_bp, url_prefix="/api")

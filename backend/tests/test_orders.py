@@ -205,9 +205,11 @@ def test_delivery_order_opens_a_courier_job_when_ready(client, customer_headers,
     assert sql("SELECT COUNT(*) n FROM notifications WHERE role='courier' AND title='New delivery job'")[0]["n"] == 1
     # The kitchen can't mark a delivery order delivered; a rider does that.
     assert client.post(f"/api/cafeteria/orders/{o['id']}/status", json={"status": "delivered"}, headers=caf).status_code == 409
-    # Riders can see the order while the job is open.
+    # Riders see the open job in their job list, but not the customer's full order until they take it
+    # (Campus Shield C3).
     rider = headers(client, "courier", "ari@sjp.ac.lk")
-    assert client.get(f"/api/orders/{o['id']}", headers=rider).status_code == 200
+    assert any(j["orderId"] == o["id"] for j in client.get("/api/courier/jobs", headers=rider).get_json())
+    assert client.get(f"/api/orders/{o['id']}", headers=rider).status_code == 404
     assert client.get("/api/orders/JE-1042", headers=rider).status_code == 404
 
 

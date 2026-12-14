@@ -32,6 +32,7 @@ closes after NOTIFY_STREAM_SECONDS; the page then gets a new ticket and
 reconnects. The page keeps polling every 15 s as a fallback.
 """
 import json
+import uuid
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -311,8 +312,9 @@ def stream_ticket():
     user = current_user()
     now = datetime.now(timezone.utc)
     ticket = jwt.encode(
-        {"sub": user["id"], "ver": int(user.get("token_version") or 0), "aud": TICKET_AUDIENCE,
-         "typ": "notification-stream", "iat": now, "exp": now + timedelta(seconds=TICKET_SECONDS)},
+        {"sub": user["id"], "ver": int(user.get("token_version") or 0), **_session_claim(), "aud": TICKET_AUDIENCE,
+         "typ": "notification-stream", "jti": uuid.uuid4().hex, "iat": now,
+         "exp": now + timedelta(seconds=TICKET_SECONDS)},
         current_app.config["JWT_SECRET"], algorithm="HS256",
     )
     return jsonify(ticket=ticket, expiresIn=TICKET_SECONDS)
@@ -324,14 +326,35 @@ def _ticket_user(ticket: str) -> dict | None:
                             options={"require": ["sub", "exp", "aud", "typ"]}, leeway=5)
     except jwt.InvalidTokenError:
         return None
-    if claims.get("typ") != "notification-stream":
+    if claims.get("typ") != "notification-stream" or not claims.get("jti"):
         return None
-    return _active_user(claims["sub"], claims)
+    import security
+
+    # Single use (Campus Shield W4): a copied stream link can't open a second stream.
+    expires = datetime.fromtimestamp(float(claims["exp"]), timezone.utc).replace(tzinfo=None) + timedelta(seconds=10)
+    if not security.claim_ticket(str(claims["jti"]), expires):
+        return None
+    user = _active_user(claims["sub"], claims)
+    if user:
+        user = {**user, "_stream_sid": claims.get("sid")}
+    return user
+
+
+def _session_claim() -> dict:
+    """{"sid": ...} for a stream ticket: the stream ends when this device session does."""
+    import sessions
+
+    row = sessions.current()
+    return {"sid": row["id"]} if row else {}
 
 
 def _active_user(user_id: str, claims: dict) -> dict | None:
+    import sessions
+
     user = query_one("SELECT * FROM users WHERE id = %s", (user_id,))
     if not user or user["status"] == "suspended" or not token_is_current(claims, user):
+        return None
+    if sessions.check(claims, user):  # this device was signed out, or its session ended
         return None
     if user["role"] != "admin" and user["verification_status"] != "approved":
         return None
@@ -352,7 +375,7 @@ def stream():
     lifetime = float(cfg.get("NOTIFY_STREAM_SECONDS", 300))
     check_every = float(cfg.get("NOTIFY_STREAM_POLL_SECONDS", 3))
     keepalive = float(cfg.get("NOTIFY_STREAM_KEEPALIVE_SECONDS", 15))
-    claims = {"ver": int(user.get("token_version") or 0)}
+    claims = {"ver": int(user.get("token_version") or 0), **({"sid": user["_stream_sid"]} if user.get("_stream_sid") else {})}
 
     @stream_with_context
     def events():

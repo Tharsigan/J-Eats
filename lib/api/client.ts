@@ -62,7 +62,23 @@ export function readCookie(name: string) {
   return match ? decodeURIComponent(match.split("=")[1] ?? "") : "";
 }
 
-async function send(path: string, init: RequestInit = {}) {
+/**
+ * Sensitive actions (payouts, refunds, suspensions, settings, withdrawals) answer 401 with code
+ * "reauth_required" when the password was last entered on this device more than a few minutes
+ * ago (Campus Shield, backend/sessions.py). The ReauthDialog registers a handler that asks for the
+ * password; the request is then sent once more. Without a handler the error reaches the page.
+ */
+type ReauthHandler = () => Promise<boolean>;
+let reauthHandler: ReauthHandler | null = null;
+
+export function setReauthHandler(handler: ReauthHandler): () => void {
+  reauthHandler = handler;
+  return () => {
+    if (reauthHandler === handler) reauthHandler = null;
+  };
+}
+
+async function send(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
   const token = readCookie(TOKEN_COOKIE);
   const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
   let res: Response;
@@ -90,6 +106,9 @@ async function send(path: string, init: RequestInit = {}) {
       field = body.field;
     } catch {
       // not JSON: keep the raw text
+    }
+    if (res.status === 401 && code === "reauth_required" && !retried && reauthHandler) {
+      if (await reauthHandler()) return send(path, init, true);
     }
     const retry = Number(res.headers.get("Retry-After"));
     throw new ApiError(res.status, message, code, Number.isFinite(retry) && retry > 0 ? retry : undefined, field);

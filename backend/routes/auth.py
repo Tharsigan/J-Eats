@@ -28,6 +28,8 @@ from flask import Blueprint, current_app, jsonify, request, send_file
 import email_templates
 import mailer
 import security
+import sessions
+import password_policy
 import phone as phones
 import uploads
 from auth import (
@@ -55,8 +57,7 @@ ROLE_LABEL = {"customer": "a customer", "courier": "a rider", "cafeteria": "a ca
 SUB_ROLE_LABEL = {"student": "Student", "academic": "Academic Staff", "non-academic": "Non-Academic Staff"}
 REGISTER_ROLES = ("customer", "courier", "cafeteria")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-MIN_PASSWORD = 6
-MAX_PASSWORD = 128
+MAX_PASSWORD = 128  # longest password checked at sign-in; new ones follow password_policy.py
 
 
 def _error(status: int, message: str):
@@ -143,17 +144,34 @@ def login():
             "Your documents are still under review. You can sign in after an administrator approves your account.",
         )
 
-    try:
-        with transaction() as tx:
+    security.clear("login_identifier", identifier)
+    # Two-step verification (Campus Shield phase C): a correct password alone never gives a
+    # session when MFA is on, or required for the role. The answer is then a challenge.
+    from routes.mfa import after_password
+
+    challenge = after_password(user)
+    if challenge is not None:
+        return challenge
+    return _signed_in(user)
+
+
+def _signed_in(user: dict, *, mfa: bool = False):
+    """Start a device session for a fully verified sign-in and answer {user, token}."""
+    blocked = sessions.require_ready()
+    if blocked is not None:
+        return blocked
+    with transaction() as tx:
+        # Production always has sessions (campus_shield.init_app). DEBUG/TESTING may skip.
+        sid = sessions.create(tx, user, mfa=mfa) if sessions.ready() else None
+        try:
             tx.execute(
                 "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
                 (new_id("log"), f"{user['name']} signed in ({user['role']})", _utcnow()),
             )
-    except pymysql.MySQLError:  # logging must never block a valid sign-in
-        log.exception("Could not write the sign-in log entry")
-    security.clear("login_identifier", identifier)
-
-    return jsonify(user=user_json(user), token=issue_token(user))
+        except pymysql.MySQLError:  # logging must never block a valid sign-in
+            log.exception("Could not write the sign-in log entry")
+    mailer.wake()
+    return jsonify(user=user_json(user), token=issue_token(user, sid))
 
 
 # ---------------------------------------------------------------- profile
@@ -232,26 +250,156 @@ def avatar_photo(name: str):
     return resp
 
 
+def _token_owner():
+    """(claims, user) for a valid, current bearer token, else (None, None). Used by sign-out,
+    which must work even when the session has already ended."""
+    token = _bearer_token()
+    if not token:
+        return None, None
+    try:
+        claims = decode_token(token)
+    except jwt.InvalidTokenError:
+        return None, None
+    user = query_one("SELECT id, role, token_version FROM users WHERE id = %s", (claims["sub"],))
+    if user and user["role"] == claims["role"] and token_is_current(claims, user):
+        return claims, user
+    return None, None
+
+
 @bp.post("/auth/logout")
 def logout():
-    """Sign out. With a valid token, every token issued to this account stops working
-    (all devices), so a copied or stolen token can't be used after logging out."""
-    token = _bearer_token()
-    if token:
-        try:
-            claims = decode_token(token)
-        except jwt.InvalidTokenError:
-            claims = None
-        if claims:
-            user = query_one("SELECT id, role, token_version FROM users WHERE id = %s", (claims["sub"],))
-            if user and user["role"] == claims["role"] and token_is_current(claims, user):
-                with transaction() as tx:
-                    revoke_tokens(tx, user["id"])
-                    import push
-
-                    if push.table_ready():  # signed out everywhere: no more phone alerts on any device
-                        push.delete_subscription(tx, user["id"], None)
+    """Sign out THIS device: its session ends, so a copied token stops working at once.
+    Other devices stay signed in (Profile > Security, or /auth/logout-all, signs them out).
+    The page removes this browser's phone-alert subscription itself before calling this."""
+    claims, user = _token_owner()
+    if user:
+        with transaction() as tx:
+            if claims.get("sid") and sessions.ready():
+                sessions.revoke(tx, user["id"], reason="signed_out", session_id=claims["sid"])
+            else:  # a token from before device sessions: the old rule, every device
+                revoke_tokens(tx, user["id"])
     return jsonify(ok=True)
+
+
+@bp.post("/auth/logout-all")
+@require_auth
+def logout_all():
+    """Sign out every device, this one included, and stop phone alerts everywhere."""
+    user = current_user()
+    with transaction() as tx:
+        revoke_tokens(tx, user["id"], reason="signed_out_everywhere")
+        import push
+
+        if push.table_ready():
+            push.delete_subscription(tx, user["id"], None)
+        tx.execute("INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
+                   (new_id("log"), f"{user['name']} signed out on every device", _utcnow()))
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- device sessions
+@bp.get("/auth/sessions")
+@require_auth
+def list_sessions():
+    """My signed-in devices: device, coarse network, first and last activity. Never a token."""
+    row = sessions.current()
+    return jsonify(sessions.list_json(current_user()["id"], row["id"] if row else None))
+
+
+@bp.delete("/auth/sessions/<session_id>")
+@require_auth
+def end_session(session_id: str):
+    user = current_user()
+    with transaction() as tx:
+        found = tx.query_one("SELECT id FROM user_sessions WHERE id = %s AND user_id = %s AND revoked_at IS NULL",
+                             (str(session_id)[:40], user["id"]))
+        if not found:
+            return _error(404, "That session has already ended.")
+        sessions.revoke(tx, user["id"], reason="signed_out_remotely", session_id=found["id"])
+    return jsonify(ok=True)
+
+
+@bp.post("/auth/sessions/revoke-others")
+@require_auth
+def end_other_sessions():
+    user = current_user()
+    row = sessions.current()
+    with transaction() as tx:
+        sessions.revoke(tx, user["id"], reason="signed_out_remotely", keep=row["id"] if row else None)
+    return jsonify(sessions.list_json(user["id"], row["id"] if row else None))
+
+
+@bp.post("/auth/reauth")
+@require_auth
+def reauthenticate():
+    """Confirm it's you before a sensitive action: the password again (and, from phase C, the MFA code)."""
+    body = request.get_json(silent=True) or {}
+    password = str(body.get("password") or "")
+    user = current_user()
+    wait = security.retry_after("change_password_user", user["id"])
+    if wait:
+        return security.too_many(wait)
+    if not password or len(password) > MAX_PASSWORD or not verify_password(user["password_hash"], password):
+        security.hit("change_password_user", user["id"])
+        return _error(400, "That password is not correct.")
+    # With two-step verification on, a code is needed too: the authenticator app, a recovery code, or
+    # (accounts with only email or SMS codes) a code sent now, once the password is right.
+    import mfa
+
+    with_code = False
+    if mfa.ready():
+        row_mfa = mfa.row_for(query_one, user["id"])
+        methods = mfa.enabled_methods(row_mfa)
+        if methods:
+            sent_method = next((m for m in ((row_mfa or {}).get("preferred"), "email", "sms")
+                                if m in methods and m in ("email", "sms")), None)
+            code = str(body.get("code") or "")[:40]
+            if not code:
+                if "totp" in methods or not sent_method:
+                    return jsonify(error="Enter the code from your authenticator app.", code="mfa_code_required"), 400
+                wait = security.retry_after("mfa_send_user", user["id"])
+                if wait:
+                    return security.too_many(wait)
+                with transaction() as tx:
+                    ch = mfa.new_challenge(tx, user["id"], "reauth")
+                    mfa.send_code(tx, user, ch, sent_method, phone=(row_mfa or {}).get("sms_phone"))
+                security.hit("mfa_send_user", user["id"])
+                mailer.wake()
+                where = "email" if sent_method == "email" else "phone"
+                return jsonify(error=f"We sent a code to your {where}. Enter it to continue.",
+                               code="mfa_code_required", sentTo=sent_method), 400
+            wait = security.retry_after("mfa_verify_user", user["id"])
+            if wait:
+                return security.too_many(wait)
+            failure = None
+            with transaction() as tx:
+                ok = ("totp" in methods and mfa.check_totp(tx, user["id"], code)) or mfa.use_recovery_code(tx, user["id"], code)
+                if not ok and sent_method:
+                    latest = tx.query_one(
+                        """SELECT id FROM mfa_challenges WHERE user_id = %s AND purpose = 'reauth' AND consumed_at IS NULL
+                           ORDER BY created_at DESC, id DESC LIMIT 1""", (user["id"],))
+                    if latest:
+                        try:
+                            ch = mfa.lock_challenge(tx, latest["id"], user["id"], "reauth")
+                        except mfa.MfaError as exc:
+                            failure = exc
+                        else:
+                            ok = mfa.check_sent_code(ch, ch.get("method") or "", code)
+                            if ok:
+                                tx.execute("UPDATE mfa_challenges SET consumed_at = %s WHERE id = %s", (mfa.utcnow(), ch["id"]))
+                            else:
+                                failure = mfa.wrong_code(tx, ch)
+            if not ok:
+                security.hit("mfa_verify_user", user["id"])
+                message = failure.message if failure else "That code isn't right."
+                return jsonify(error=message, code="mfa_code_required"), 400 if not failure or failure.status == 400 else failure.status
+            with_code = True
+    row = sessions.current()
+    if row:
+        with transaction() as tx:
+            sessions.mark_reauth(tx, row["id"], mfa=with_code)
+    security.clear("change_password_user", user["id"])
+    return jsonify(ok=True, validMinutes=int(current_app.config["REAUTH_MINUTES"]))
 
 
 # ---------------------------------------------------------------- email links
@@ -396,10 +544,8 @@ def forgot_password():
     return jsonify(ok=True)
 
 
-def _password_problem(password: str) -> str | None:
-    if not (MIN_PASSWORD <= len(password) <= MAX_PASSWORD):
-        return f"Passwords need {MIN_PASSWORD} to {MAX_PASSWORD} characters."
-    return None
+def _password_problem(password: str, user: dict | None = None) -> str | None:
+    return password_policy.problem(password, email=(user or {}).get("email"), name=(user or {}).get("name"))
 
 
 def _queue_password_changed(tx, user: dict) -> None:
@@ -432,8 +578,11 @@ def reset_password():
         user = tx.query_one("SELECT * FROM users WHERE id = %s FOR UPDATE", (row["user_id"],))
         if not user or user["status"] != "active":
             return _bad_link(invalid)
+        problem = _password_problem(password, user)
+        if problem:
+            return _error(400, problem)
         tx.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password(password), user["id"]))
-        revoke_tokens(tx, user["id"])  # signed out everywhere
+        revoke_tokens(tx, user["id"], reason="password_reset")  # signed out everywhere
         tx.execute("UPDATE password_resets SET used_at = %s WHERE user_id = %s AND used_at IS NULL", (now, user["id"]))
         if user["email_verified_at"] is None:
             _mark_email_verified(tx, user, now)  # they just proved they read this inbox
@@ -460,7 +609,7 @@ def change_password():
     if not current or len(current) > MAX_PASSWORD or not verify_password(user["password_hash"], current):
         security.hit("change_password_user", user["id"])
         return _error(400, "Your current password is not correct.")
-    problem = _password_problem(new)
+    problem = _password_problem(new, user)
     if problem:
         return _error(400, problem)
     if new == current:
@@ -468,8 +617,11 @@ def change_password():
     now = _utcnow()
     with transaction() as tx:
         tx.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password(new), user["id"]))
-        revoke_tokens(tx, user["id"])  # other devices are signed out ...
+        revoke_tokens(tx, user["id"], reason="password_changed")  # other devices are signed out ...
         updated = tx.query_one("SELECT * FROM users WHERE id = %s", (user["id"],))
+        # ... and this device continues in a new session (the old one was ended with the rest).
+        old_session = sessions.current()
+        sid = sessions.create(tx, updated, mfa=bool(old_session and old_session.get("mfa_at"))) if sessions.ready() else None
         _queue_password_changed(tx, updated)
         tx.execute(
             "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
@@ -478,7 +630,7 @@ def change_password():
     security.clear("change_password_user", user["id"])
     mailer.wake()
     # ... and this one gets a fresh token so it stays signed in.
-    return jsonify(ok=True, user=user_json(updated), token=issue_token(updated))
+    return jsonify(ok=True, user=user_json(updated), token=issue_token(updated, sid))
 
 
 # ---------------------------------------------------------------- register
@@ -517,8 +669,9 @@ def register():
         return _error(400, "Enter a name of up to 120 characters.")
     if not EMAIL_RE.match(email) or len(email) > 160:
         return _error(400, "Enter a valid email address.")
-    if not (MIN_PASSWORD <= len(password) <= MAX_PASSWORD):
-        return _error(400, f"Passwords need {MIN_PASSWORD} to {MAX_PASSWORD} characters.")
+    problem = password_policy.problem(password, email=email, name=name)
+    if problem:
+        return _error(400, problem)
     if role in ("customer", "courier") and not id_number:
         return _error(400, "Enter your ID number.")
     if role == "courier" and not phone:
@@ -584,12 +737,9 @@ def register():
             if taken:
                 # A rejected applicant re-applies: reuse their row instead of deleting it.
                 user_id = taken[0]["id"]
-                # Keep the confirmed-email mark only if the address is the same
-                # (assignments run left to right, so this sees the old email).
-                tx.execute(
-                    "UPDATE users SET email_verified_at = IF(email = %s, email_verified_at, NULL) WHERE id = %s",
-                    (email, user_id),
-                )
+                # Whoever registers again must prove the inbox again, even with the same address:
+                # otherwise anyone could re-apply under a rejected applicant's confirmed email (Campus Shield C4).
+                tx.execute("UPDATE users SET email_verified_at = NULL WHERE id = %s", (user_id,))
                 tx.execute(
                     """UPDATE users SET name = %s, email = %s, password_hash = %s, role = %s,
                               customer_sub_role = %s, faculty = %s, campus_id = %s, id_number = %s,
@@ -615,13 +765,8 @@ def register():
                 [(app_id, d.display_name, d.kind, path) for d, path in zip(docs, saved_paths)],
             )
             label = "rider" if role == "courier" else role
-            verified = tx.query_one("SELECT email_verified_at FROM users WHERE id = %s", (user_id,))
-            if verified and verified["email_verified_at"]:
-                # Re-application from an address already confirmed: straight to the admins.
-                _notify_admins_of_application(tx, user_id, now)
-            else:
-                # Admins see the application once the email is confirmed.
-                send_verification(tx, user_id, name, email, now)
+            # Admins see the application once the email is confirmed.
+            send_verification(tx, user_id, name, email, now)
             tx.execute(
                 "INSERT INTO system_logs (id, level, message, created_at) VALUES (%s, 'info', %s, %s)",
                 (new_id("log"), f"{label.capitalize()} application submitted: {name}", now),

@@ -1,5 +1,6 @@
 "use client";
 
+import { SecurityPanel } from "@/components/auth/SecurityPanel";
 import { ProfilePhotoField } from "@/components/layout/ProfilePhotoField";
 import { NotificationPreferencesCard } from "@/components/layout/NotificationPreferencesCard";
 import { PageIntro } from "@/components/layout/PageIntro";
@@ -125,7 +126,7 @@ export default function CourierProfilePage() {
                 className="field mt-1"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 maxLength={128}
                 autoComplete="new-password"
                 value={newPassword}
@@ -140,6 +141,7 @@ export default function CourierProfilePage() {
           </form>
         </Panel>
       </div>
+      <SecurityPanel />
       <NotificationPreferencesCard />
     </div>
   );

@@ -27,6 +27,7 @@ import complaints as c
 import finance
 import uploads
 from auth import current_user, require_auth, require_role
+from sessions import require_recent_auth
 from common import error, log_event, notify, short_name, utcnow
 from db import query, query_one, transaction
 from listing import limit_sql, list_response, paging, period
@@ -275,6 +276,7 @@ def investigate(complaint_id: str):
 
 @bp.post("/admin/complaints/<complaint_id>/resolve")
 @require_role("admin")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def resolve(complaint_id: str):
     body = request.get_json(silent=True) or {}
     response, bad = _text(body, "response", 5, 2000, "The reply to the customer")

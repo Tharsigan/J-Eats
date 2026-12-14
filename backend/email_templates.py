@@ -99,6 +99,68 @@ def password_changed(name: str, reset_url: str) -> tuple[str, str, str]:
     return subject, text, html
 
 
+def new_sign_in(name: str, device: str, network: str | None, security_url: str, reset_url: str) -> tuple[str, str, str]:
+    """Campus Shield: a sign-in from a browser and network not seen on this account for 90 days."""
+    where = f" from network {network}" if network else ""
+    subject = "New sign-in to your J Eats account"
+    text = (
+        f"Hi {name},\n\n"
+        f"Your J Eats account was just signed in on {device}{where}.\n\n"
+        f"If this was you, there's nothing to do. If not, sign that device out under Profile > Security "
+        f"({security_url}) and reset your password: {reset_url}\n\n- J Eats"
+    )
+    html = _html(
+        "New sign-in to your account",
+        [
+            f"Hi {escape(name)},",
+            f"Your J Eats account was just signed in on <strong>{escape(device)}</strong>{escape(where)}.",
+            "If this was you, there's nothing to do.",
+            f'If not, <a href="{escape(security_url, quote=True)}">sign that device out</a> and '
+            f'<a href="{escape(reset_url, quote=True)}">reset your password</a>.',
+        ],
+    )
+    return subject, text, html
+
+
+def security_change(name: str, what: str, security_url: str, reset_url: str) -> tuple[str, str, str]:
+    """Campus Shield: two-step verification turned on, off or changed, or a recovery code used."""
+    subject = f"J Eats security: {what}"
+    text = (
+        f"Hi {name},\n\n{what} on your J Eats account.\n\n"
+        f"If this wasn't you, reset your password now ({reset_url}) and check Profile > Security ({security_url}).\n\n- J Eats"
+    )
+    html = _html(
+        what,
+        [
+            f"Hi {escape(name)},",
+            f"{escape(what)} on your J Eats account.",
+            f'If this wasn\'t you, <a href="{escape(reset_url, quote=True)}">reset your password</a> now and check '
+            f'<a href="{escape(security_url, quote=True)}">Profile &gt; Security</a>.',
+        ],
+    )
+    return subject, text, html
+
+
+def mfa_code(name: str, code: str, minutes: int) -> tuple[str, str, str]:
+    """Campus Shield: the emailed second-step code. Sent as sensitive mail (body wiped after sending)."""
+    subject = f"{code} is your J Eats verification code"
+    text = (
+        f"Hi {name},\n\nYour J Eats verification code is {code}. It expires in {minutes} minutes.\n\n"
+        "J Eats staff will never ask you for this code. If you didn't just sign in, someone has your "
+        "password: reset it now.\n\n- J Eats"
+    )
+    html = _html(
+        "Your verification code",
+        [
+            f"Hi {escape(name)},",
+            f'Your J Eats verification code is <strong style="font-size:22px;letter-spacing:4px">{escape(code)}</strong>. '
+            f"It expires in {minutes} minutes.",
+            "J Eats staff will never ask you for this code. If you didn't just sign in, someone has your password: reset it now.",
+        ],
+    )
+    return subject, text, html
+
+
 # ------------------------------------------------------------ event emails (Phase 5)
 # Each can be turned off by the user under notification preferences, except
 # the account decision, which is sent once and before the user can sign in.

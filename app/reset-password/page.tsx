@@ -50,12 +50,12 @@ function ResetPassword() {
         >
           <label className="mt-6 block text-sm font-semibold">
             New password
-            <input className="field mt-1" type="password" required minLength={6} maxLength={128} autoComplete="new-password"
+            <input className="field mt-1" type="password" required minLength={8} maxLength={128} autoComplete="new-password"
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <label className="mt-3 block text-sm font-semibold">
             Type it again
-            <input className="field mt-1" type="password" required minLength={6} maxLength={128} autoComplete="new-password"
+            <input className="field mt-1" type="password" required minLength={8} maxLength={128} autoComplete="new-password"
               value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </label>
           <Button className="mt-4" type="submit" disabled={busy === "reset"}>

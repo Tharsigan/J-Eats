@@ -35,6 +35,7 @@ from datetime import datetime, time, timedelta, timezone
 from flask import jsonify, request, Blueprint
 
 from auth import current_user, require_role
+from sessions import require_recent_auth
 from common import (
     error,
     has_column,
@@ -416,6 +417,7 @@ def stats():
 
 @bp.post("/courier/withdraw")
 @require_role("courier")
+@require_recent_auth  # Campus Shield: password again for this sensitive action
 def withdraw():
     """Ask for a payout. Nothing leaves the wallet until an admin approves it."""
     rider = current_user()

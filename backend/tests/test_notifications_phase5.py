@@ -171,17 +171,19 @@ def test_clear_read_keeps_unread(client, customer_headers, sql):
 # ------------------------------------------------------------ preferences
 def test_preferences_list_the_role_categories_with_defaults(client, customer_headers, rider, caf, admin_headers):
     prefs = client.get("/api/notifications/preferences", headers=customer_headers).get_json()
-    assert [p["category"] for p in prefs] == ["account", "orders", "payments", "announcements", "events"]
+    assert [p["category"] for p in prefs] == [
+        "account", "orders", "payments", "announcements", "events", "security"]
     by = {p["category"]: p for p in prefs}
     assert by["account"] == {"category": "account", "label": "Account", "description": by["account"]["description"],
                              "inApp": True, "email": True, "emailAvailable": True, "locked": True}
+    assert by["security"]["locked"] is True and by["security"]["email"] is True
     assert by["payments"]["email"] is True and by["orders"]["email"] is False and by["orders"]["emailAvailable"] is False
     assert [p["category"] for p in client.get("/api/notifications/preferences", headers=rider).get_json()] == [
-        "account", "deliveries", "reviews", "payouts"]
+        "account", "deliveries", "reviews", "payouts", "security"]
     assert [p["category"] for p in client.get("/api/notifications/preferences", headers=caf).get_json()] == [
-        "account", "kitchen", "reviews", "payouts"]
+        "account", "kitchen", "reviews", "payouts", "security"]
     assert [p["category"] for p in client.get("/api/notifications/preferences", headers=admin_headers).get_json()] == [
-        "admin"]
+        "security", "admin"]
 
 
 def test_switching_a_category_off_hides_it_and_back_on_shows_it(client, customer_headers, sql):

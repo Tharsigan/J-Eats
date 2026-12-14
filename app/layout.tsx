@@ -3,6 +3,8 @@ import { Inter, Noto_Sans_Tamil, Plus_Jakarta_Sans } from "next/font/google";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { Toaster } from "@/components/feedback/Toaster";
 import { CartConflictDialog } from "@/components/layout/CartConflictDialog";
+import { MfaSignInDialog } from "@/components/auth/MfaSignInDialog";
+import { ReauthDialog } from "@/components/auth/ReauthDialog";
 import { ServiceWorkerRegistrar } from "@/components/layout/ServiceWorkerRegistrar";
 import "./globals.css";
 
@@ -42,6 +44,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
           <Toaster />
           <CartConflictDialog />
+          <ReauthDialog />
+          <MfaSignInDialog />
           <ServiceWorkerRegistrar />
         </ThemeProvider>
       </body>

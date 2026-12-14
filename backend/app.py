@@ -13,6 +13,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import auth
 import campus_events
 import background
+import security_jobs
 import db
 from assistant import retention
 from assistant.errors import AssistantError
@@ -57,9 +58,13 @@ def create_app(config_class=Config) -> Flask:
 
     auth.init_app(app)
     db.init_app(app)
+    import campus_shield
+
+    campus_shield.init_app(app)  # sessions + MFA tables and MFA_ENCRYPTION_KEY (fail closed in production)
     register_routes(app)
     background.register_job("assistant", retention.cleanup)  # Joe's retention, inside the locked pass
     background.register_job("campus_events", campus_events.background_job)  # approved events -> completed
+    background.register_job("security", security_jobs.cleanup)  # Campus Shield: expired tickets, sessions, codes
 
     # Joe (assistant/): a friendly message and a short code, never Gemini's own error text.
     @app.errorhandler(AssistantError)

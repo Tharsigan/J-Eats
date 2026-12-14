@@ -14,31 +14,36 @@ def health():
 
 @bp.get("/health/db")
 def health_db():
-    """GET /api/health/db -> connects to MySQL and counts rows in a few tables."""
+    """GET /api/health/db -> can the API reach MySQL?
+
+    Anyone gets only {status}. Signed-in admins also get the database name, server
+    version and row counts; nobody gets the raw database error (Campus Shield C6).
+    """
+    from auth import optional_user
+
     try:
         version = query_one("SELECT VERSION() AS version")["version"]
         tables = [list(row.values())[0] for row in query("SHOW TABLES")]
-        counts = {}
-        for table in ("users", "vendors", "menu_items", "orders"):
-            if table in tables:
-                counts[table] = query_one(f"SELECT COUNT(*) AS n FROM `{table}`")["n"]
-        return jsonify(
-            status="ok",
-            database=current_app.config["DB_NAME"],
-            mysql_version=version,
-            table_count=len(tables),
-            row_counts=counts,
-        )
-    except Exception as exc:  # show a clear message instead of a crash page
-        return (
-            jsonify(
-                status="error",
-                database=current_app.config["DB_NAME"],
-                message=str(exc),
-                hint="Is MySQL running in XAMPP, and did you import database/schema.sql and seed.sql?",
-            ),
-            503,
-        )
+    except Exception:  # noqa: BLE001 - say it is down, never why
+        current_app.logger.exception("Database health check failed")
+        return jsonify(status="error", message="Database unavailable"), 503
+    try:
+        viewer = optional_user()
+    except Exception:  # noqa: BLE001
+        viewer = None
+    if not viewer or viewer["role"] != "admin":
+        return jsonify(status="ok")
+    counts = {}
+    for table in ("users", "vendors", "menu_items", "orders"):
+        if table in tables:
+            counts[table] = query_one(f"SELECT COUNT(*) AS n FROM `{table}`")["n"]
+    return jsonify(
+        status="ok",
+        database=current_app.config["DB_NAME"],
+        mysql_version=version,
+        table_count=len(tables),
+        row_counts=counts,
+    )
 
 
 @bp.get("/health/live")

@@ -16,6 +16,7 @@ import jwt
 from flask import current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import sessions
 from db import query_one
 
 log = logging.getLogger(__name__)
@@ -66,12 +67,14 @@ def burn_password_check(password: str) -> None:
 
 
 # ---------------------------------------------------------------- tokens
-def issue_token(user: dict) -> str:
+def issue_token(user: dict, sid: str | None = None) -> str:
+    """The login token. `sid` is the device session (sessions.py) it belongs to."""
     now = datetime.now(timezone.utc)
     payload = {
         "sub": user["id"],
         "role": user["role"],
         "ver": int(user.get("token_version") or 0),
+        **({"sid": sid} if sid else {}),
         "iat": now,
         "nbf": now,
         "exp": now + timedelta(minutes=current_app.config["JWT_EXPIRES_MINUTES"]),
@@ -137,6 +140,14 @@ def require_role(*roles: str):
                 return _error(403, "This account has been suspended by an administrator.")
             if not token_is_current(claims, user):  # signed out, password changed, or was suspended
                 return _error(401, "You were signed out. Please sign in again.")
+            ended = sessions.check(claims, user)  # this device signed out, idle too long, or ended
+            if ended == "unavailable":
+                from campus_shield import unavailable
+
+                return unavailable("Device sessions are unavailable. An administrator must run database migrations.")
+            if ended:
+                return _error(401, "Your session ended. Please sign in again." if ended != "idle"
+                              else "You were signed out after a while without activity. Please sign in again.")
             if user["role"] != "admin" and user["verification_status"] != "approved":
                 return _error(403, "This account has not been approved yet.")
             if user["role"] not in roles:
@@ -163,6 +174,8 @@ def optional_user() -> dict | None:
         return None
     if not token_is_current(claims, user):
         return None
+    if sessions.check(claims, user):
+        return None
     return user
 
 
@@ -175,6 +188,7 @@ def token_is_current(claims: dict, user: dict) -> bool:
     return int(claims.get("ver", 0)) == int(user.get("token_version") or 0)
 
 
-def revoke_tokens(tx, user_id: str) -> None:
-    """Make every login token issued so far for this user stop working."""
+def revoke_tokens(tx, user_id: str, reason: str = "signed_out_everywhere") -> None:
+    """Make every login token issued so far for this user stop working, and end every device session."""
     tx.execute("UPDATE users SET token_version = token_version + 1 WHERE id = %s", (user_id,))
+    sessions.revoke(tx, user_id, reason=reason)

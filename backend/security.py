@@ -98,3 +98,43 @@ def too_many(seconds: int, message: str | None = None):
     res.status_code = 429
     res.headers["Retry-After"] = str(seconds)
     return res
+
+
+# ---------------------------------------------------------------- single-use stream tickets
+def claim_ticket(jti: str, expires_at) -> bool:
+    """True the first time a stream ticket id is used, False on every later try (any worker).
+
+    Stored in used_tickets (migration 033). If that migration has not run yet, falls back to
+    this process's memory, which is what the live stream did before (Campus Shield W1, W4).
+    """
+    import threading
+    import time
+
+    import pymysql
+
+    try:
+        execute("INSERT INTO used_tickets (jti, expires_at) VALUES (%s, %s)", (jti[:64], expires_at))
+        return True
+    except pymysql.err.IntegrityError:
+        return False
+    except pymysql.err.ProgrammingError:
+        store = current_app.extensions.setdefault("jeats_used_tickets", ({}, threading.Lock()))
+        used, lock = store
+        now = time.time()
+        with lock:
+            for k in [k for k, v in used.items() if v < now]:
+                del used[k]
+            if jti in used:
+                return False
+            used[jti] = now + 120
+            return True
+
+
+def forget_used_tickets(now) -> None:
+    """Delete ticket ids whose tickets have expired (background job)."""
+    import pymysql
+
+    try:
+        execute("DELETE FROM used_tickets WHERE expires_at < %s LIMIT 5000", (now,))
+    except pymysql.err.ProgrammingError:
+        pass
