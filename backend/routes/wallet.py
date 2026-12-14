@@ -93,13 +93,28 @@ def top_up():
 
 
 def _credit_topup(tx, user: dict, pay: dict, method: str) -> float:
+    """Credit the wallet for a paid top-up. Idempotent via journal key topup:<ref> (Campus Shield D-04)."""
+    import security_audit
+
     amount = float(pay["amount"])
     external = method if pay["provider"] == "simulated" else "PayHere"
-    balance = finance.wallet(tx, user["id"], "credit", amount, label=f"Top-up · {external}", kind="topup",
-                             ref=pay["ref"], external=True, method="card", ledger_type="topup", party=user["name"])
+    # Defense in depth on top of payments.status: the same payment ref can never credit twice.
+    try:
+        with finance.journal(tx, f"topup:{pay['ref']}", "topup", created_by=user["id"]):
+            balance = finance.wallet(tx, user["id"], "credit", amount, label=f"Top-up · {external}", kind="topup",
+                                     ref=pay["ref"], external=True, method="card", ledger_type="topup",
+                                     party=user["name"])
+    except finance.DuplicateJournal:
+        # A concurrent or replayed notify already posted this top-up; return the live balance.
+        row = tx.query_one("SELECT balance FROM wallets WHERE user_id = %s", (user["id"],))
+        return float(row["balance"] if row else 0)
     notify(tx, user_id=user["id"], title="Wallet topped up", body=f"{rs(amount)} added · {pay['ref']}",
            href="/customer/wallet", type="topup")
     log_event(tx, "ok", f"Wallet top-up {rs(amount)} settled for {user['name']} ({pay['ref']})")
+    security_audit.record(tx, action="wallet.topup_credited", outcome="success", actor_type="user",
+                          actor_id=user["id"], actor_role=user.get("role") or "customer",
+                          target_type="payment", target_id=pay["ref"],
+                          meta={"amount": money(amount), "provider": pay.get("provider")})
     return balance
 
 

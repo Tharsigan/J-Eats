@@ -34,7 +34,8 @@ def create_app(config_class=Config) -> Flask:
         resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGINS"]}},
         allow_headers=["Content-Type", "Authorization"],
         methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        expose_headers=["X-Next-Before", "X-Total-Count", "X-Next-Offset", "Content-Disposition", "Retry-After"],  # paging and CSV downloads
+        expose_headers=["X-Next-Before", "X-Total-Count", "X-Next-Offset", "Content-Disposition",
+                        "Retry-After", "X-Request-Id"],  # paging, CSV downloads, audit correlation
     )
 
     # Behind the hosting provider's proxy, take the client address and scheme
@@ -42,6 +43,12 @@ def create_app(config_class=Config) -> Flask:
     hops = int(app.config.get("PROXY_FIX_HOPS") or 0)
     if hops > 0:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=0, x_port=0, x_prefix=0)
+
+    @app.before_request
+    def bind_request_id():
+        """Campus Shield D-4: one request id for security audit correlation (X-Request-Id)."""
+        import security_audit
+        security_audit.ensure_request_id()
 
     @app.after_request
     def security_headers(resp):
@@ -54,6 +61,11 @@ def create_app(config_class=Config) -> Flask:
             h.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         if app.config.get("HSTS_ENABLED"):
             h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        # Echo the bound request id so clients and support can correlate with audit rows.
+        from flask import g
+        rid = getattr(g, "request_id", None)
+        if rid:
+            h.setdefault("X-Request-Id", rid)
         return resp
 
     auth.init_app(app)

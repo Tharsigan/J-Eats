@@ -200,12 +200,18 @@ def test_reauth_lasts_only_a_few_minutes_and_only_on_that_device(client, sql, re
 
 @pytest.mark.parametrize("method, path, body", [
     ("post", "/api/admin/payouts/po_x/approve", {}),
+    ("post", "/api/admin/payouts/po_x/reject", {"reason": "test"}),
     ("post", "/api/admin/refunds/rf_x/sent", {}),
+    ("post", "/api/admin/refunds/rf_x/failed", {"reason": "test"}),
     ("patch", "/api/admin/vendors/v_central/commission", {}),
     ("post", "/api/admin/vendors/v_central/settlements", {}),
     ("put", "/api/admin/settings", {}),
     ("post", "/api/admin/complaints/c_x/resolve", {}),
     ("post", "/api/admin/rider-fee-claims/rfc_x/approve", {}),
+    ("post", "/api/admin/rider-fee-claims/rfc_x/confirm", {}),
+    ("post", "/api/admin/rider-fee-claims/rfc_x/reject", {"note": "test"}),
+    ("post", "/api/admin/orders/JE-1/cancel", {"reason": "test", "fault": "system"}),
+    ("post", "/api/admin/orders/JE-1/status", {"status": "preparing"}),
 ])
 def test_money_and_settings_actions_need_reauth(client, reauth_on, method, path, body):
     admin = sign_in(client, role="admin", ident="admin@jeats.lk")

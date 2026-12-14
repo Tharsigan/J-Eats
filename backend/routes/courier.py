@@ -336,23 +336,54 @@ def pick_up(job_id: str):
     return jsonify(out)
 
 
-def _check_handover(tx, job: dict, order: dict, code: str, rider: dict):
-    """None when the code matches, else (status, message). Wrong codes are counted."""
-    if job["handover_attempts"] >= MAX_HANDOVER_ATTEMPTS:
-        return 429, "Too many wrong codes. Contact J Eats support to finish this delivery."
-    if not code:
-        return 400, "Enter the 4-digit handover code the customer shows you."
-    if secrets.compare_digest(code, order["handover_code"]):
-        return None
+_HANDOVER_PIN = re.compile(r"[0-9]{4}")  # ASCII digits only; do not use \d (Unicode digits)
+
+
+def _fail_handover(tx, job: dict, order: dict, rider: dict, *, reason_code: str, message: str):
+    """Count one failed attempt and return (status, message). Never raises."""
+    import security_audit
+
     tx.execute("UPDATE courier_jobs SET handover_attempts = handover_attempts + 1 WHERE id = %s", (job["id"],))
     log_event(tx, "warn", f"Wrong handover code for {order['id']} from {rider['name']}")
-    left = MAX_HANDOVER_ATTEMPTS - job["handover_attempts"] - 1
+    attempts = int(job["handover_attempts"]) + 1
+    left = MAX_HANDOVER_ATTEMPTS - attempts
+    security_audit.record(tx, action="handover.failed", outcome="failure", actor_type="user",
+                          actor_id=rider["id"], actor_role="courier", target_type="order",
+                          target_id=order["id"], reason_code=reason_code,
+                          meta={"attempts": attempts})
     if left <= 0:
         notify(tx, role="admin", title=f"Handover locked · {order['id']}",
                body=f"{rider['name']} entered {MAX_HANDOVER_ATTEMPTS} wrong codes. Check with the customer.",
                href="/admin", type="handover_locked")
+        security_audit.record(tx, action="handover.locked", outcome="denied", actor_type="user",
+                              actor_id=rider["id"], actor_role="courier", target_type="order",
+                              target_id=order["id"], reason_code="handover_locked",
+                              meta={"attempts": attempts})
         return 429, "Too many wrong codes. Contact J Eats support to finish this delivery."
+    if reason_code == "invalid_handover_format":
+        return 400, message
     return 400, f"That handover code is wrong. {left} {'try' if left == 1 else 'tries'} left."
+
+
+def _check_handover(tx, job: dict, order: dict, code: str, rider: dict):
+    """None when the code matches, else (status, message). Every failed try is counted.
+
+    Campus Shield D-01: only ASCII [0-9]{4} is compared. Malformed input (empty, wrong length,
+    Unicode digits, emoji) never reaches secrets.compare_digest, never raises, and still
+    increments handover_attempts toward the five-try lockout.
+    """
+    if job["handover_attempts"] >= MAX_HANDOVER_ATTEMPTS:
+        return 429, "Too many wrong codes. Contact J Eats support to finish this delivery."
+    if not code or not _HANDOVER_PIN.fullmatch(code):
+        return _fail_handover(
+            tx, job, order, rider, reason_code="invalid_handover_format",
+            message="Enter the 4-digit handover code the customer shows you.",
+        )
+    # Both sides are 4 ASCII digits (generated codes are too); compare_digest stays constant-time.
+    if secrets.compare_digest(code, order["handover_code"] or ""):
+        return None
+    return _fail_handover(tx, job, order, rider, reason_code="invalid_handover_code",
+                          message="")
 
 
 @bp.post("/courier/jobs/<job_id>/complete")

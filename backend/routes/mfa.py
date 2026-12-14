@@ -166,7 +166,13 @@ def challenge_verify():
             raise MfaError(400, "Choose one of your verification methods.")
         if not ok:
             failure = mfa.wrong_code(tx, ch)
-            log_event(tx, "warn", f"Wrong verification code for {user['email']} ({method})")
+            # Campus Shield D-02: never put the email (or the code) in logs; use the account id.
+            log_event(tx, "warn", f"Wrong verification code for user {user['id']} ({method})")
+            import security_audit
+            security_audit.record(tx, action="mfa.verify_failed", outcome="failure", actor_type="user",
+                                  actor_id=user["id"], actor_role=user.get("role"),
+                                  target_type="user", target_id=user["id"],
+                                  reason_code="mfa_wrong_code", meta={"method": method})
         else:
             failure = None
             tx.execute("UPDATE mfa_challenges SET consumed_at = %s WHERE id = %s", (mfa.utcnow(), ch["id"]))
@@ -275,6 +281,10 @@ def _confirm_setup(tx, user: dict, ch: dict, method: str, code: str):
     codes = mfa.store_recovery_codes(tx, user["id"]) if not before else None
     mfa.security_notice(tx, user, what)
     log_event(tx, "ok", f"{user['name']} turned on two-step verification ({method})")
+    import security_audit
+    security_audit.record(tx, action="mfa.enabled", outcome="success", actor_type="user",
+                          actor_id=user["id"], actor_role=user.get("role"),
+                          target_type="user", target_id=user["id"], meta={"method": method})
     return None, codes
 
 
@@ -405,6 +415,10 @@ def turn_off(method: str):
         mfa.security_notice(tx, user, f"{label} turned off for two-step verification"
                             + ("" if left else ". Two-step verification is now off"))
         log_event(tx, "warn", f"{user['name']} turned off two-step verification method {method}")
+        import security_audit
+        security_audit.record(tx, action="mfa.disabled", outcome="success", actor_type="user",
+                              actor_id=user["id"], actor_role=user.get("role"),
+                              target_type="user", target_id=user["id"], meta={"method": method})
     mailer.wake()
     return jsonify(mfa.status_json(query_one, current_user()))
 
@@ -421,6 +435,10 @@ def new_recovery_codes():
             return error(409, "Turn on two-step verification first.")
         codes = mfa.store_recovery_codes(tx, user["id"])
         mfa.security_notice(tx, user, "New recovery codes were made; the old ones no longer work")
+        import security_audit
+        security_audit.record(tx, action="mfa.recovery_codes_regenerated", outcome="success",
+                              actor_type="user", actor_id=user["id"], actor_role=user.get("role"),
+                              target_type="user", target_id=user["id"])
     mailer.wake()
     return jsonify(recoveryCodes=codes)
 
@@ -462,5 +480,9 @@ def admin_reset(user_id: str):
         revoke_tokens(tx, user_id, reason="mfa_reset")
         mfa.security_notice(tx, target, f"Two-step verification was reset by J Eats support ({admin['name']})")
         log_event(tx, "warn", f"Admin {admin['name']} reset two-step verification for {target['name']} ({target['role']})")
+        import security_audit
+        security_audit.record(tx, action="mfa.admin_reset", outcome="success", actor_type="user",
+                              actor_id=admin["id"], actor_role="admin", target_type="user",
+                              target_id=target["id"], meta={"targetRole": target["role"]})
     mailer.wake()
     return jsonify(ok=True)
