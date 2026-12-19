@@ -31,7 +31,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMounted } from "@/lib/hooks/useMounted";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 type ProfileTab = "overview" | "preferences" | "security" | "feedback";
 
@@ -100,11 +100,9 @@ export function ProfileView() {
   const fromOrder = params.get("order");
   const tabParam = params.get("tab");
   const urlTab: ProfileTab = fromOrder && !isTab(tabParam) ? "feedback" : isTab(tabParam) ? tabParam : "overview";
-  const [tab, setTabState] = useState<ProfileTab>(urlTab);
-  useEffect(() => setTabState(urlTab), [urlTab]);
+  const tab = urlTab;
 
   function setTab(next: ProfileTab) {
-    setTabState(next);
     const q = new URLSearchParams(params.toString());
     if (next === "overview") q.delete("tab");
     else q.set("tab", next);
