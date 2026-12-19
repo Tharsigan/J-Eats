@@ -189,14 +189,17 @@ def test_complaint_about_someone_elses_order_is_refused(client, fake_gemini, sql
 @pytest.fixture()
 def ready_job(client, customer_headers, sql):
     caf = _headers(client, "cafeteria", "canteen@sjp.ac.lk")
-    slots = [s["id"] for s in client.get("/api/slots", headers=customer_headers).get_json() if s["available"]]
-    if not slots:
-        pytest.skip("No same-day slot left at this hour")
+    date = TOMORROW()
+    slots = [s["id"] for s in client.get(f"/api/slots?date={date}", headers=customer_headers).get_json()
+             if s["available"]]
+    assert slots, f"No future slots available for {date}"
     res = client.post("/api/orders", json={
         "lines": [{"itemId": "m_kottu", "quantity": 1}], "fulfillment": "delivery", "payment": "wallet",
-        "destination": "Library", "slot": slots[-1]}, headers=customer_headers)
+        "destination": "Library", "slot": slots[-1], "preOrder": True, "scheduledFor": date},
+        headers=customer_headers)
     assert res.status_code == 201, res.get_json()
     order = res.get_json()["orders"][0]
+    sql("UPDATE orders SET pre_order = 0, scheduled_for = NULL, slot = '00:00' WHERE id = %s", (order["id"],))
     for _ in range(3):
         order = client.post(f"/api/cafeteria/orders/{order['id']}/status", json={}, headers=caf).get_json()
     assert order["status"] == "ready", order
